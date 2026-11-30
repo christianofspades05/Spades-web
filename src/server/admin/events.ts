@@ -42,19 +42,50 @@ async function uniqueSlug(
   }
 }
 
+/** Shown as the "place" for a giveaway — there's no venue, entries
+ *  happen on Instagram. location_name is NOT NULL and also feeds the
+ *  confirmation email. */
+export const GIVEAWAY_LOCATION_LABEL = 'Online (Instagram giveaway)'
+
 function toRow(data: EventInput) {
-  return {
+  const common = {
+    event_type: data.eventType,
     name: data.name,
-    location_name: data.locationName,
-    location_map_url: data.locationMapUrl || null,
     image_url: data.imageUrl || null,
-    latitude: data.latitude ?? null,
-    longitude: data.longitude ?? null,
     starts_at: data.startsAt,
     ends_at: data.endsAt,
-    total_slots: data.totalSlots,
-    fee_cents: pesosToCents(data.feePesos),
     is_active: data.isActive,
+  }
+  if (data.eventType === 'giveaway') {
+    // Never trust the client's fee/slots/venue for a giveaway: always
+    // free, unlimited, no place (enforced again by the
+    // community_events_type_fields check constraint, 0142).
+    return {
+      ...common,
+      location_name: GIVEAWAY_LOCATION_LABEL,
+      location_map_url: null,
+      latitude: null,
+      longitude: null,
+      total_slots: null,
+      fee_cents: 0,
+      prize_worth_cents: pesosToCents(data.prizeWorthPesos ?? 0),
+      winner_count: data.winnerCount ?? 1,
+      instagram_post_url: data.instagramPostUrl || null,
+      join_steps: data.joinSteps,
+    }
+  }
+  return {
+    ...common,
+    location_name: data.locationName,
+    location_map_url: data.locationMapUrl || null,
+    latitude: data.latitude ?? null,
+    longitude: data.longitude ?? null,
+    total_slots: data.totalSlots ?? null,
+    fee_cents: pesosToCents(data.feePesos),
+    prize_worth_cents: null,
+    winner_count: null,
+    instagram_post_url: null,
+    join_steps: [],
   }
 }
 
@@ -207,6 +238,9 @@ export const getEventRegistrationsCount = createServerFn({ method: 'GET' })
     z.object({
       eventId: z.string().uuid(),
       q: z.string().trim().min(1).max(200).optional(),
+      // Giveaways keep no counter on community_events, so the admin page
+      // counts confirmed entries here instead.
+      status: z.enum(['pending', 'confirmed', 'released']).optional(),
     }),
   )
   .handler(async ({ data }): Promise<{ total: number }> => {
@@ -216,6 +250,7 @@ export const getEventRegistrationsCount = createServerFn({ method: 'GET' })
       .from('event_registrations')
       .select('id', { count: 'exact', head: true })
       .eq('event_id', data.eventId)
+    if (data.status) query = query.eq('status', data.status)
     if (data.q) query = query.ilike('full_name', `%${data.q}%`)
     const { count, error } = await query
     if (error) throw error

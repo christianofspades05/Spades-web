@@ -1,5 +1,10 @@
 export type EventRegistrationStatus = 'pending' | 'confirmed' | 'released'
 
+/** 'regular' = in-person, slot-capped, optionally paid. 'giveaway' = free,
+ *  unlimited entries, entry count/names never shown publicly (see
+ *  0142_community_event_giveaways.sql). */
+export type CommunityEventType = 'regular' | 'giveaway'
+
 export interface CommunityEventRow {
   id: string
   name: string
@@ -11,10 +16,23 @@ export interface CommunityEventRow {
   longitude: number | null
   starts_at: string
   ends_at: string
-  total_slots: number
+  /** Null for a giveaway (unlimited entries). */
+  total_slots: number | null
+  /** Always 0 for a giveaway — the entry count is never stored on this
+   *  publicly readable row. */
   slots_reserved: number
   fee_cents: number
   is_active: boolean
+  event_type: CommunityEventType
+  /** Giveaway only: total worth of the prizes, in centavos. For a
+   *  giveaway, starts_at = entries open and ends_at = the draw. */
+  prize_worth_cents: number | null
+  /** Giveaway only. */
+  winner_count: number | null
+  /** Giveaway only. */
+  instagram_post_url: string | null
+  /** Giveaway only: "how to join" steps, in order. */
+  join_steps: string[]
   created_at: string
   updated_at: string
 }

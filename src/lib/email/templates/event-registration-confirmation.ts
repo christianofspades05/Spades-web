@@ -15,6 +15,9 @@ export interface EventRegistrationConfirmationEmailInput {
   endsAt: string
   fullName: string
   feeCents: number
+  /** Set for a giveaway entry — swaps the "see you there" event copy for
+   *  "you're entered, the draw is on …". endsAt is the draw date. */
+  giveaway?: { instagramPostUrl: string | null }
 }
 
 export function eventRegistrationConfirmationSubject(
@@ -44,6 +47,34 @@ export function eventRegistrationConfirmationHtml(
     startDate === endDate
       ? `${startDate}, ${startTime} – ${endTime}`
       : `${startDate}, ${startTime} – ${endDate}, ${endTime}`
+
+  if (input.giveaway) {
+    const drawAt = end.toLocaleString('en-US', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: 'Asia/Manila',
+    })
+    const igUrl = input.giveaway.instagramPostUrl
+    return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 20px; color: #171717;">
+      <p style="font-size: 16px;">You're entered, ${escapeHtml(input.fullName)}!</p>
+      <p style="font-size: 15px; line-height: 1.6; color: #404040;">
+        You've joined <strong>${escapeHtml(input.eventName)}</strong>. Winners will be drawn on <strong>${escapeHtml(drawAt)}</strong>.
+      </p>
+      ${
+        igUrl
+          ? `<p style="font-size: 15px; line-height: 1.6; color: #404040;">
+              Make sure you've also done the steps on our
+              <a href="${escapeHtml(igUrl)}" style="color: #171717;">Instagram post</a>.
+            </p>`
+          : ''
+      }
+      <p style="margin-top: 10px; font-size: 12px; line-height: 1.5; color: #a3a3a3;">
+        Good luck!
+      </p>
+    </div>
+  `
+  }
 
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 20px; color: #171717;">

@@ -35,7 +35,10 @@ function EventsPage() {
       ) : (
         <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2">
           {events.map((event) => {
-            const soldOut = event.slots_reserved >= event.total_slots
+            const isGiveaway = event.event_type === 'giveaway'
+            const soldOut =
+              event.total_slots !== null &&
+              event.slots_reserved >= event.total_slots
             return (
               <Link
                 key={event.id}
@@ -53,42 +56,72 @@ function EventsPage() {
                   <div className="aspect-square w-full bg-neutral-100 dark:bg-neutral-900" />
                 )}
                 <div className="p-4">
+                  {isGiveaway && (
+                    <span className="mb-1 inline-block rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white dark:bg-neutral-50 dark:text-neutral-900">
+                      Giveaway
+                    </span>
+                  )}
                   <p className="font-medium text-neutral-900 group-hover:underline dark:text-neutral-50">
                     {event.name}
                   </p>
-                  <p className="mt-1 text-sm text-neutral-500">
-                    {new Date(event.starts_at).toLocaleString('en-US', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                      timeZone: 'Asia/Manila',
-                    })}
-                    {' – '}
-                    {new Date(event.ends_at).toLocaleTimeString('en-US', {
-                      timeStyle: 'short',
-                      timeZone: 'Asia/Manila',
-                    })}
-                  </p>
-                  <p className="text-sm text-neutral-500">
-                    {event.location_name}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between text-sm">
-                    <span className="font-medium text-neutral-900 dark:text-neutral-50">
-                      {event.fee_cents === 0
-                        ? 'Free'
-                        : formatCentsAsPHP(event.fee_cents)}
-                    </span>
-                    <span
-                      className={
-                        soldOut
-                          ? 'text-red-600'
-                          : 'text-neutral-500 dark:text-neutral-400'
-                      }
-                    >
-                      {soldOut
-                        ? 'Fully booked'
-                        : `${event.total_slots - event.slots_reserved} slots left`}
-                    </span>
-                  </div>
+                  {isGiveaway ? (
+                    <>
+                      <p className="mt-1 text-sm text-neutral-500">
+                        Draw:{' '}
+                        {new Date(event.ends_at).toLocaleString('en-US', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                          timeZone: 'Asia/Manila',
+                        })}
+                      </p>
+                      <div className="mt-3 flex items-center justify-between text-sm">
+                        <span className="font-medium text-neutral-900 dark:text-neutral-50">
+                          {formatCentsAsPHP(event.prize_worth_cents ?? 0)} worth
+                          of prizes
+                        </span>
+                        <span className="text-neutral-500 dark:text-neutral-400">
+                          {event.winner_count}{' '}
+                          {event.winner_count === 1 ? 'winner' : 'winners'}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-sm text-neutral-500">
+                        {new Date(event.starts_at).toLocaleString('en-US', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                          timeZone: 'Asia/Manila',
+                        })}
+                        {' – '}
+                        {new Date(event.ends_at).toLocaleTimeString('en-US', {
+                          timeStyle: 'short',
+                          timeZone: 'Asia/Manila',
+                        })}
+                      </p>
+                      <p className="text-sm text-neutral-500">
+                        {event.location_name}
+                      </p>
+                      <div className="mt-3 flex items-center justify-between text-sm">
+                        <span className="font-medium text-neutral-900 dark:text-neutral-50">
+                          {event.fee_cents === 0
+                            ? 'Free'
+                            : formatCentsAsPHP(event.fee_cents)}
+                        </span>
+                        <span
+                          className={
+                            soldOut
+                              ? 'text-red-600'
+                              : 'text-neutral-500 dark:text-neutral-400'
+                          }
+                        >
+                          {soldOut
+                            ? 'Fully booked'
+                            : `${(event.total_slots ?? 0) - event.slots_reserved} slots left`}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </Link>
             )

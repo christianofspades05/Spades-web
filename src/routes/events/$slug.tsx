@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
@@ -6,6 +6,7 @@ import {
   listEventParticipantNames,
 } from '#/server/events/queries'
 import { registerForEvent } from '#/server/events/register'
+import type { CommunityEventRow } from '#/types/community-events'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { STOREFRONT_CACHE_HEADERS } from '#/lib/utils/cache-control'
@@ -50,9 +51,11 @@ export const Route = createFileRoute('/events/$slug')({
     if (context.storefrontScope.brand !== 'spades') throw notFound()
     const event = await getEventBySlug({ data: { slug: params.slug } })
     if (!event) throw notFound()
-    const participantNames = await listEventParticipantNames({
-      data: { eventId: event.id },
-    })
+    // Giveaway entrants are never shown (the server fn refuses too).
+    const participantNames =
+      event.event_type === 'giveaway'
+        ? []
+        : await listEventParticipantNames({ data: { eventId: event.id } })
     return { event, participantNames }
   },
   component: EventDetailPage,
@@ -61,8 +64,19 @@ export const Route = createFileRoute('/events/$slug')({
 function EventDetailPage() {
   const { event, participantNames } = Route.useLoaderData()
   const search = Route.useSearch()
-  const soldOut = event.slots_reserved >= event.total_slots
-  const slotsAvailable = Math.max(event.total_slots - event.slots_reserved, 0)
+  const isGiveaway = event.event_type === 'giveaway'
+  const soldOut =
+    event.total_slots !== null && event.slots_reserved >= event.total_slots
+  const slotsAvailable = Math.max(
+    (event.total_slots ?? 0) - event.slots_reserved,
+    0,
+  )
+  // The page HTML is CDN-cached, so "has the draw happened" is decided in
+  // the browser after hydration (same approach as EventsSection.tsx).
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => setNow(Date.now()), [])
+  const giveawayClosed =
+    isGiveaway && now !== null && new Date(event.ends_at).getTime() <= now
 
   const [fullName, setFullName] = useState('')
   const [age, setAge] = useState('')
@@ -113,42 +127,52 @@ function EventDetailPage() {
             {event.name}
           </h1>
 
-          <div className="mt-4 space-y-1 text-neutral-600 dark:text-neutral-400">
-            <p>{formatEventSchedule(event.starts_at, event.ends_at)}</p>
-            <p>
-              {event.location_name}
-              {event.location_map_url && (
-                <>
-                  {' — '}
-                  <a
-                    href={event.location_map_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline"
-                  >
-                    View on map
-                  </a>
-                </>
-              )}
-            </p>
-            <p className="font-medium text-neutral-900 dark:text-neutral-50">
-              {event.fee_cents === 0
-                ? 'Free'
-                : formatCentsAsPHP(event.fee_cents)}
-            </p>
-            <p className={soldOut ? 'text-red-600' : ''}>
-              {soldOut
-                ? 'Fully booked'
-                : `${slotsAvailable} of ${event.total_slots} slots available`}
-            </p>
-          </div>
+          {isGiveaway ? (
+            <GiveawayDetails event={event} />
+          ) : (
+            <div className="mt-4 space-y-1 text-neutral-600 dark:text-neutral-400">
+              <p>{formatEventSchedule(event.starts_at, event.ends_at)}</p>
+              <p>
+                {event.location_name}
+                {event.location_map_url && (
+                  <>
+                    {' — '}
+                    <a
+                      href={event.location_map_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      View on map
+                    </a>
+                  </>
+                )}
+              </p>
+              <p className="font-medium text-neutral-900 dark:text-neutral-50">
+                {event.fee_cents === 0
+                  ? 'Free'
+                  : formatCentsAsPHP(event.fee_cents)}
+              </p>
+              <p className={soldOut ? 'text-red-600' : ''}>
+                {soldOut
+                  ? 'Fully booked'
+                  : `${slotsAvailable} of ${event.total_slots} slots available`}
+              </p>
+            </div>
+          )}
 
           <div className="mt-10 rounded-lg border border-neutral-200 p-6 dark:border-neutral-800">
             {confirmed ? (
               <p className="text-neutral-900 dark:text-neutral-50">
-                You're registered! Check your email for confirmation.
+                {isGiveaway
+                  ? "You're entered! Don't forget the steps on our Instagram post. Good luck!"
+                  : "You're registered! Check your email for confirmation."}
               </p>
-            ) : search.paymentFailed ? (
+            ) : giveawayClosed ? (
+              <p className="text-neutral-500">
+                This giveaway has closed — winners are being drawn.
+              </p>
+            ) : search.paymentFailed && !isGiveaway ? (
               <>
                 <p className="mb-4 text-sm text-red-600">
                   Payment didn't go through — you can try registering again
@@ -168,6 +192,7 @@ function EventDetailPage() {
                   error={error}
                   onSubmit={handleSubmit}
                   feeCents={event.fee_cents}
+                  giveaway={isGiveaway}
                 />
               </>
             ) : soldOut ? (
@@ -189,13 +214,78 @@ function EventDetailPage() {
                 error={error}
                 onSubmit={handleSubmit}
                 feeCents={event.fee_cents}
+                giveaway={isGiveaway}
               />
             )}
           </div>
         </div>
 
-        <ParticipantsList names={participantNames} />
+        {!isGiveaway && <ParticipantsList names={participantNames} />}
       </div>
+    </div>
+  )
+}
+
+function GiveawayDetails({ event }: { event: CommunityEventRow }) {
+  const drawAt = new Date(event.ends_at).toLocaleString('en-US', {
+    dateStyle: 'full',
+    timeStyle: 'short',
+    timeZone: 'Asia/Manila',
+  })
+  return (
+    <div className="mt-4">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-neutral-500">
+        Giveaway
+      </p>
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+          <dt className="text-xs text-neutral-500">Prizes worth</dt>
+          <dd className="mt-1 text-lg font-semibold text-neutral-900 dark:text-neutral-50">
+            {formatCentsAsPHP(event.prize_worth_cents ?? 0)}
+          </dd>
+        </div>
+        <div className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+          <dt className="text-xs text-neutral-500">Winners</dt>
+          <dd className="mt-1 text-lg font-semibold text-neutral-900 dark:text-neutral-50">
+            {event.winner_count}
+          </dd>
+        </div>
+        <div className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+          <dt className="text-xs text-neutral-500">Draw (spin the wheel)</dt>
+          <dd className="mt-1 text-sm font-semibold text-neutral-900 dark:text-neutral-50">
+            {drawAt}
+          </dd>
+        </div>
+      </dl>
+
+      {event.join_steps.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-lg font-medium text-neutral-900 dark:text-neutral-50">
+            How to join
+          </h2>
+          <ol className="mt-3 space-y-2 text-neutral-700 dark:text-neutral-300">
+            {event.join_steps.map((step, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-white dark:bg-neutral-50 dark:text-neutral-900">
+                  {i + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {event.instagram_post_url && (
+        <a
+          href={event.instagram_post_url}
+          target="_blank"
+          rel="noreferrer"
+          className={`${buttonPrimaryClassName} mt-6 inline-flex`}
+        >
+          Open the Instagram post
+        </a>
+      )}
     </div>
   )
 }
@@ -241,6 +331,7 @@ function RegistrationForm({
   error,
   onSubmit,
   feeCents,
+  giveaway,
 }: {
   soldOut: boolean
   fullName: string
@@ -255,11 +346,12 @@ function RegistrationForm({
   error: string | null
   onSubmit: (event: React.FormEvent) => void
   feeCents: number
+  giveaway: boolean
 }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <h2 className="text-lg font-medium text-neutral-900 dark:text-neutral-50">
-        Reserve your slot
+        {giveaway ? 'Join the giveaway' : 'Reserve your slot'}
       </h2>
       {error && <p className="text-sm text-red-600">{error}</p>}
 
@@ -314,9 +406,11 @@ function RegistrationForm({
       >
         {submitting
           ? 'Please wait…'
-          : feeCents === 0
-            ? 'Reserve my slot'
-            : `Pay ${formatCentsAsPHP(feeCents)} & reserve`}
+          : giveaway
+            ? 'Join giveaway'
+            : feeCents === 0
+              ? 'Reserve my slot'
+              : `Pay ${formatCentsAsPHP(feeCents)} & reserve`}
       </button>
     </form>
   )

@@ -13,10 +13,15 @@ import type { CommunityEventRow } from '#/types/community-events'
 export const listUpcomingEvents = createServerFn({ method: 'GET' }).handler(
   async (): Promise<CommunityEventRow[]> => {
     const supabase = getSupabaseServerClient()
+    const now = new Date().toISOString()
     const { data, error } = await supabase
       .from('community_events')
       .select('*')
-      .gte('starts_at', new Date().toISOString())
+      // A giveaway stays listed while entries are open (until the draw,
+      // stored in ends_at), not just until entries open.
+      .or(
+        `starts_at.gte."${now}",and(event_type.eq.giveaway,ends_at.gte."${now}")`,
+      )
       .order('starts_at', { ascending: true })
     if (error) throw error
     return data
@@ -35,6 +40,9 @@ export type HomepageEvent = Pick<
   | 'fee_cents'
   | 'total_slots'
   | 'slots_reserved'
+  | 'event_type'
+  | 'prize_worth_cents'
+  | 'winner_count'
 >
 
 /** Events still worth promoting on the homepage: anything that hasn't
@@ -47,16 +55,21 @@ export const listOngoingEvents = createServerFn({ method: 'GET' }).handler(
     const { data, error } = await supabase
       .from('community_events')
       .select(
-        'id, slug, name, image_url, location_name, starts_at, ends_at, fee_cents, total_slots, slots_reserved',
+        'id, slug, name, image_url, location_name, starts_at, ends_at, fee_cents, total_slots, slots_reserved, event_type, prize_worth_cents, winner_count',
       )
       .gte('ends_at', new Date().toISOString())
       .order('starts_at', { ascending: true })
       .limit(20)
     if (error) throw error
     // Fully booked events are left off the homepage (they stay on /events).
-    // PostgREST can't compare two columns, so this filters in memory.
+    // PostgREST can't compare two columns, so this filters in memory. A
+    // giveaway (total_slots null) is unlimited, so it's never fully booked.
     return data
-      .filter((event) => event.slots_reserved < event.total_slots)
+      .filter(
+        (event) =>
+          event.total_slots === null ||
+          event.slots_reserved < event.total_slots,
+      )
       .slice(0, 4)
   },
 )
@@ -89,6 +102,15 @@ export const listEventParticipantNames = createServerFn({ method: 'GET' })
   .validator(z.object({ eventId: z.string().uuid() }))
   .handler(async ({ data }): Promise<string[]> => {
     const admin = getSupabaseAdminClient()
+    // Giveaway entrants are never shown publicly — enforced here, not just
+    // by the page skipping the call.
+    const { data: event, error: eventError } = await admin
+      .from('community_events')
+      .select('event_type')
+      .eq('id', data.eventId)
+      .maybeSingle()
+    if (eventError) throw eventError
+    if (!event || event.event_type === 'giveaway') return []
     const { data: rows, error } = await admin
       .from('event_registrations')
       .select('full_name')

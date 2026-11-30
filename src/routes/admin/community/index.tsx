@@ -100,10 +100,16 @@ function CommunityPage() {
                       })}
                     </td>
                     <td className={`${tableCellClassName} text-neutral-500`}>
-                      {event.location_name}
+                      {event.event_type === 'giveaway' ? (
+                        <Badge tone="info">giveaway</Badge>
+                      ) : (
+                        event.location_name
+                      )}
                     </td>
                     <td className={`${tableCellClassName} text-right`}>
-                      {event.slots_reserved} / {event.total_slots}
+                      {event.total_slots === null
+                        ? 'Unlimited'
+                        : `${event.slots_reserved} / ${event.total_slots}`}
                     </td>
                     <td className={`${tableCellClassName} text-right`}>
                       {event.fee_cents === 0

@@ -42,9 +42,10 @@ export function EventsSection({ events }: { events: HomepageEvent[] }) {
           className={`grid grid-cols-1 gap-4 ${events.length > 1 ? 'lg:grid-cols-2' : ''}`}
         >
           {events.map((event) => {
+            const isGiveaway = event.event_type === 'giveaway'
             const slotsLeft = Math.max(
               0,
-              event.total_slots - event.slots_reserved,
+              (event.total_slots ?? 0) - event.slots_reserved,
             )
             const happeningNow =
               now !== null && new Date(event.starts_at).getTime() <= now
@@ -65,36 +66,69 @@ export function EventsSection({ events }: { events: HomepageEvent[] }) {
                   <div className="aspect-square w-28 shrink-0 bg-neutral-800 sm:w-44" />
                 )}
                 <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-4">
-                  {happeningNow && (
-                    <span className="mb-1 w-fit rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                      Happening now
+                  {isGiveaway ? (
+                    <span className="mb-1 w-fit rounded bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-950">
+                      Giveaway
                     </span>
+                  ) : (
+                    happeningNow && (
+                      <span className="mb-1 w-fit rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                        Happening now
+                      </span>
+                    )
                   )}
                   <p className="font-bold uppercase leading-tight group-hover:underline sm:text-lg">
                     {event.name}
                   </p>
-                  <p className="mt-1 text-xs text-neutral-400 sm:text-sm">
-                    {formatEventTime(event)}
-                  </p>
-                  <p className="text-xs text-neutral-400 sm:text-sm">
-                    {event.location_name}
-                  </p>
-                  <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-sm">
-                    <span className="font-semibold">
-                      {event.fee_cents === 0
-                        ? 'Free'
-                        : formatCentsAsPHP(event.fee_cents)}
-                    </span>
-                    <span
-                      className={
-                        slotsLeft === 0 ? 'text-red-500' : 'text-neutral-400'
-                      }
-                    >
-                      {slotsLeft === 0
-                        ? 'Fully booked'
-                        : `${slotsLeft} ${slotsLeft === 1 ? 'slot' : 'slots'} left`}
-                    </span>
-                  </div>
+                  {isGiveaway ? (
+                    <>
+                      <p className="mt-1 text-xs text-neutral-400 sm:text-sm">
+                        Draw:{' '}
+                        {new Date(event.ends_at).toLocaleString('en-US', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                          timeZone: 'Asia/Manila',
+                        })}
+                      </p>
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-sm">
+                        <span className="font-semibold">
+                          {formatCentsAsPHP(event.prize_worth_cents ?? 0)} in
+                          prizes
+                        </span>
+                        <span className="text-neutral-400">
+                          {event.winner_count}{' '}
+                          {event.winner_count === 1 ? 'winner' : 'winners'}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-xs text-neutral-400 sm:text-sm">
+                        {formatEventTime(event)}
+                      </p>
+                      <p className="text-xs text-neutral-400 sm:text-sm">
+                        {event.location_name}
+                      </p>
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-sm">
+                        <span className="font-semibold">
+                          {event.fee_cents === 0
+                            ? 'Free'
+                            : formatCentsAsPHP(event.fee_cents)}
+                        </span>
+                        <span
+                          className={
+                            slotsLeft === 0
+                              ? 'text-red-500'
+                              : 'text-neutral-400'
+                          }
+                        >
+                          {slotsLeft === 0
+                            ? 'Fully booked'
+                            : `${slotsLeft} ${slotsLeft === 1 ? 'slot' : 'slots'} left`}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </Link>
             )

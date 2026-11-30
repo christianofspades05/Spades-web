@@ -54,15 +54,26 @@ export const Route = createFileRoute('/admin/community/$eventId')({
   loader: async ({ params, deps }) => {
     const event = await getEventById({ data: { id: params.eventId } })
     if (!event) throw notFound()
-    const [registrations, { total: registrationsTotal }] = await Promise.all([
+    const [
+      registrations,
+      { total: registrationsTotal },
+      { total: giveawayEntries },
+    ] = await Promise.all([
       listEventRegistrations({
         data: { eventId: params.eventId, page: deps.regPage, q: deps.q },
       }),
       getEventRegistrationsCount({
         data: { eventId: params.eventId, q: deps.q },
       }),
+      // A giveaway keeps no counter on the (publicly readable) event row,
+      // so its entry count comes from the registrations themselves.
+      event.event_type === 'giveaway'
+        ? getEventRegistrationsCount({
+            data: { eventId: params.eventId, status: 'confirmed' },
+          })
+        : Promise.resolve({ total: 0 }),
     ])
-    return { event, registrations, registrationsTotal }
+    return { event, registrations, registrationsTotal, giveawayEntries }
   },
   component: EditEventPage,
 })
@@ -77,7 +88,8 @@ const STATUS_TONE: Record<
 }
 
 function EditEventPage() {
-  const { event, registrations, registrationsTotal } = Route.useLoaderData()
+  const { event, registrations, registrationsTotal, giveawayEntries } =
+    Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate()
   const router = useRouter()
@@ -189,7 +201,11 @@ function EditEventPage() {
     <div className="w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
       <PageHeader
         title={`Edit ${event.name}`}
-        subtitle={`${event.slots_reserved} / ${event.total_slots} slots reserved`}
+        subtitle={
+          event.event_type === 'giveaway'
+            ? `Giveaway · ${giveawayEntries} ${giveawayEntries === 1 ? 'entry' : 'entries'} (only visible to staff)`
+            : `${event.slots_reserved} / ${event.total_slots} slots reserved`
+        }
       />
       <div className="max-w-2xl">
         <EventForm
@@ -218,21 +234,27 @@ function EditEventPage() {
               Search
             </button>
           </form>
-          <button
-            type="button"
-            disabled={sendingReminders}
-            onClick={() => void handleSendReminders()}
-            className={buttonSecondaryClassName}
-          >
-            {sendingReminders ? 'Sending…' : 'Send reminders'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAttendanceMode((v) => !v)}
-            className={buttonSecondaryClassName}
-          >
-            {attendanceMode ? 'Done' : 'Start attendance'}
-          </button>
+          {/* Reminders ("today's the day", venue) and day-of attendance
+              are for in-person events only. */}
+          {event.event_type !== 'giveaway' && (
+            <>
+              <button
+                type="button"
+                disabled={sendingReminders}
+                onClick={() => void handleSendReminders()}
+                className={buttonSecondaryClassName}
+              >
+                {sendingReminders ? 'Sending…' : 'Send reminders'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttendanceMode((v) => !v)}
+                className={buttonSecondaryClassName}
+              >
+                {attendanceMode ? 'Done' : 'Start attendance'}
+              </button>
+            </>
+          )}
           <button
             type="button"
             disabled={copyingList}

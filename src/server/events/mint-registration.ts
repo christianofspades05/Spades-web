@@ -53,6 +53,10 @@ export async function mintEventRegistration(
         endsAt: event.ends_at,
         fullName: registration.full_name,
         feeCents: registration.fee_cents,
+        giveaway:
+          event.event_type === 'giveaway'
+            ? { instagramPostUrl: event.instagram_post_url }
+            : undefined,
       }),
     })
   } catch (err) {
