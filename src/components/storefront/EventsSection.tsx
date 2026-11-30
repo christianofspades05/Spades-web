@@ -24,7 +24,7 @@ function formatEventTime(event: HomepageEvent): string {
 
 /**
  * Spades-only homepage "COMMUNITY EVENTS" block: community events that haven't
- * ended yet (up to 4), each card linking to the Events page.
+ * ended yet (up to 4), each card linking to that event's own page.
  */
 export function EventsSection({ events }: { events: HomepageEvent[] }) {
   // The homepage HTML is CDN-cached, so "has it started yet" is decided in
@@ -52,7 +52,8 @@ export function EventsSection({ events }: { events: HomepageEvent[] }) {
             return (
               <Link
                 key={event.id}
-                to="/events"
+                to="/events/$slug"
+                params={{ slug: event.slug }}
                 className="group flex overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 transition hover:border-neutral-600"
               >
                 {event.image_url ? (
