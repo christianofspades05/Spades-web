@@ -264,17 +264,7 @@ function TeamPage() {
             key={r.id}
             className="flex items-start gap-3 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm"
           >
-            <PhotoThumb
-              url={r.photoUrl}
-              manual={r.source === 'manual' && !r.photoUrl}
-              onOpen={() =>
-                r.photoUrl &&
-                setViewPhoto({
-                  url: r.photoUrl,
-                  caption: `${r.employeeName} · ${formatManilaDate(r.work_date)} ${formatManilaTime(r.clock_in_at)}`,
-                })
-              }
-            />
+            <ShiftPhotos row={r} onOpen={setViewPhoto} />
             <button
               type="button"
               disabled={r.locked}
@@ -360,18 +350,8 @@ function TeamPage() {
             )}
             {data.rows.map((r) => (
               <tr key={r.id} className={tableRowClassName}>
-                <td className={`${tableCellClassName} w-14`}>
-                  <PhotoThumb
-                    url={r.photoUrl}
-                    manual={r.source === 'manual' && !r.photoUrl}
-                    onOpen={() =>
-                      r.photoUrl &&
-                      setViewPhoto({
-                        url: r.photoUrl,
-                        caption: `${r.employeeName} · ${formatManilaDate(r.work_date)} ${formatManilaTime(r.clock_in_at)}`,
-                      })
-                    }
-                  />
+                <td className={`${tableCellClassName} w-28`}>
+                  <ShiftPhotos row={r} onOpen={setViewPhoto} />
                 </td>
                 <td className={tableCellClassName}>{r.employeeName}</td>
                 <td className={`${tableCellClassName} whitespace-nowrap`}>
@@ -431,16 +411,60 @@ function TeamPage() {
   )
 }
 
-/** Clock-in selfie thumbnail; tap to see it full size. */
+/** A shift's clock-in selfie, plus its clock-out selfie once there is one. */
+function ShiftPhotos({
+  row,
+  onOpen,
+}: {
+  row: TeamAttendanceRow
+  onOpen: (photo: { url: string; caption: string }) => void
+}) {
+  const who = `${row.employeeName} · ${formatManilaDate(row.work_date)}`
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-1 sm:flex-row">
+      <PhotoThumb
+        url={row.photoUrl}
+        manual={row.source === 'manual' && !row.photoUrl}
+        label="In"
+        onOpen={() =>
+          row.photoUrl &&
+          onOpen({
+            url: row.photoUrl,
+            caption: `${who} · clocked in ${formatManilaTime(row.clock_in_at)}`,
+          })
+        }
+      />
+      {row.outPhotoUrl && row.clock_out_at && (
+        <PhotoThumb
+          url={row.outPhotoUrl}
+          label="Out"
+          onOpen={() =>
+            row.outPhotoUrl &&
+            row.clock_out_at &&
+            onOpen({
+              url: row.outPhotoUrl,
+              caption: `${who} · clocked out ${formatManilaTime(row.clock_out_at)}`,
+            })
+          }
+        />
+      )}
+    </div>
+  )
+}
+
+/** Selfie thumbnail; tap to see it full size. */
 function PhotoThumb({
   url,
   manual = false,
   size = 'md',
+  label,
   onOpen,
 }: {
   url: string | null
   manual?: boolean
   size?: 'sm' | 'md'
+  /** "In" / "Out" tag on the thumbnail. */
+  label?: string
   onOpen: () => void
 }) {
   const box = size === 'sm' ? 'size-7' : 'size-12'
@@ -458,10 +482,15 @@ function PhotoThumb({
     <button
       type="button"
       onClick={onOpen}
-      aria-label="View clock-in photo"
-      className={`${box} shrink-0 overflow-hidden rounded-full ring-2 ring-white`}
+      aria-label={`View clock-${label === 'Out' ? 'out' : 'in'} photo`}
+      className={`${box} relative shrink-0 overflow-hidden rounded-full ring-2 ring-white`}
     >
       <img src={url} alt="" className="h-full w-full object-cover" />
+      {label && (
+        <span className="absolute inset-x-0 bottom-0 bg-black/55 text-center text-[9px] leading-3 font-semibold text-white uppercase">
+          {label}
+        </span>
+      )}
     </button>
   )
 }

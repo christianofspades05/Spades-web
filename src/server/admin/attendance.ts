@@ -216,10 +216,10 @@ async function requireOwnActiveEmployee() {
   return employee
 }
 
-/** Step 1 of clocking in: a one-time upload URL for the selfie, inside the
- *  caller's own folder. Uploading goes straight from the phone to storage
- *  (never base64 through a server function). */
-export const createClockInPhotoUpload = createServerFn({
+/** Step 1 of clocking in or out: a one-time upload URL for the selfie,
+ *  inside the caller's own folder. Uploading goes straight from the phone to
+ *  storage (never base64 through a server function). */
+export const createAttendancePhotoUpload = createServerFn({
   method: 'POST',
 }).handler(async (): Promise<{ path: string; token: string }> => {
   const employee = await requireOwnActiveEmployee()
@@ -232,62 +232,81 @@ export const createClockInPhotoUpload = createServerFn({
   return { path, token: data.token }
 })
 
+/** The selfie must be one taken today, in this person's own folder, and
+ *  actually uploaded. */
+async function assertFreshPhoto(
+  employeeId: string,
+  photoPath: string,
+  action: 'clock in' | 'clock out',
+) {
+  const today = storeLocalDateKey(new Date().toISOString())
+  if (!photoPath.startsWith(`${employeeId}/${today}/`)) {
+    throw new Error(`Please take a new photo to ${action}`)
+  }
+  const { data: exists, error } = await getSupabaseAdminClient()
+    .storage.from(ATTENDANCE_PHOTO_BUCKET)
+    .exists(photoPath)
+  if (error || !exists) {
+    throw new Error('Photo didn’t upload — please try again')
+  }
+}
+
+const photoInput = z.object({ photoPath: z.string().min(1).max(300) })
+
 /** Step 2: clock in, with the selfie just uploaded. A photo is required for
  *  every self clock-in. */
 export const clockIn = createServerFn({ method: 'POST' })
-  .validator(z.object({ photoPath: z.string().min(1).max(300) }))
+  .validator(photoInput)
   .handler(async ({ data }) => {
     const employee = await requireOwnActiveEmployee()
-    const today = storeLocalDateKey(new Date().toISOString())
-    // Must be a photo taken today, in this person's own folder.
-    if (!data.photoPath.startsWith(`${employee.id}/${today}/`)) {
-      throw new Error('Please take a new photo to clock in')
-    }
-    const admin = getSupabaseAdminClient()
-    const { data: exists, error: existsError } = await admin.storage
-      .from(ATTENDANCE_PHOTO_BUCKET)
-      .exists(data.photoPath)
-    if (existsError || !exists) {
-      throw new Error('Photo didn’t upload — please try again')
-    }
-    const { error } = await admin.from('attendance_logs').insert({
-      employee_id: employee.id,
-      clock_in_at: new Date().toISOString(),
-      source: 'self',
-      clock_in_photo_path: data.photoPath,
-    })
+    await assertFreshPhoto(employee.id, data.photoPath, 'clock in')
+    const { error } = await getSupabaseAdminClient()
+      .from('attendance_logs')
+      .insert({
+        employee_id: employee.id,
+        clock_in_at: new Date().toISOString(),
+        source: 'self',
+        clock_in_photo_path: data.photoPath,
+      })
     if (error) throw friendlyDbError(error)
     return { ok: true }
   })
 
-export const clockOut = createServerFn({ method: 'POST' }).handler(async () => {
-  const staff = await requireStaff()
-  const employee = await findOwnEmployee(staff.id)
-  if (!employee) throw new Error('Your login is not set up for attendance yet')
-  const admin = getSupabaseAdminClient()
-  const { data: open, error } = await admin
-    .from('attendance_logs')
-    .select('*')
-    .eq('employee_id', employee.id)
-    .is('clock_out_at', null)
-    .maybeSingle()
-  if (error) throw error
-  if (!open) throw new Error("You're not clocked in")
-  const now = new Date()
-  const long = isLongOpen(open, now.getTime())
-  const { error: updError } = await admin
-    .from('attendance_logs')
-    .update({ clock_out_at: now.toISOString(), flagged: open.flagged || long })
-    .eq('id', open.id)
-  if (updError) throw friendlyDbError(updError)
-  return { ok: true }
-})
+/** Step 2: clock out, with the selfie just uploaded. A photo is required for
+ *  every self clock-out too. */
+export const clockOut = createServerFn({ method: 'POST' })
+  .validator(photoInput)
+  .handler(async ({ data }) => {
+    const employee = await requireOwnActiveEmployee()
+    await assertFreshPhoto(employee.id, data.photoPath, 'clock out')
+    const admin = getSupabaseAdminClient()
+    const { data: open, error } = await admin
+      .from('attendance_logs')
+      .select('*')
+      .eq('employee_id', employee.id)
+      .is('clock_out_at', null)
+      .maybeSingle()
+    if (error) throw error
+    if (!open) throw new Error("You're not clocked in")
+    const now = new Date()
+    const long = isLongOpen(open, now.getTime())
+    const { error: updError } = await admin
+      .from('attendance_logs')
+      .update({
+        clock_out_at: now.toISOString(),
+        clock_out_photo_path: data.photoPath,
+        flagged: open.flagged || long,
+      })
+      .eq('id', open.id)
+    if (updError) throw friendlyDbError(updError)
+    return { ok: true }
+  })
 
 // ---------------------------------------------------------------------------
 // Team (owner only)
 // ---------------------------------------------------------------------------
 
-/** Signed view URLs (1 hr) for clock-in selfies, keyed by storage path. */
+/** Signed view URLs (1 hr) for clock-in/out selfies, keyed by storage path. */
 async function signPhotoUrls(paths: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   const unique = [...new Set(paths)]
@@ -316,6 +335,8 @@ export interface TeamAttendanceRow extends AttendanceLog {
   locked: boolean
   /** Short-lived signed URL for the clock-in selfie, if there is one. */
   photoUrl: string | null
+  /** Same, for the clock-out selfie. */
+  outPhotoUrl: string | null
 }
 
 export interface TeamAttendance {
@@ -385,7 +406,7 @@ export const getTeamAttendance = createServerFn({ method: 'GET' })
 
     const photoUrls = await signPhotoUrls(
       [...logs, ...openRes.data]
-        .map((s) => s.clock_in_photo_path)
+        .flatMap((s) => [s.clock_in_photo_path, s.clock_out_photo_path])
         .filter((p): p is string => !!p),
     )
 
@@ -406,6 +427,9 @@ export const getTeamAttendance = createServerFn({ method: 'GET' })
         locked: isDateLocked(s.work_date, locked),
         photoUrl: s.clock_in_photo_path
           ? (photoUrls.get(s.clock_in_photo_path) ?? null)
+          : null,
+        outPhotoUrl: s.clock_out_photo_path
+          ? (photoUrls.get(s.clock_out_photo_path) ?? null)
           : null,
       }
     })

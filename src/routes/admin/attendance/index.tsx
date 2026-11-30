@@ -4,7 +4,7 @@ import { LogIn, LogOut } from 'lucide-react'
 import {
   clockIn,
   clockOut,
-  createClockInPhotoUpload,
+  createAttendancePhotoUpload,
   getMyAttendance,
 } from '#/server/admin/attendance'
 import { getSupabaseBrowserClient } from '#/lib/supabase/client'
@@ -59,41 +59,28 @@ function MyTimePage() {
   const data = Route.useLoaderData()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const now = useNow(15_000)
 
   const [cameraOpen, setCameraOpen] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
 
-  async function toggle() {
-    setError(null)
-    // Clocking in needs a selfie first; clocking out doesn't.
-    if (!data.openShift) {
-      setCameraError(null)
-      setCameraOpen(true)
-      return
-    }
-    setBusy(true)
-    try {
-      await clockOut()
-      await router.invalidate()
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setBusy(false)
-    }
+  // Clocking in and clocking out both need a selfie first.
+  function openCamera() {
+    setCameraError(null)
+    setCameraOpen(true)
   }
 
-  async function clockInWithPhoto(photo: Blob) {
+  async function submitWithPhoto(photo: Blob) {
     setBusy(true)
     setCameraError(null)
     try {
-      const { path, token } = await createClockInPhotoUpload()
+      const { path, token } = await createAttendancePhotoUpload()
       const { error: uploadError } = await getSupabaseBrowserClient()
         .storage.from(ATTENDANCE_PHOTO_BUCKET)
         .uploadToSignedUrl(path, token, photo, { contentType: 'image/jpeg' })
       if (uploadError) throw uploadError
-      await clockIn({ data: { photoPath: path } })
+      if (data.openShift) await clockOut({ data: { photoPath: path } })
+      else await clockIn({ data: { photoPath: path } })
       setCameraOpen(false)
       await router.invalidate()
     } catch (err) {
@@ -113,9 +100,10 @@ function MyTimePage() {
     <div className={ATTENDANCE_PAGE_CLASS}>
       {cameraOpen && (
         <SelfieCapture
+          mode={data.openShift ? 'out' : 'in'}
           busy={busy}
           error={cameraError}
-          onConfirm={clockInWithPhoto}
+          onConfirm={submitWithPhoto}
           onCancel={() => setCameraOpen(false)}
         />
       )}
@@ -177,7 +165,7 @@ function MyTimePage() {
 
             <button
               type="button"
-              onClick={toggle}
+              onClick={openCamera}
               disabled={busy || !data.employee.is_active}
               className={`mt-6 flex h-20 w-full items-center justify-center gap-3 rounded-2xl text-xl font-semibold text-white shadow-md transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                 onShift
@@ -197,19 +185,16 @@ function MyTimePage() {
                 </>
               )}
             </button>
-            {!onShift && data.employee.is_active && (
-              <p className="mt-3 text-xs text-neutral-500">
-                You’ll take a quick selfie to clock in.
+            {data.employee.is_active && (
+              <p
+                className={`mt-3 text-xs ${onShift ? 'text-neutral-400' : 'text-neutral-500'}`}
+              >
+                You’ll take a quick selfie to clock {onShift ? 'out' : 'in'}.
               </p>
             )}
             {!data.employee.is_active && (
               <p className="mt-3 text-sm text-neutral-500">
                 Your attendance is turned off.
-              </p>
-            )}
-            {error && (
-              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-                {error}
               </p>
             )}
           </div>

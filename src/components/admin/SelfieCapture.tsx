@@ -6,16 +6,18 @@ import { Camera, RotateCcw, X } from 'lucide-react'
 const MAX_SIDE = 720
 
 /**
- * Full-screen live camera for clock-in verification. Only a photo taken
+ * Full-screen live camera for clock-in / clock-out verification. Only a photo taken
  * right now with the front camera can be used — there is deliberately no
  * "choose from gallery" option, so an old picture can't be reused.
  */
 export function SelfieCapture({
+  mode,
   onConfirm,
   onCancel,
   busy,
   error,
 }: {
+  mode: 'in' | 'out'
   /** Called with the JPEG once the person taps "Use photo". */
   onConfirm: (photo: Blob) => void
   onCancel: () => void
@@ -26,6 +28,7 @@ export function SelfieCapture({
   const streamRef = useRef<MediaStream | null>(null)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null)
+  const action = mode === 'in' ? 'Clock In' : 'Clock Out'
 
   useEffect(() => {
     let cancelled = false
@@ -107,7 +110,9 @@ export function SelfieCapture({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
       <div className="flex items-center justify-between px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3">
-        <p className="text-sm font-medium">Take a selfie to clock in</p>
+        <p className="text-sm font-medium">
+          Take a selfie to {action.toLowerCase()}
+        </p>
         <button
           type="button"
           onClick={onCancel}
@@ -166,9 +171,15 @@ export function SelfieCapture({
               type="button"
               disabled={busy}
               onClick={() => onConfirm(photo.blob)}
-              className="h-14 rounded-2xl bg-green-600 font-semibold disabled:opacity-50"
+              className={`h-14 rounded-2xl font-semibold disabled:opacity-50 ${
+                mode === 'in' ? 'bg-green-600' : 'bg-red-600'
+              }`}
             >
-              {busy ? 'Clocking in…' : 'Use photo & Clock In'}
+              {busy
+                ? mode === 'in'
+                  ? 'Clocking in…'
+                  : 'Clocking out…'
+                : `Use photo & ${action}`}
             </button>
           </div>
         ) : (

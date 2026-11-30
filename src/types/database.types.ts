@@ -405,6 +405,7 @@ export interface Database {
             edited_by: string | null
             flagged: boolean
             clock_in_photo_path: string | null
+            clock_out_photo_path: string | null
             created_at: string
             updated_at: string
           }
