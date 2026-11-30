@@ -16,6 +16,7 @@ import type {
 import { Card } from '#/components/admin/Card'
 import {
   buttonPrimaryClassName,
+  buttonSecondaryClassName,
   inputClassName,
   labelClassName,
 } from '#/components/admin/ui'
@@ -196,19 +197,43 @@ export function EventForm({
               className="mb-2 aspect-square w-full max-w-xs rounded-md border border-neutral-200 object-cover"
             />
           )}
-          <input
-            type="file"
-            accept="image/*"
-            disabled={uploading}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void handleImageUpload(file)
-            }}
-            className="text-sm"
-          />
-          {uploading && (
-            <p className="mt-1 text-xs text-neutral-500">Uploading…</p>
-          )}
+          {/* The native file input's "Choose File" text renders almost
+              invisible in the admin theme, so it's hidden behind a normal
+              button-styled label instead. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              className={`${buttonSecondaryClassName} cursor-pointer ${uploading ? 'pointer-events-none opacity-50' : ''}`}
+            >
+              {uploading
+                ? 'Uploading…'
+                : imageUrl
+                  ? 'Change image'
+                  : 'Upload image'}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void handleImageUpload(file)
+                  e.target.value = ''
+                }}
+                className="sr-only"
+              />
+            </label>
+            {imageUrl && !uploading && (
+              <button
+                type="button"
+                onClick={() => setImageUrl('')}
+                className="text-xs font-medium text-neutral-600 underline hover:text-neutral-900"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-neutral-500">
+            Square images look best (shown on the homepage and Events page).
+          </p>
         </div>
 
         {!isGiveaway && (
