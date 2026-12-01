@@ -89,6 +89,8 @@ export interface SalesByChannelResult {
   channels: ChannelSales[]
   totals: {
     grossSalesCents: number
+    discountCents: number
+    netSalesCents: number
     costOfGoodsCents: number
     platformFeesCents: number
     netProfitCents: number
@@ -100,6 +102,8 @@ export interface SalesByChannelResult {
     channels: ChannelSales[]
     totals: {
       grossSalesCents: number
+      discountCents: number
+      netSalesCents: number
       costOfGoodsCents: number
       platformFeesCents: number
       netProfitCents: number

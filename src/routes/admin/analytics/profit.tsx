@@ -193,12 +193,18 @@ function ProfitPage() {
     (result.previous?.channels ?? []).map((c) => [c.source, c]),
   )
 
+  // Gross profit = net sales − COGS; net profit additionally takes off the
+  // marketplace platform fees (netProfitCents from the server).
+  const grossProfitOf = (t: {
+    netSalesCents: number
+    costOfGoodsCents: number
+  }) => t.netSalesCents - t.costOfGoodsCents
+  const grossProfitCents = grossProfitOf(result.totals)
+  const salesDeductionsCents =
+    result.totals.grossSalesCents - result.totals.netSalesCents
   const grossProfitChange =
     result.previous &&
-    percentChange(
-      result.totals.netProfitCents,
-      result.previous.totals.netProfitCents,
-    )
+    percentChange(grossProfitCents, grossProfitOf(result.previous.totals))
 
   const previousDailyByIndex = result.previous?.daily ?? []
   const profitTrendData = result.daily.map((point, i) => ({
@@ -355,12 +361,35 @@ function ProfitPage() {
 
       {search.tab === 'overview' && (
         <>
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <Card className="p-5">
+              <p className="text-xs text-neutral-500">Sales</p>
+              <p className="mt-1 text-xl font-semibold text-neutral-900">
+                {formatCentsAsPHP(result.totals.netSalesCents)}
+              </p>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                {salesDeductionsCents > 0
+                  ? `${formatCentsAsPHP(result.totals.grossSalesCents)} gross − ${formatCentsAsPHP(salesDeductionsCents)} discounts & refunds`
+                  : 'After discounts & refunds'}
+              </p>
+            </Card>
+            <Card className="p-5">
+              <p className="text-xs text-neutral-500">COGS</p>
+              <p className="mt-1 text-xl font-semibold text-neutral-900">
+                −{formatCentsAsPHP(result.totals.costOfGoodsCents)}
+              </p>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                Cost of goods sold
+              </p>
+            </Card>
             <Card className="p-5">
               <p className="text-xs text-neutral-500">Gross Profit</p>
-              <p className="mt-1 text-xl font-semibold text-emerald-600">
-                {formatCentsAsPHP(result.totals.netProfitCents)}
+              <p
+                className={`mt-1 text-xl font-semibold ${grossProfitCents >= 0 ? 'text-emerald-600' : 'text-red-600'}`}
+              >
+                {formatCentsAsPHP(grossProfitCents)}
               </p>
+              <p className="mt-0.5 text-xs text-neutral-500">Sales − COGS</p>
               {grossProfitChange !== null && (
                 <p
                   className={`mt-0.5 text-xs ${
@@ -374,8 +403,15 @@ function ProfitPage() {
             </Card>
             <Card className="p-5">
               <p className="text-xs text-neutral-500">Net Profit</p>
-              <p className="mt-1 text-xl font-semibold text-emerald-600">
+              <p
+                className={`mt-1 text-xl font-semibold ${result.totals.netProfitCents >= 0 ? 'text-emerald-600' : 'text-red-600'}`}
+              >
                 {formatCentsAsPHP(result.totals.netProfitCents)}
+              </p>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                {result.totals.platformFeesCents > 0
+                  ? `Gross profit − ${formatCentsAsPHP(result.totals.platformFeesCents)} platform fees`
+                  : 'Gross profit − platform fees'}
               </p>
             </Card>
             <Card className="p-5">
