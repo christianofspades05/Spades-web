@@ -41,9 +41,9 @@ export type ShippingZone = (typeof SHIPPING_ZONES)[number]
 
 export const SHIPPING_ZONE_RATE_CENTS: Record<ShippingZone, number> = {
   metro_manila: 6_000,
-  luzon: 6_000,
-  visayas: 7_500,
-  mindanao: 8_000,
+  luzon: 8_000,
+  visayas: 9_500,
+  mindanao: 10_000,
 }
 
 /** A handful of provinces cost more to ship to than their broader region's

@@ -27,7 +27,7 @@ describe('shippingCostCents', () => {
         1,
         {},
       ),
-    ).toBe(6_000)
+    ).toBe(8_000)
   })
 
   it('charges the Visayas rate', () => {
@@ -40,7 +40,7 @@ describe('shippingCostCents', () => {
         1,
         {},
       ),
-    ).toBe(7_500)
+    ).toBe(9_500)
   })
 
   it('charges the Mindanao rate', () => {
@@ -53,7 +53,7 @@ describe('shippingCostCents', () => {
         1,
         {},
       ),
-    ).toBe(8_000)
+    ).toBe(10_000)
   })
 
   it.each([
@@ -65,7 +65,7 @@ describe('shippingCostCents', () => {
     'overrides the zone rate for %s regardless of its region',
     (province, expectedCents) => {
       // Both are nominally in the "luzon" zone (MIMAROPA/CAR) per
-      // shippingZoneForRegion, whose base rate (6_000) the override must
+      // shippingZoneForRegion, whose base rate (8_000) the override must
       // win over.
       expect(
         shippingCostCents(
