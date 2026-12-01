@@ -60,7 +60,7 @@ describe('shippingCostCents', () => {
     ['Mountain Province', 9_000],
     ['mountain province', 9_000],
     ['Romblon', 9_000],
-    ['Palawan', 7_500],
+    ['Palawan', 9_500],
   ])(
     'overrides the zone rate for %s regardless of its region',
     (province, expectedCents) => {

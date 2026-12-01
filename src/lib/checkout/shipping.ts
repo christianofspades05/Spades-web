@@ -55,7 +55,7 @@ export const SHIPPING_ZONE_RATE_CENTS: Record<ShippingZone, number> = {
 const PROVINCE_SHIPPING_OVERRIDE_CENTS: Record<string, number | undefined> = {
   'MOUNTAIN PROVINCE': 9_000,
   ROMBLON: 9_000,
-  PALAWAN: 7_500,
+  PALAWAN: 9_500,
 }
 
 const LUZON_REGIONS = new Set([
