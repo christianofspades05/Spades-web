@@ -150,7 +150,10 @@ function AdminLayout() {
   )
 
   return (
-    <div className="flex min-h-screen">
+    // Admin is light-only: set its own text color so the storefront's dark
+    // mode (.dark on <html>, which sets body text to near-white) can't leak
+    // into labels and other text without an explicit color class.
+    <div className="flex min-h-screen text-neutral-900">
       <AdminNav
         staffRole={staff.role}
         unreadCount={unreadCount}
