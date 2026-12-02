@@ -14,11 +14,13 @@ import {
   storeLocalDateTimeToUtcIso,
 } from '#/lib/utils/date-range'
 import {
+  dailyPay,
   isDateLocked,
   lateMinutes,
   manilaDate,
   MAX_SHIFT_HOURS,
   periodForDate,
+  addDays,
   profileOn,
   shiftRawMinutes,
   shiftWorkedMinutes,
@@ -31,6 +33,7 @@ import {
 import { ATTENDANCE_PHOTO_BUCKET } from '#/lib/payroll/photos'
 import { logStaffActivity } from './activity-log'
 import { requirePayrollOwner } from './payroll-access'
+import type { DayPay } from '#/lib/payroll/compute'
 import type { Database } from '#/types/database.types'
 
 type Tables = Database['public']['Tables']
@@ -102,14 +105,28 @@ async function findOwnEmployee(staffUserId: string) {
 // My time (every staff login)
 // ---------------------------------------------------------------------------
 
+export type MyDay = DayPay & {
+  shifts: Array<{
+    id: string
+    clockInAt: string
+    clockOutAt: string | null
+    edited: boolean
+  }>
+}
+
 export interface MyAttendance {
   canManagePayroll: boolean
   employee: PayrollEmployee | null
   openShift: AttendanceLog | null
+  /** The period being viewed (current one unless `period` was passed). */
   period: { start: string; end: string }
-  todayMinutes: number
-  periodMinutes: number
-  shifts: Array<AttendanceLog & { workedMinutes: number; lateMinutes: number }>
+  isCurrentPeriod: boolean
+  /** Start of the period before this one (null if out of range). */
+  previousPeriodStart: string | null
+  /** Day-by-day attendance and pay for the period, newest first. */
+  days: MyDay[]
+  /** Sum of the days' pay so far. */
+  periodEarnedCents: number
   payslips: Array<{
     periodStart: string
     periodEnd: string
@@ -118,65 +135,86 @@ export interface MyAttendance {
   }>
 }
 
-export const getMyAttendance = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<MyAttendance> => {
+/** How far back staff can page through their own periods (~1 year). */
+const MAX_PAST_PERIODS = 24
+
+export const getMyAttendance = createServerFn({ method: 'GET' })
+  .validator(
+    z
+      .object({
+        period: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data: input }): Promise<MyAttendance> => {
     const staff = await requireStaff()
     const today = storeLocalDateKey(new Date().toISOString())
-    const period = periodForDate(today)
+    const current = periodForDate(today)
+    const oldest = (() => {
+      let p = current
+      for (let i = 0; i < MAX_PAST_PERIODS; i++)
+        p = periodForDate(addDays(p.start, -1))
+      return p.start
+    })()
+    // Any date picks the period it falls in; future or too-old → current.
+    let period = input?.period ? periodForDate(input.period) : current
+    if (period.start > current.start || period.start < oldest) period = current
+    const prevStart = periodForDate(addDays(period.start, -1)).start
     const employee = await findOwnEmployee(staff.id)
     const base = {
       canManagePayroll: staff.can_manage_payroll,
       employee,
       period,
+      isCurrentPeriod: period.start === current.start,
+      previousPeriodStart: prevStart >= oldest ? prevStart : null,
+      days: [],
+      periodEarnedCents: 0,
       openShift: null,
-      todayMinutes: 0,
-      periodMinutes: 0,
-      shifts: [],
       payslips: [],
     }
     if (!employee) return base
 
     const admin = getSupabaseAdminClient()
-    const [shiftsRes, openRes, profiles, itemsRes] = await Promise.all([
-      admin
-        .from('attendance_logs')
-        .select('*')
-        .eq('employee_id', employee.id)
-        .gte('work_date', period.start)
-        .lte('work_date', period.end)
-        .order('clock_in_at', { ascending: false }),
-      admin
-        .from('attendance_logs')
-        .select('*')
-        .eq('employee_id', employee.id)
-        .is('clock_out_at', null)
-        .maybeSingle(),
-      loadProfiles([employee.id]),
-      // Own pay — finalized/paid periods only.
-      admin
-        .from('payroll_items')
-        .select(
-          'net_pay_cents, payroll_periods!inner(start_date, end_date, status)',
-        )
-        .eq('employee_id', employee.id)
-        .neq('payroll_periods.status', 'draft')
-        .limit(12),
-    ])
+    const [shiftsRes, openRes, profiles, itemsRes, marksRes] =
+      await Promise.all([
+        admin
+          .from('attendance_logs')
+          .select('*')
+          .eq('employee_id', employee.id)
+          .gte('work_date', period.start)
+          .lte('work_date', period.end)
+          .order('clock_in_at', { ascending: false }),
+        admin
+          .from('attendance_logs')
+          .select('*')
+          .eq('employee_id', employee.id)
+          .is('clock_out_at', null)
+          .maybeSingle(),
+        loadProfiles([employee.id]),
+        // Own pay — finalized/paid periods only.
+        admin
+          .from('payroll_items')
+          .select(
+            'net_pay_cents, payroll_periods!inner(start_date, end_date, status)',
+          )
+          .eq('employee_id', employee.id)
+          .neq('payroll_periods.status', 'draft')
+          .limit(12),
+        admin
+          .from('attendance_day_marks')
+          .select('employee_id, mark_date, kind')
+          .or(`employee_id.is.null,employee_id.eq.${employee.id}`)
+          .gte('mark_date', period.start)
+          .lte('mark_date', period.end),
+      ])
     if (shiftsRes.error) throw shiftsRes.error
+    if (marksRes.error) throw marksRes.error
     if (openRes.error) throw openRes.error
     if (itemsRes.error) throw itemsRes.error
 
-    const shifts = shiftsRes.data.map((s) => {
-      const profile = profileOn(profiles, s.work_date)
-      return {
-        ...s,
-        workedMinutes: workedFor(s, profiles),
-        lateMinutes:
-          profile?.pay_type === 'monthly'
-            ? lateMinutes(s.clock_in_at, profile)
-            : 0,
-      }
-    })
     const payslips = (
       itemsRes.data as unknown as Array<{
         net_pay_cents: number
@@ -195,18 +233,36 @@ export const getMyAttendance = createServerFn({ method: 'GET' }).handler(
       }))
       .sort((a, b) => b.periodStart.localeCompare(a.periodStart))
 
+    const shiftsByDate = new Map<string, MyDay['shifts']>()
+    for (const sh of [...shiftsRes.data].reverse()) {
+      const list = shiftsByDate.get(sh.work_date) ?? []
+      list.push({
+        id: sh.id,
+        clockInAt: sh.clock_in_at,
+        clockOutAt: sh.clock_out_at,
+        edited: sh.source === 'manual',
+      })
+      shiftsByDate.set(sh.work_date, list)
+    }
+    const days = dailyPay({
+      employeeId: employee.id,
+      period,
+      profiles,
+      shifts: shiftsRes.data,
+      dayMarks: marksRes.data,
+      today,
+    })
+      .map((d) => ({ ...d, shifts: shiftsByDate.get(d.date) ?? [] }))
+      .reverse()
+
     return {
       ...base,
       openShift: openRes.data,
-      shifts,
-      todayMinutes: shifts
-        .filter((s) => s.work_date === today)
-        .reduce((sum, s) => sum + s.workedMinutes, 0),
-      periodMinutes: shifts.reduce((sum, s) => sum + s.workedMinutes, 0),
+      days,
+      periodEarnedCents: days.reduce((sum, d) => sum + d.earnedCents, 0),
       payslips,
     }
-  },
-)
+  })
 
 async function requireOwnActiveEmployee() {
   const staff = await requireStaff()

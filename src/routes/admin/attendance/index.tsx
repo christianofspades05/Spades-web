@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { LogIn, LogOut } from 'lucide-react'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight, LogIn, LogOut } from 'lucide-react'
+import { z } from 'zod'
 import {
   clockIn,
   clockOut,
@@ -11,6 +12,7 @@ import { getSupabaseBrowserClient } from '#/lib/supabase/client'
 import { ATTENDANCE_PHOTO_BUCKET } from '#/lib/payroll/photos'
 import { SelfieCapture } from '#/components/admin/SelfieCapture'
 import { getErrorMessage } from '#/lib/utils/errors'
+import type { MyDay } from '#/server/admin/attendance'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import {
   formatManilaDate,
@@ -27,7 +29,16 @@ import { Card } from '#/components/admin/Card'
 import { PageHeader } from '#/components/admin/PageHeader'
 
 export const Route = createFileRoute('/admin/attendance/')({
-  loader: () => getMyAttendance(),
+  validateSearch: z.object({
+    /** Start date of an earlier pay period to look at. */
+    period: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .catch(undefined),
+  }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => getMyAttendance({ data: { period: deps.period } }),
   component: MyTimePage,
 })
 
@@ -199,69 +210,74 @@ function MyTimePage() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Card className="p-4">
-              <p className="text-xs text-neutral-500 uppercase">Today</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {formatMinutes(data.todayMinutes)}
-              </p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs text-neutral-500 uppercase">This period</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {formatMinutes(data.periodMinutes)}
-              </p>
-              <p className="mt-0.5 text-xs text-neutral-400">
-                {formatPeriod(data.period.start, data.period.end)}
-              </p>
-            </Card>
-          </div>
-
           <section>
-            <h2 className="mb-2 px-1 text-sm font-semibold text-neutral-900">
-              My shifts
-            </h2>
-            {data.shifts.length === 0 ? (
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <div>
+                <h2 className="text-sm font-semibold text-neutral-900">
+                  Attendance &amp; pay
+                </h2>
+                <p className="text-xs text-neutral-500">
+                  {formatPeriod(data.period.start, data.period.end)}
+                  {data.isCurrentPeriod ? ' · this period' : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                {data.previousPeriodStart ? (
+                  <Link
+                    to="/admin/attendance"
+                    search={{ period: data.previousPeriodStart }}
+                    aria-label="Earlier period"
+                    className="flex size-9 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700"
+                  >
+                    <ChevronLeft size={18} />
+                  </Link>
+                ) : null}
+                {!data.isCurrentPeriod && (
+                  <Link
+                    to="/admin/attendance"
+                    search={{
+                      period: nextPeriodStart(data.period.end),
+                    }}
+                    aria-label="Later period"
+                    className="flex size-9 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700"
+                  >
+                    <ChevronRight size={18} />
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {data.days.length === 0 ? (
               <Card className="p-4 text-sm text-neutral-500">
-                No shifts yet this period.
+                No attendance yet this period.
               </Card>
             ) : (
               <Card className="divide-y divide-neutral-100">
-                {data.shifts.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-neutral-900">
-                        {formatManilaDate(s.work_date)}
-                      </p>
-                      <p className="text-sm text-neutral-500">
-                        {formatManilaTime(s.clock_in_at)} –{' '}
-                        {s.clock_out_at
-                          ? formatManilaTime(s.clock_out_at)
-                          : 'now'}
-                      </p>
-                      {(s.lateMinutes > 0 || s.source === 'manual') && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {s.lateMinutes > 0 && (
-                            <Badge tone="warning">Late {s.lateMinutes}m</Badge>
-                          )}
-                          {s.source === 'manual' && (
-                            <Badge tone="neutral">Edited</Badge>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold text-neutral-900">
-                      {s.clock_out_at
-                        ? formatMinutes(s.workedMinutes)
-                        : 'On shift'}
+                {data.days.map((d) => (
+                  <DayRow key={d.date} day={d} />
+                ))}
+                <div className="flex items-center justify-between gap-3 bg-neutral-50 px-4 py-4">
+                  <div>
+                    <p className="text-sm font-semibold text-neutral-900">
+                      Total
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      {formatMinutes(
+                        data.days.reduce((s, d) => s + d.workedMinutes, 0),
+                      )}{' '}
+                      worked · {daysLabel(data.days)}
                     </p>
                   </div>
-                ))}
+                  <p className="text-xl font-semibold text-neutral-900">
+                    {formatCentsAsPHP(data.periodEarnedCents)}
+                  </p>
+                </div>
               </Card>
             )}
+            <p className="mt-2 px-1 text-xs text-neutral-400">
+              Estimate from your hours. Your final pay for the period (with any
+              bonuses or deductions) is set by the owner on payday.
+            </p>
           </section>
 
           {data.payslips.length > 0 && (
@@ -295,4 +311,87 @@ function MyTimePage() {
       )}
     </div>
   )
+}
+
+function nextPeriodStart(periodEnd: string): string {
+  const d = new Date(`${periodEnd}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+const STATUS_BADGE: Partial<
+  Record<
+    MyDay['status'],
+    { label: string; tone: 'warning' | 'neutral' | 'info' | 'critical' }
+  >
+> = {
+  absent: { label: 'Absent', tone: 'critical' },
+  holiday: { label: 'Holiday', tone: 'info' },
+  leave: { label: 'Leave', tone: 'info' },
+  worked_day_off: { label: 'Day off', tone: 'neutral' },
+  no_rate: { label: 'No pay rate yet', tone: 'warning' },
+}
+
+function DayRow({ day }: { day: MyDay }) {
+  const badge = STATUS_BADGE[day.status]
+  const stillOpen = day.shifts.some((s) => !s.clockOutAt)
+  return (
+    <div className="flex items-start justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-neutral-900">
+          {formatManilaDate(day.date)}
+        </p>
+        {day.shifts.map((s) => (
+          <p key={s.id} className="text-sm text-neutral-500">
+            {formatManilaTime(s.clockInAt)} –{' '}
+            {s.clockOutAt ? formatManilaTime(s.clockOutAt) : 'now'}
+          </p>
+        ))}
+        {(badge ||
+          day.lateMinutes > 0 ||
+          day.undertimeMinutes > 0 ||
+          day.overtimeMinutes > 0 ||
+          day.shifts.some((s) => s.edited)) && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+            {day.lateMinutes > 0 && (
+              <Badge tone="warning">Late {day.lateMinutes}m</Badge>
+            )}
+            {day.undertimeMinutes > 0 && (
+              <Badge tone="warning">
+                Short {formatMinutes(day.undertimeMinutes)}
+              </Badge>
+            )}
+            {day.overtimeMinutes > 0 && (
+              <Badge tone="success">
+                OT {formatMinutes(day.overtimeMinutes)}
+              </Badge>
+            )}
+            {day.shifts.some((s) => s.edited) && (
+              <Badge tone="neutral">Edited</Badge>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-sm font-semibold text-neutral-900">
+          {formatCentsAsPHP(day.earnedCents)}
+        </p>
+        <p className="text-xs text-neutral-500">
+          {stillOpen && day.workedMinutes === 0
+            ? 'On shift'
+            : day.workedMinutes > 0
+              ? formatMinutes(day.workedMinutes)
+              : ''}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function daysLabel(days: MyDay[]): string {
+  const n = days.filter(
+    (d) => d.status === 'worked' || d.status === 'worked_day_off',
+  ).length
+  return `${n} ${n === 1 ? 'day' : 'days'}`
 }

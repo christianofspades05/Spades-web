@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   computePayrollItem,
+  dailyPay,
   dailyRateCents,
   datesBetween,
   dayOfWeek,
@@ -277,5 +278,89 @@ describe('rules', () => {
       start: '2027-01-01',
       end: '2027-01-15',
     })
+  })
+})
+
+describe('dailyPay', () => {
+  const days = (
+    profile: PayProfile,
+    shifts: Shift[],
+    today = period.end,
+    dayMarks: Parameters<typeof dailyPay>[0]['dayMarks'] = [],
+  ) =>
+    dailyPay({
+      employeeId: 'e1',
+      period,
+      profiles: [profile],
+      shifts,
+      dayMarks,
+      today,
+    })
+
+  it('hourly: each worked day earns its hours × rate, summing to the period base', () => {
+    const shifts = [
+      shift('2026-12-01', '09:00', '18:00'), // 8h after break
+      shift('2026-12-02', '09:00', '13:00'), // 4h, no break
+    ]
+    const result = days(base, shifts)
+    expect(result.map((d) => [d.date, d.workedMinutes, d.earnedCents])).toEqual(
+      [
+        ['2026-12-01', 480, 80_000],
+        ['2026-12-02', 240, 40_000],
+      ],
+    )
+    const item = run(base, shifts).item!
+    expect(result.reduce((s, d) => s + d.earnedCents, 0)).toBe(
+      item.base_pay_cents + item.overtime_pay_cents,
+    )
+  })
+
+  it('monthly: worked day = daily rate less lates; absent = 0; rest days hidden', () => {
+    const daily = Math.round(dailyRateCents(monthly))
+    const result = days(
+      monthly,
+      [
+        shift('2026-12-01', '09:00', '18:00'), // on time, full day
+        shift('2026-12-02', '09:30', '18:00'), // 30 min late
+      ],
+      '2026-12-07',
+    )
+    // Dec 6 is a Sunday rest day — not listed.
+    expect(result.map((d) => d.date)).toEqual([
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-07',
+    ])
+    expect(result[0]).toMatchObject({ status: 'worked', earnedCents: daily })
+    expect(result[1].lateMinutes).toBe(30)
+    expect(result[1].earnedCents).toBe(
+      Math.round(dailyRateCents(monthly) - 30 * perMinuteCents(monthly)),
+    )
+    expect(result[2]).toMatchObject({ status: 'absent', earnedCents: 0 })
+  })
+
+  it('monthly: holidays and leave earn the daily rate; future days are left out', () => {
+    const result = days(monthly, [], '2026-12-02', [
+      { employee_id: null, mark_date: '2026-12-01', kind: 'holiday' },
+      { employee_id: 'e1', mark_date: '2026-12-02', kind: 'leave' },
+    ])
+    expect(result.map((d) => [d.status, d.earnedCents])).toEqual([
+      ['holiday', Math.round(dailyRateCents(monthly))],
+      ['leave', Math.round(dailyRateCents(monthly))],
+    ])
+  })
+
+  it('open shifts are listed but not paid yet', () => {
+    const open: Shift = {
+      id: 'open',
+      clock_in_at: at('2026-12-01', '09:00'),
+      clock_out_at: null,
+      break_minutes: null,
+    }
+    const [day] = days(base, [open], '2026-12-01')
+    expect(day).toMatchObject({ uncountedShifts: 1, earnedCents: 0 })
   })
 })

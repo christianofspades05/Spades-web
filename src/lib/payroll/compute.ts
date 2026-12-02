@@ -470,6 +470,166 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Per-day pay (what staff see on My Time)
+// ---------------------------------------------------------------------------
+
+export type DayPayStatus =
+  | 'worked'
+  /** Worked on a rest day (or an off day): only overtime pay, if any. */
+  | 'worked_day_off'
+  | 'absent'
+  | 'holiday'
+  | 'leave'
+  | 'no_rate'
+
+export interface DayPay {
+  date: string
+  status: DayPayStatus
+  workedMinutes: number
+  overtimeMinutes: number
+  lateMinutes: number
+  undertimeMinutes: number
+  /** What the day earned, in centavos, after its own late/undertime
+   *  deductions. */
+  earnedCents: number
+  /** Shifts that day left out of pay (still open, or over 14 hrs). */
+  uncountedShifts: number
+}
+
+/**
+ * Day-by-day earnings for one employee over `period`, up to `today`. Uses the
+ * same rules as computePayrollItem, applied per day:
+ *
+ * - Hourly: worked hours × rate (+ overtime past the scheduled hours).
+ * - Monthly: each workday worked, holiday or leave earns the daily rate
+ *   (salary × 12 / 313 or 261), less that day's late and undertime, plus
+ *   overtime; absences earn nothing; rest days earn only overtime if worked.
+ *
+ * Adjustments aren't per-day, and monthly payroll pays exactly salary ÷ 2
+ * per period, so the sum is an estimate of the period's pay, not the payslip.
+ */
+export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
+  const { period, dayMarks, employeeId, today } = input
+  const roundTo = input.roundTo ?? DEFAULT_ROUND_MINUTES
+  const profiles = [...input.profiles].sort((a, b) =>
+    a.effective_from.localeCompare(b.effective_from),
+  )
+  const marks = new Map<string, 'holiday' | 'leave'>()
+  for (const m of dayMarks) {
+    if (m.employee_id === null || m.employee_id === employeeId) {
+      // Leave is the more specific mark if a day has both.
+      if (m.kind === 'leave' || !marks.has(m.mark_date)) {
+        marks.set(m.mark_date, m.kind)
+      }
+    }
+  }
+
+  const byDate = new Map<string, Shift[]>()
+  const uncounted = new Map<string, number>()
+  for (const shift of [...input.shifts].sort((a, b) =>
+    a.clock_in_at.localeCompare(b.clock_in_at),
+  )) {
+    const date = manilaDate(shift.clock_in_at)
+    if (date < period.start || date > period.end) continue
+    const raw = shiftRawMinutes(shift)
+    if (raw === null || raw > MAX_SHIFT_HOURS * 60) {
+      uncounted.set(date, (uncounted.get(date) ?? 0) + 1)
+      continue
+    }
+    const list = byDate.get(date) ?? []
+    list.push(shift)
+    byDate.set(date, list)
+  }
+
+  const out: DayPay[] = []
+  for (const date of datesBetween(period.start, period.end)) {
+    const shifts = byDate.get(date) ?? []
+    const skipped = uncounted.get(date) ?? 0
+    const hasShift = shifts.length > 0 || skipped > 0
+    if (date > today && !hasShift) continue
+    const profile = profileOn(profiles, date)
+    const day: DayPay = {
+      date,
+      status: 'worked',
+      workedMinutes: 0,
+      overtimeMinutes: 0,
+      lateMinutes: 0,
+      undertimeMinutes: 0,
+      earnedCents: 0,
+      uncountedShifts: skipped,
+    }
+    if (!profile) {
+      if (hasShift) out.push({ ...day, status: 'no_rate' })
+      continue
+    }
+    const worked = shifts.reduce(
+      (sum, sh) => sum + shiftWorkedMinutes(sh, profile, roundTo),
+      0,
+    )
+    const scheduledMin = profile.scheduled_hours_per_day * 60
+    day.workedMinutes = worked
+    const mark = marks.get(date)
+    const isRestDay = profile.rest_days.includes(dayOfWeek(date))
+
+    if (profile.pay_type === 'hourly') {
+      if (!hasShift) continue
+      const rate = profile.hourly_rate_cents ?? 0
+      const ot = profile.overtime_enabled
+        ? Math.max(0, worked - scheduledMin)
+        : 0
+      day.overtimeMinutes = ot
+      day.earnedCents = Math.round(
+        ((worked - ot) / 60) * rate +
+          (ot / 60) * rate * profile.overtime_multiplier,
+      )
+      out.push(day)
+      continue
+    }
+
+    // Monthly
+    const daily = dailyRateCents(profile)
+    const hourly = daily / profile.scheduled_hours_per_day
+    if (!hasShift) {
+      if (isRestDay) continue
+      if (mark)
+        out.push({ ...day, status: mark, earnedCents: Math.round(daily) })
+      else out.push({ ...day, status: 'absent' })
+      continue
+    }
+    if (shifts.length === 0) {
+      // Only an open/overlong shift so far — nothing counted yet.
+      out.push(day)
+      continue
+    }
+    if (isRestDay || mark) {
+      const ot = profile.overtime_enabled ? worked : 0
+      day.overtimeMinutes = ot
+      const otPay = (ot / 60) * hourly * profile.overtime_multiplier
+      // A paid holiday/leave still earns the daily rate on a workday.
+      const basePay = !isRestDay && mark ? daily : 0
+      day.status = 'worked_day_off'
+      day.earnedCents = Math.round(basePay + otPay)
+      out.push(day)
+      continue
+    }
+    const late = lateMinutes(shifts[0].clock_in_at, profile)
+    const under = Math.max(0, scheduledMin - worked - late)
+    const ot = profile.overtime_enabled ? Math.max(0, worked - scheduledMin) : 0
+    const perMin = perMinuteCents(profile)
+    day.overtimeMinutes = ot
+    day.lateMinutes = late
+    day.undertimeMinutes = under
+    day.earnedCents = Math.round(
+      daily +
+        (ot / 60) * hourly * profile.overtime_multiplier -
+        (profile.deduct_lates ? (late + under) * perMin : 0),
+    )
+    out.push(day)
+  }
+  return out
+}
+
 /** True when `date` is inside a finalized or paid period — edits to
  *  attendance on that date must be rejected (the DB trigger
  *  attendance_logs_lock_guard enforces the same rule). */
