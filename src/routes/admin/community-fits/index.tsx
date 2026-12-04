@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { cn } from '#/lib/utils/cn'
 import { ArrowDown, ArrowUp, ExternalLink } from 'lucide-react'
 import {
   createCommunityFit,
@@ -11,6 +12,19 @@ import {
   setCommunityFitProducts,
 } from '#/server/admin/community-fits'
 import type { CommunityFitWithProducts } from '#/server/admin/community-fits'
+import {
+  approveCommunityFits,
+  getFitRewardSettings,
+  rejectCommunityFit,
+  rotateCommunityFitPhoto,
+  setCommunityFitFeatured,
+  updateFitRewardSettings,
+} from '#/server/admin/community-fit-moderation'
+import {
+  RewardSettingsCard,
+  UploadReviewCard,
+  uploadFitInfo,
+} from '#/components/admin/CommunityFitModeration'
 import {
   createCommunityFitSchema,
   duplicateFitMessage,
@@ -32,20 +46,46 @@ import {
   labelClassName,
 } from '#/components/admin/ui'
 
+const TABS = ['pending', 'approved', 'rejected'] as const
+type Tab = (typeof TABS)[number]
+
 export const Route = createFileRoute('/admin/community-fits/')({
-  loader: () => listCommunityFits(),
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab } =>
+    TABS.includes(search.tab as Tab) ? { tab: search.tab as Tab } : {},
+  loader: async () => {
+    const [allFits, reward] = await Promise.all([
+      listCommunityFits(),
+      getFitRewardSettings(),
+    ])
+    return { allFits, reward }
+  },
   component: CommunityFitsPage,
 })
 
 function CommunityFitsPage() {
-  const fits = Route.useLoaderData()
+  const { allFits, reward } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+
+  const byStatus = {
+    pending: allFits.filter((f) => f.status === 'pending'),
+    approved: allFits.filter((f) => f.status === 'approved'),
+    rejected: allFits.filter((f) => f.status === 'rejected'),
+  }
+  const tab: Tab =
+    search.tab ?? (byStatus.pending.length > 0 ? 'pending' : 'approved')
+  // The Approved tab keeps the original Community Fits list + reordering.
+  const fits = byStatus.approved
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       await action()
       await router.invalidate()
@@ -54,6 +94,68 @@ function CommunityFitsPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function approve(ids: string[]) {
+    await run(async () => {
+      const results = await approveCommunityFits({ data: { ids } })
+      const sent = results.filter((r) => r.reward === 'sent').length
+      const failed = results.filter((r) => r.reward === 'failed').length
+      setSelectedIds(new Set())
+      setNotice(
+        `Approved ${results.length} photo${results.length === 1 ? '' : 's'}.` +
+          (sent ? ` "Your fit is live!" email sent to ${sent}.` : '') +
+          (failed
+            ? ` ${failed} email${failed === 1 ? '' : 's'} failed — approve again to retry.`
+            : ''),
+      )
+    })
+  }
+
+  function reviewCard(fit: CommunityFitWithProducts, withReject: boolean) {
+    return (
+      <UploadReviewCard
+        key={fit.id}
+        fit={fit}
+        busy={busy}
+        selected={selectedIds.has(fit.id)}
+        onSelect={
+          withReject
+            ? (checked) =>
+                setSelectedIds((prev) => {
+                  const next = new Set(prev)
+                  if (checked) next.add(fit.id)
+                  else next.delete(fit.id)
+                  return next
+                })
+            : undefined
+        }
+        onApprove={() => void approve([fit.id])}
+        onReject={
+          withReject
+            ? (reason, notify) =>
+                void run(() =>
+                  rejectCommunityFit({ data: { id: fit.id, reason, notify } }),
+                )
+            : undefined
+        }
+        onFeature={() =>
+          void run(() =>
+            setCommunityFitFeatured({
+              data: { id: fit.id, featured: !fit.featured },
+            }),
+          )
+        }
+        onRotate={() =>
+          void run(() => rotateCommunityFitPhoto({ data: { id: fit.id } }))
+        }
+        onSetProducts={(productIds) =>
+          run(() =>
+            setCommunityFitProducts({ data: { id: fit.id, productIds } }),
+          )
+        }
+      />
+    )
   }
 
   function move(index: number, direction: -1 | 1) {
@@ -68,55 +170,155 @@ function CommunityFitsPage() {
     <div className="w-full px-4 py-6 sm:px-8 sm:py-10">
       <PageHeader
         title="Community Fits"
-        subtitle="Instagram posts where customers tagged Spades, with the Spades products in each photo. Shown as a swipeable carousel on the Spades homepage, above New Release. The section hides itself when nothing is shown."
+        subtitle="Real people wearing Spades. Instagram posts show in the homepage carousel; every approved fit (including customer photo uploads) shows on the product pages it's tagged with, under “How Others Are Wearing It”."
       />
 
-      <AddFitForm existing={fits} onAdded={() => router.invalidate()} />
+      <div className="mb-6 flex gap-1 border-b border-neutral-200">
+        {TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => void navigate({ search: { tab: t } })}
+            className={cn(
+              '-mb-px border-b-2 px-4 py-2 text-sm font-medium capitalize',
+              tab === t
+                ? 'border-neutral-900 text-neutral-900'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800',
+            )}
+          >
+            {t} ({byStatus[t].length})
+          </button>
+        ))}
+      </div>
 
-      <h2 className="mt-8 mb-3 text-sm font-semibold text-neutral-900">
-        Posts ({fits.length})
-      </h2>
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
+      {notice && <p className="mb-3 text-sm text-green-700">{notice}</p>}
 
-      {fits.length === 0 ? (
-        <Card className="p-6">
-          <p className="text-sm text-neutral-500">
-            No posts yet. Add one above to show the Community Fits section on
-            the homepage.
-          </p>
-        </Card>
-      ) : (
-        <div className="space-y-2">
-          {fits.map((fit, index) => (
-            <FitRow
-              key={fit.id}
-              fit={fit}
-              busy={busy}
-              isFirst={index === 0}
-              isLast={index === fits.length - 1}
-              onMoveUp={() => move(index, -1)}
-              onMoveDown={() => move(index, 1)}
-              onToggle={() =>
-                run(() =>
-                  setCommunityFitActive({
-                    data: { id: fit.id, isActive: !fit.is_active },
-                  }),
-                )
-              }
-              onSetProducts={(productIds) =>
-                run(() =>
-                  setCommunityFitProducts({
-                    data: { id: fit.id, productIds },
-                  }),
-                )
-              }
-              onDelete={() => {
-                if (!window.confirm(`Delete @${fit.handle}'s post?`)) return
-                void run(() => deleteCommunityFit({ data: { id: fit.id } }))
-              }}
-            />
-          ))}
+      {tab === 'pending' && (
+        <div className="space-y-3">
+          <RewardSettingsCard
+            settings={reward}
+            busy={busy}
+            onSave={(next) =>
+              void run(async () => {
+                await updateFitRewardSettings({ data: next })
+                setNotice('Reward settings saved.')
+              })
+            }
+          />
+          {byStatus.pending.length === 0 ? (
+            <Card className="p-6">
+              <p className="text-sm text-neutral-500">
+                No photos waiting for review. Customers upload them from product
+                pages (“Upload your fit”).
+              </p>
+            </Card>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={buttonSecondaryClassName}
+                  onClick={() =>
+                    setSelectedIds(
+                      selectedIds.size === byStatus.pending.length
+                        ? new Set()
+                        : new Set(byStatus.pending.map((f) => f.id)),
+                    )
+                  }
+                >
+                  {selectedIds.size === byStatus.pending.length
+                    ? 'Clear selection'
+                    : 'Select all'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || selectedIds.size === 0}
+                  onClick={() => void approve([...selectedIds])}
+                  className={buttonPrimaryClassName}
+                >
+                  Approve selected ({selectedIds.size})
+                </button>
+              </div>
+              {byStatus.pending.map((fit) => reviewCard(fit, true))}
+            </>
+          )}
         </div>
+      )}
+
+      {tab === 'rejected' && (
+        <div className="space-y-3">
+          {byStatus.rejected.length === 0 ? (
+            <Card className="p-6">
+              <p className="text-sm text-neutral-500">Nothing rejected.</p>
+            </Card>
+          ) : (
+            byStatus.rejected.map((fit) => reviewCard(fit, false))
+          )}
+        </div>
+      )}
+
+      {tab === 'approved' && (
+        <>
+          <AddFitForm existing={allFits} onAdded={() => router.invalidate()} />
+
+          <h2 className="mt-8 mb-3 text-sm font-semibold text-neutral-900">
+            Posts ({fits.length})
+          </h2>
+
+          {fits.length === 0 ? (
+            <Card className="p-6">
+              <p className="text-sm text-neutral-500">
+                No posts yet. Add one above to show the Community Fits section
+                on the homepage.
+              </p>
+            </Card>
+          ) : (
+            <div className="space-y-2">
+              {fits.map((fit, index) => (
+                <FitRow
+                  key={fit.id}
+                  fit={fit}
+                  busy={busy}
+                  isFirst={index === 0}
+                  isLast={index === fits.length - 1}
+                  onMoveUp={() => move(index, -1)}
+                  onMoveDown={() => move(index, 1)}
+                  onToggle={() =>
+                    run(() =>
+                      setCommunityFitActive({
+                        data: { id: fit.id, isActive: !fit.is_active },
+                      }),
+                    )
+                  }
+                  onSetProducts={(productIds) =>
+                    run(() =>
+                      setCommunityFitProducts({
+                        data: { id: fit.id, productIds },
+                      }),
+                    )
+                  }
+                  onFeature={() =>
+                    void run(() =>
+                      setCommunityFitFeatured({
+                        data: { id: fit.id, featured: !fit.featured },
+                      }),
+                    )
+                  }
+                  onDelete={() => {
+                    if (
+                      !window.confirm(
+                        `Delete ${fit.handle ? `@${fit.handle}` : 'this'}'s post?`,
+                      )
+                    )
+                      return
+                    void run(() => deleteCommunityFit({ data: { id: fit.id } }))
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   )
@@ -131,6 +333,7 @@ function FitRow({
   onMoveDown,
   onToggle,
   onSetProducts,
+  onFeature,
   onDelete,
 }: {
   fit: CommunityFitWithProducts
@@ -141,8 +344,10 @@ function FitRow({
   onMoveDown: () => void
   onToggle: () => void
   onSetProducts: (productIds: string[]) => Promise<void>
+  onFeature: () => void
   onDelete: () => void
 }) {
+  const info = uploadFitInfo(fit)
   const [editingProducts, setEditingProducts] = useState(false)
   const iconButton =
     'rounded-md border border-neutral-200 p-1.5 text-neutral-600 hover:bg-neutral-50 disabled:opacity-30'
@@ -172,26 +377,35 @@ function FitRow({
           </button>
         </div>
         <img
-          src={fit.image_url}
+          src={fit.displayImages[0]}
           alt=""
           className={`h-20 w-16 shrink-0 rounded-md border border-neutral-200 object-cover ${fit.is_active ? '' : 'opacity-40'}`}
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-neutral-900">@{fit.handle}</span>
+            <span className="font-medium text-neutral-900">
+              {fit.handle ? `@${fit.handle}` : fit.uploader_name || 'Customer'}
+            </span>
             <Badge tone={fit.is_active ? 'success' : 'neutral'}>
               {fit.is_active ? 'shown' : 'hidden'}
             </Badge>
+            {fit.source === 'customer_upload' && (
+              <Badge tone="info">customer upload</Badge>
+            )}
+            {fit.featured && <Badge tone="warning">featured</Badge>}
           </div>
-          <a
-            href={fit.instagram_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 inline-flex max-w-full items-center gap-1 text-xs text-neutral-500 hover:underline"
-          >
-            <span className="truncate">{fit.instagram_url}</span>
-            <ExternalLink size={12} className="shrink-0" />
-          </a>
+          {fit.instagram_url && (
+            <a
+              href={fit.instagram_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex max-w-full items-center gap-1 text-xs text-neutral-500 hover:underline"
+            >
+              <span className="truncate">{fit.instagram_url}</span>
+              <ExternalLink size={12} className="shrink-0" />
+            </a>
+          )}
+          {info && <p className="mt-1 text-xs text-neutral-600">{info}</p>}
           <p className="mt-1 text-xs text-neutral-600">
             {fit.products.length === 0 ? (
               <span className="text-neutral-400">No products tagged</span>
@@ -218,6 +432,14 @@ function FitRow({
             className={buttonSecondaryClassName}
           >
             {editingProducts ? 'Done' : 'Products'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onFeature}
+            className={buttonSecondaryClassName}
+          >
+            {fit.featured ? 'Unfeature' : 'Feature'}
           </button>
           <button
             type="button"
@@ -278,7 +500,9 @@ function AddFitForm({
   const pastedShortcode = instagramShortcode(instagramUrl)
   const duplicate = pastedShortcode
     ? existing.find(
-        (fit) => instagramShortcode(fit.instagram_url) === pastedShortcode,
+        (fit) =>
+          fit.instagram_url !== null &&
+          instagramShortcode(fit.instagram_url) === pastedShortcode,
       )
     : undefined
 

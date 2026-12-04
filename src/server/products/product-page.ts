@@ -26,11 +26,15 @@ import {
 import type { ProductBySlugResult } from '#/server/products/queries'
 import { resolveProductReviews } from '#/server/reviews/queries'
 import type { ProductReviews } from '#/server/reviews/queries'
+import { resolveProductFits } from '#/server/storefront/product-fits'
+import type { ProductFit } from '#/lib/storefront/product-fits'
 
 export interface ProductPageData {
   product: ProductBySlugResult
   related: Awaited<ReturnType<typeof resolveRelatedProducts>>
   reviews: ProductReviews
+  /** "How Others Are Wearing It" gallery — see product-fits.ts. */
+  fits: ProductFit[]
 }
 
 const EMPTY_REVIEWS: ProductReviews = {
@@ -48,7 +52,9 @@ export const getProductPageData = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }): Promise<ProductPageData> => {
     const product = await resolveProductBySlug(data.slug, data.brand)
-    if (!product) return { product: null, related: [], reviews: EMPTY_REVIEWS }
+    if (!product) {
+      return { product: null, related: [], reviews: EMPTY_REVIEWS, fits: [] }
+    }
 
     const [related, reviews] = await Promise.all([
       resolveRelatedProducts({
@@ -60,5 +66,14 @@ export const getProductPageData = createServerFn({ method: 'GET' })
       resolveProductReviews(product.id),
     ])
 
-    return { product, related, reviews }
+    // Never lets the gallery break the product page — an error here just
+    // hides the section.
+    const fits = await resolveProductFits(product.id, reviews.reviews).catch(
+      (err: unknown) => {
+        console.error('Failed to load product fits:', err)
+        return []
+      },
+    )
+
+    return { product, related, reviews, fits }
   })

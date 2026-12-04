@@ -55,18 +55,34 @@ const fetchActiveCommunityFits = createServerOnlyFn(
     communityFitsCache.get(
       COMMUNITY_FITS_CACHE_KEY,
       async () => {
-        // RLS-scoped anon client — the "public read active community fits"
-        // policy already limits this to is_active rows; the filter below
-        // just makes that explicit.
+        // RLS-scoped anon client — the "public read approved community
+        // fits" policy already limits this to active, approved rows; the
+        // filters below just make that explicit. The homepage carousel is
+        // Instagram posts only (each tile's @handle links to the post), so
+        // customer photo uploads — which have no post — show on product
+        // pages instead (see server/storefront/product-fits.ts).
         const supabase = getSupabaseServerClient()
-        const { data, error } = await supabase
+        const { data: rows, error } = await supabase
           .from('community_fits')
           .select('id, instagram_url, image_url, handle')
           .eq('is_active', true)
+          .eq('status', 'approved')
+          .not('instagram_url', 'is', null)
           .order('sort_order', { ascending: true })
           .order('created_at', { ascending: false })
           .limit(60)
         if (error) throw error
+        const data = rows.flatMap((row) =>
+          row.instagram_url
+            ? [
+                {
+                  ...row,
+                  instagram_url: row.instagram_url,
+                  handle: row.handle ?? '',
+                },
+              ]
+            : [],
+        )
         if (data.length === 0) return []
 
         // RLS hides links of hidden fits, and products' own policy hides

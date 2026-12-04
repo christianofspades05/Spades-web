@@ -31,6 +31,7 @@ import {
   ProductReviewsList,
 } from '#/components/storefront/ProductReviews'
 import { AddedToCartPopup } from '#/components/storefront/AddedToCartPopup'
+import { ProductFitsGallery } from '#/components/storefront/ProductFitsGallery'
 import type { AddedToCartItem } from '#/components/storefront/AddedToCartPopup'
 import {
   buttonPrimaryClassName,
@@ -58,22 +59,27 @@ function formatVariantLabel(
 
 export const Route = createFileRoute('/products/$slug')({
   headers: () => STOREFRONT_CACHE_HEADERS,
+  // ?upload=1 (from the review-request email's "Upload your fit" link)
+  // opens the photo upload form straight away.
+  validateSearch: (search: Record<string, unknown>): { upload?: 1 } =>
+    search.upload === 1 || search.upload === '1' ? { upload: 1 } : {},
   loader: async ({ params, context }) => {
     // A single createServerFn call instead of 3 separate ones — see
     // server/products/product-page.ts for why that's a real reduction in
     // Vercel requests, not just code shape.
-    const { product, related, reviews } = await getProductPageData({
+    const { product, related, reviews, fits } = await getProductPageData({
       data: { slug: params.slug, brand: context.storefrontScope.brand },
     })
     if (!product) throw notFound()
 
-    return { product, related, reviews }
+    return { product, related, reviews, fits }
   },
   component: ProductPage,
 })
 
 function ProductPage() {
-  const { product, related, reviews } = Route.useLoaderData()
+  const { product, related, reviews, fits } = Route.useLoaderData()
+  const { upload: openUploadFromLink } = Route.useSearch()
   const { storefrontScope } = Route.useRouteContext()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { cart, addItem, itemCount, subtotalCents, discountCents } = useCart()
@@ -93,6 +99,16 @@ function ProductPage() {
   const [isAdding, setIsAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [addedItem, setAddedItem] = useState<AddedToCartItem | null>(null)
+  // Set by the fits gallery's "Shop this size" — VariantSelector picks it.
+  const [requestedSize, setRequestedSize] = useState<
+    { size: string; nonce: number } | undefined
+  >()
+  const buyBoxRef = useRef<HTMLDivElement>(null)
+
+  function shopSize(size: string) {
+    setRequestedSize((prev) => ({ size, nonce: (prev?.nonce ?? 0) + 1 }))
+    buyBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   useEffect(() => {
     const lowestPriceCents = Math.min(
@@ -400,10 +416,13 @@ function ProductPage() {
         {/* Buying selection (+ reviews on desktop, same reasoning as the title column above) */}
         <div className="md:col-span-1">
           <div ref={rightHeaderRef}>
-            <VariantSelector
-              variants={product.variants}
-              onVariantChange={setSelectedVariant}
-            />
+            <div ref={buyBoxRef}>
+              <VariantSelector
+                variants={product.variants}
+                onVariantChange={setSelectedVariant}
+                requestedSize={requestedSize}
+              />
+            </div>
 
             <div className="mt-6 flex items-center gap-3">
               <div className="flex items-center gap-2">
@@ -477,6 +496,22 @@ function ProductPage() {
             )}
 
             <PaymentBadges />
+
+            {/* Mobile: real-people photos right under Add to cart. Hidden
+                (zero height) on desktop, so the column measuring above is
+                unaffected; desktop gets the full section further down. */}
+            <div className="md:hidden">
+              <ProductFitsGallery
+                fits={fits}
+                productId={product.id}
+                productName={product.name}
+                brand={storefrontScope.brand}
+                path={pathname}
+                layout="strip"
+                onShopSize={shopSize}
+                openUploadOnMount={openUploadFromLink === 1}
+              />
+            </div>
           </div>
 
           <div className="hidden md:block">
@@ -501,6 +536,19 @@ function ProductPage() {
           </p>
         )}
         <ProductReviewsList reviews={reviews.reviews} mode="paginate" />
+      </div>
+
+      <div className="hidden md:block">
+        <ProductFitsGallery
+          fits={fits}
+          productId={product.id}
+          productName={product.name}
+          brand={storefrontScope.brand}
+          path={pathname}
+          layout="section"
+          onShopSize={shopSize}
+          openUploadOnMount={openUploadFromLink === 1}
+        />
       </div>
 
       {related.length > 0 && (

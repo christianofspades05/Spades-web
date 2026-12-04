@@ -13,6 +13,10 @@ import {
   setCommunityFitProductsSchema,
 } from '#/lib/validation/admin/community-fits'
 import { invalidateCommunityFitsCache } from '#/server/storefront/community-fits'
+import {
+  FIT_UPLOAD_BUCKET,
+  PRIVATE_FIT_IMAGE_PREFIX,
+} from '#/server/storefront/fit-uploads'
 import type { Database } from '#/types/database.types'
 import { logStaffActivity } from './activity-log'
 import type { StaffRole } from '#/types/entities'
@@ -28,6 +32,8 @@ const ALLOWED_EXTENSIONS = new Set([
   'gif',
 ])
 
+type AdminClient = ReturnType<typeof getSupabaseAdminClient>
+
 export type CommunityFitRow =
   Database['public']['Tables']['community_fits']['Row']
 
@@ -38,11 +44,38 @@ export interface CommunityFitProduct {
   status: string
 }
 
-export type CommunityFitWithProducts = CommunityFitRow & {
+export type CommunityFitWithProducts = Omit<
+  CommunityFitRow,
+  'uploader_ip_hash'
+> & {
   products: CommunityFitProduct[]
+  /** Viewable URLs for image_url + extra_image_urls — short-lived signed
+   *  URLs for photos still in the private uploads bucket (pending/
+   *  rejected customer uploads), the stored public URL otherwise. */
+  displayImages: string[]
 }
 
-type AdminClient = ReturnType<typeof getSupabaseAdminClient>
+/** Signed (1h) URLs for private-bucket photos; public URLs pass through. */
+async function toDisplayUrls(
+  admin: AdminClient,
+  urls: string[],
+): Promise<Map<string, string>> {
+  const privatePaths = urls
+    .filter((u) => u.startsWith(PRIVATE_FIT_IMAGE_PREFIX))
+    .map((u) => u.slice(PRIVATE_FIT_IMAGE_PREFIX.length))
+  const map = new Map(urls.map((u) => [u, u]))
+  if (privatePaths.length === 0) return map
+  const { data, error } = await admin.storage
+    .from(FIT_UPLOAD_BUCKET)
+    .createSignedUrls(privatePaths, 60 * 60)
+  if (error) throw error
+  for (const item of data) {
+    if (item.path && item.signedUrl) {
+      map.set(`${PRIVATE_FIT_IMAGE_PREFIX}${item.path}`, item.signedUrl)
+    }
+  }
+  return map
+}
 
 async function replaceFitProducts(
   admin: AdminClient,
@@ -103,8 +136,16 @@ export const listCommunityFits = createServerFn({ method: 'GET' }).handler(
       }
     }
 
-    return fits.map((fit) => ({
+    const displayUrls = await toDisplayUrls(
+      admin,
+      fits.flatMap((f) => [f.image_url, ...f.extra_image_urls]),
+    )
+
+    return fits.map(({ uploader_ip_hash: _ipHash, ...fit }) => ({
       ...fit,
+      displayImages: [fit.image_url, ...fit.extra_image_urls].map(
+        (u) => displayUrls.get(u) ?? u,
+      ),
       products: links
         .filter((l) => l.fit_id === fit.id)
         .map((l) => productsById.get(l.product_id))

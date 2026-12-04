@@ -28,6 +28,7 @@ import type { OrderSource } from '#/types/entities'
 import { useVisibleInterval } from '#/lib/hooks/useVisibleInterval'
 import { Card } from '#/components/admin/Card'
 import { PageHeader } from '#/components/admin/PageHeader'
+import { PendingFitsNotice } from '#/components/admin/PendingFitsNotice'
 import { DateRangePicker } from '#/components/admin/DateRangePicker'
 import { FilterDropdown } from '#/components/admin/FilterDropdown'
 import { DonutChart } from '#/components/admin/DonutChart'
@@ -349,6 +350,7 @@ function AdminPage() {
           </div>
         }
       />
+      <PendingFitsNotice />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="p-5">

@@ -28,11 +28,23 @@ function isSelectable(variant: VariantWithStock): boolean {
 interface VariantSelectorProps {
   variants: VariantWithStock[]
   onVariantChange: (variant: VariantWithStock | undefined) => void
+  /** Selects this size from outside (the fits gallery's "Shop this size").
+   *  `nonce` changes on every request so picking the same size twice still
+   *  re-applies it. */
+  requestedSize?: { size: string; nonce: number }
+}
+
+/** "XXL" and "2XL" are the same size — compare on one spelling. */
+export function sizeKey(size: string): string {
+  const upper = size.trim().toUpperCase()
+  const xs = /^(X+)L$/.exec(upper)
+  return xs && xs[1].length > 1 ? `${xs[1].length}XL` : upper
 }
 
 export function VariantSelector({
   variants,
   onVariantChange,
+  requestedSize,
 }: VariantSelectorProps) {
   const { t } = useLanguage()
   const activeVariants = useMemo(
@@ -82,6 +94,14 @@ export function VariantSelector({
   useEffect(() => {
     onVariantChange(resolvedVariant)
   }, [resolvedVariant?.id])
+
+  useEffect(() => {
+    if (!requestedSize) return
+    const match = optionsByDimension.size?.find(
+      (value) => sizeKey(value) === sizeKey(requestedSize.size),
+    )
+    if (match) setSelected((prev) => ({ ...prev, size: match }))
+  }, [requestedSize?.nonce])
 
   function isValueInStock(dim: Dimension, value: string): boolean {
     return activeVariants.some(

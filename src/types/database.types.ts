@@ -127,6 +127,11 @@ export type DiscountType =
   | 'free_shipping'
   /** Free item of the customer's choice — see 0132_free_gift_discounts.sql. */
   | 'free_gift'
+export type CommunityFitSource =
+  'admin' | 'customer_upload' | 'review' | 'instagram'
+export type CommunityFitStatus = 'pending' | 'approved' | 'rejected'
+export type CommunityFitBodyType = 'slim' | 'average' | 'athletic' | 'broad'
+export type CommunityFitFeedback = 'runs_small' | 'true_to_size' | 'runs_big'
 export type DiscountKind = 'code' | 'automatic'
 export type DiscountScope = 'all' | 'collection' | 'product' | 'variant'
 export type CodRestrictionScope = 'collection' | 'product'
@@ -503,22 +508,62 @@ export interface Database {
         community_fits: {
           Row: {
             id: string
-            instagram_url: string
+            /** null for customer uploads (no Instagram post). */
+            instagram_url: string | null
             image_url: string
-            handle: string
+            /** Instagram @handle without the @ — optional for uploads. */
+            handle: string | null
             sort_order: number
             is_active: boolean
             created_at: string
             updated_at: string
+            /** See 0144_community_fit_uploads.sql. */
+            source: CommunityFitSource
+            status: CommunityFitStatus
+            extra_image_urls: string[]
+            customer_id: string | null
+            uploader_name: string | null
+            uploader_email: string | null
+            uploader_ip_hash: string | null
+            order_id: string | null
+            verified_buyer: boolean
+            height_cm: number | null
+            weight_kg: number | null
+            body_type: CommunityFitBodyType | null
+            size_worn: string | null
+            fit_feedback: CommunityFitFeedback | null
+            caption: string | null
+            consent_at: string | null
+            rejected_reason: string | null
+            approved_by: string | null
+            approved_at: string | null
+            featured: boolean
+            reward_sent_at: string | null
+            reward_discount_id: string | null
           }
           Insert: Partial<
             Database['public']['Tables']['community_fits']['Row']
           > & {
-            instagram_url: string
             image_url: string
-            handle: string
           }
           Update: Partial<Database['public']['Tables']['community_fits']['Row']>
+          Relationships: []
+        }
+        community_fit_reward_settings: {
+          Row: {
+            id: boolean
+            enabled: boolean
+            amount_cents: number
+            min_spend_cents: number
+            valid_days: number
+            updated_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['community_fit_reward_settings']['Row']
+          >
+          Update: Partial<
+            Database['public']['Tables']['community_fit_reward_settings']['Row']
+          >
           Relationships: []
         }
         community_fit_products: {

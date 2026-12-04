@@ -52,8 +52,10 @@ export function instagramPostUrlVariants(shortcode: string): string[] {
   ]
 }
 
-export function duplicateFitMessage(handle: string): string {
-  return `This post is already added (@${handle})`
+export function duplicateFitMessage(handle: string | null): string {
+  return handle
+    ? `This post is already added (@${handle})`
+    : 'This post is already added'
 }
 
 /** "@Some.User" / "some.user" / an instagram.com profile link → "some.user". */

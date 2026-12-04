@@ -21,6 +21,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { generateReviewToken } from '#/lib/utils/review-token'
 import { renderEmailBlocks } from '#/lib/email/blocks'
+import { renderFitUploadPromo } from '#/lib/email/fit-upload-promo'
 import { mintPerRecipientDiscount } from '#/lib/email/mint-discount'
 import { logEmailSend } from '#/lib/email/log-send'
 import type { OrderShippingAddress } from '#/lib/checkout/shipping-address'
@@ -106,6 +107,16 @@ export const Route = createFileRoute('/api/cron/review-requests')({
           return Response.json({ skipped: 'automation is inactive' })
         }
 
+        // "Upload your fit" block under the items — states the ₱ reward
+        // only while the Community Fits approval reward is turned on. A
+        // settings read failure just leaves the amount out.
+        const { loadFitRewardSettings } =
+          await import('#/server/admin/community-fit-moderation')
+        const fitReward = await loadFitRewardSettings(admin).catch(() => ({
+          enabled: false,
+          amountCents: 0,
+        }))
+
         const cutoff = new Date(
           Date.now() - automation.delay_hours * 60 * 60 * 1000,
         ).toISOString()
@@ -162,19 +173,20 @@ export const Route = createFileRoute('/api/cron/review-requests')({
 
             const { data: variants, error: variantsError } = await admin
               .from('product_variants')
-              .select('product_id, product:products(name, images)')
+              .select('product_id, product:products(name, images, slug)')
               .in('id', variantIds)
             if (variantsError) throw variantsError
 
             const productsById = new Map<
               string,
-              { name: string; image: string | null }
+              { name: string; image: string | null; slug: string }
             >()
             for (const v of variants) {
               if (!productsById.has(v.product_id)) {
                 productsById.set(v.product_id, {
                   name: v.product.name,
                   image: v.product.images[0] ?? null,
+                  slug: v.product.slug,
                 })
               }
             }
@@ -200,7 +212,13 @@ export const Route = createFileRoute('/api/cron/review-requests')({
                 process.env.RESEND_FROM_EMAIL_REVIEWS,
               ),
               html: renderEmailBlocks(automation.blocks, {
-                itemsHtml: renderItemsTable(Array.from(productsById.values())),
+                itemsHtml:
+                  renderItemsTable(Array.from(productsById.values())) +
+                  renderFitUploadPromo(
+                    Array.from(productsById.values()),
+                    fitReward,
+                    siteUrl,
+                  ),
                 placeholders: {
                   customerFirstName: address.recipientName.split(' ')[0],
                   orderNumber: order.order_number,

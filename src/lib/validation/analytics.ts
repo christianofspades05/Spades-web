@@ -32,6 +32,13 @@ export const EVENT_TYPES = [
   // cart_checkout_clicked: metadata { item_count, subtotal_cents, source }.
   'cart_view',
   'cart_checkout_clicked',
+  // Product page "How Others Are Wearing It" gallery (customer photos):
+  // ugc_view (gallery scrolled into view), ugc_upload_open / ugc_upload_submit
+  // (upload modal), ugc_shop_this_size (metadata { size }).
+  'ugc_view',
+  'ugc_upload_open',
+  'ugc_upload_submit',
+  'ugc_shop_this_size',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 
