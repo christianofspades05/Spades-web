@@ -198,7 +198,7 @@ export function ProductFitsGallery({
         </div>
       ) : (
         <div
-          className={`mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isStrip ? '-mx-6 px-6' : ''}`}
+          className={`mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isStrip ? '-mx-6 scroll-px-6 px-6' : ''}`}
         >
           {fits.map((fit, index) => (
             <FitCard
