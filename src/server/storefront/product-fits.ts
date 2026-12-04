@@ -10,7 +10,6 @@
  */
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
-import type { Review } from '#/types/entities'
 import {
   firstNameOf,
   reviewPhotoFits,
@@ -19,12 +18,16 @@ import {
 import type {
   ProductFit,
   ProductFitProduct,
+  ReviewForFits,
 } from '#/lib/storefront/product-fits'
 
 const MAX_FITS = 40
 
 export const resolveProductFits = createServerOnlyFn(
-  async (productId: string, reviews: Review[]): Promise<ProductFit[]> => {
+  async (
+    productId: string,
+    reviews: ReviewForFits[],
+  ): Promise<ProductFit[]> => {
     const supabase = getSupabaseServerClient()
 
     const { data: links, error: linksError } = await supabase

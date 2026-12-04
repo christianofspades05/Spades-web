@@ -1670,6 +1670,22 @@ export interface Database {
         }
       }
     Views: {
+      /** 0145 — approved-review stats per product. */
+      product_review_stats: {
+        Row: {
+          product_id: string
+          brand: string
+          review_count: number
+          avg_rating: number
+          rating_5: number
+          rating_4: number
+          rating_3: number
+          rating_2: number
+          rating_1: number
+          photo_count: number
+        }
+        Relationships: []
+      }
       order_financial_refunds: {
         Row: {
           order_id: string

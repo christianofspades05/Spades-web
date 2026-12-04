@@ -28,9 +28,16 @@ import { ProductGrid } from '#/components/storefront/ProductGrid'
 import { PaymentBadges } from '#/components/storefront/PaymentBadges'
 import { ProductShippingLine } from '#/components/storefront/ShippingEstimate'
 import {
-  ProductRatingSummary,
+  BuyBoxReviews,
   ProductReviewsList,
+  ReviewsRatingLink,
+  useScrollToReviewsOnLoad,
 } from '#/components/storefront/ProductReviews'
+import {
+  ProductJsonLd,
+  buildProductJsonLd,
+} from '#/components/storefront/ProductJsonLd'
+import { STOREFRONT_BRAND_LABELS } from '#/lib/validation/admin/storefront-sections'
 import { AddedToCartPopup } from '#/components/storefront/AddedToCartPopup'
 import { ProductFitsGallery } from '#/components/storefront/ProductFitsGallery'
 import type { AddedToCartItem } from '#/components/storefront/AddedToCartPopup'
@@ -70,18 +77,20 @@ export const Route = createFileRoute('/products/$slug')({
     // A single createServerFn call instead of 3 separate ones — see
     // server/products/product-page.ts for why that's a real reduction in
     // Vercel requests, not just code shape.
-    const { product, related, reviews, fits } = await getProductPageData({
-      data: { slug: params.slug, brand: context.storefrontScope.brand },
-    })
+    const { product, related, reviews, fits, canonicalUrl } =
+      await getProductPageData({
+        data: { slug: params.slug, brand: context.storefrontScope.brand },
+      })
     if (!product) throw notFound()
 
-    return { product, related, reviews, fits }
+    return { product, related, reviews, fits, canonicalUrl }
   },
   component: ProductPage,
 })
 
 function ProductPage() {
-  const { product, related, reviews, fits } = Route.useLoaderData()
+  const { product, related, reviews, fits, canonicalUrl } =
+    Route.useLoaderData()
   const { upload: openUploadFromLink } = Route.useSearch()
   const { storefrontScope } = Route.useRouteContext()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -94,6 +103,30 @@ function ProductPage() {
     freeShippingProgressForBrowsing,
   } = useCurrency()
   const { t, language } = useLanguage()
+
+  useScrollToReviewsOnLoad()
+  const reviewsTracking = {
+    productId: product.id,
+    path: pathname,
+    brand: storefrontScope.brand,
+  }
+  const activeVariants = product.variants.filter((v) => v.is_active)
+  const jsonLd = buildProductJsonLd({
+    name: product.name,
+    description: product.description,
+    images: product.images,
+    url: canonicalUrl,
+    brandName: STOREFRONT_BRAND_LABELS[storefrontScope.brand],
+    lowPriceCents: Math.min(...activeVariants.map((v) => v.price_cents)),
+    highPriceCents: Math.max(...activeVariants.map((v) => v.price_cents)),
+    inStock: activeVariants.some(
+      (v) =>
+        v.inventory.some((inv) => inv.quantity_available > 0) ||
+        (v.is_pre_order && v.pre_order_available > 0),
+    ),
+    reviews: reviews.reviews,
+    averageRating: reviews.averageRating,
+  })
 
   const [selectedVariant, setSelectedVariant] = useState<
     VariantWithStock | undefined
@@ -315,6 +348,7 @@ function ProductPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-12">
+      <ProductJsonLd data={jsonLd} />
       {addedItem && (
         <AddedToCartPopup
           item={addedItem}
@@ -365,9 +399,12 @@ function ProductPage() {
             <h1 className="text-3xl font-bold tracking-tight">
               {product.name}
             </h1>
-            <ProductRatingSummary
+            <ReviewsRatingLink
               averageRating={reviews.averageRating}
               reviewCount={reviews.reviewCount}
+              source="title"
+              tracking={reviewsTracking}
+              className="mt-2"
             />
             {displayIsPreOrder && (
               <span className="mt-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-400">
@@ -505,6 +542,14 @@ function ProductPage() {
               brand={storefrontScope.brand}
             />
 
+            <BuyBoxReviews
+              averageRating={reviews.averageRating}
+              reviewCount={reviews.reviewCount}
+              snippets={reviews.snippets}
+              storeRating={reviews.storeRating}
+              tracking={reviewsTracking}
+            />
+
             <PaymentBadges />
 
             {/* Mobile: real-people photos right under Add to cart. Hidden
@@ -527,8 +572,10 @@ function ProductPage() {
           <div className="hidden md:block">
             <ProductReviewsList
               reviews={reviews.reviews}
+              breakdown={reviews.breakdown}
               mode="scroll"
               maxHeightPx={boxHeights?.right}
+              anchorId="reviews-desktop"
             />
           </div>
         </div>
@@ -545,7 +592,12 @@ function ProductPage() {
             {localizedDescription}
           </p>
         )}
-        <ProductReviewsList reviews={reviews.reviews} mode="paginate" />
+        <ProductReviewsList
+          reviews={reviews.reviews}
+          breakdown={reviews.breakdown}
+          mode="paginate"
+          anchorId="reviews"
+        />
       </div>
 
       <div className="hidden md:block">

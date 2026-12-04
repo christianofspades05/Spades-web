@@ -24,9 +24,13 @@ import {
   resolveRelatedProducts,
 } from '#/server/products/queries'
 import type { ProductBySlugResult } from '#/server/products/queries'
-import { resolveProductReviews } from '#/server/reviews/queries'
+import {
+  buildProductReviews,
+  resolveApprovedReviewRows,
+} from '#/server/reviews/queries'
 import type { ProductReviews } from '#/server/reviews/queries'
 import { resolveProductFits } from '#/server/storefront/product-fits'
+import { primaryHostnameFor } from '#/server/storefront/domain'
 import type { ProductFit } from '#/lib/storefront/product-fits'
 
 export interface ProductPageData {
@@ -35,12 +39,17 @@ export interface ProductPageData {
   reviews: ProductReviews
   /** "How Others Are Wearing It" gallery — see product-fits.ts. */
   fits: ProductFit[]
+  /** Absolute product URL on the brand's own domain (JSON-LD). */
+  canonicalUrl: string
 }
 
 const EMPTY_REVIEWS: ProductReviews = {
   reviews: [],
   reviewCount: 0,
   averageRating: 0,
+  breakdown: { counts: [0, 0, 0, 0, 0], total: 0, average: 0 },
+  snippets: [],
+  storeRating: null,
 }
 
 export const getProductPageData = createServerFn({ method: 'GET' })
@@ -53,27 +62,41 @@ export const getProductPageData = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<ProductPageData> => {
     const product = await resolveProductBySlug(data.slug, data.brand)
     if (!product) {
-      return { product: null, related: [], reviews: EMPTY_REVIEWS, fits: [] }
+      return {
+        product: null,
+        related: [],
+        reviews: EMPTY_REVIEWS,
+        fits: [],
+        canonicalUrl: '',
+      }
     }
 
-    const [related, reviews] = await Promise.all([
+    const [related, reviewRows] = await Promise.all([
       resolveRelatedProducts({
         productType: product.product_type,
         excludeProductId: product.id,
         limit: 4,
         brand: data.brand,
       }),
-      resolveProductReviews(product.id),
+      resolveApprovedReviewRows(product.id),
     ])
 
     // Never lets the gallery break the product page — an error here just
     // hides the section.
-    const fits = await resolveProductFits(product.id, reviews.reviews).catch(
+    const reviewsPromise = buildProductReviews(
+      product.id,
+      reviewRows,
+      data.brand,
+    )
+    const fitsPromise = resolveProductFits(product.id, reviewRows).catch(
       (err: unknown) => {
         console.error('Failed to load product fits:', err)
         return []
       },
     )
 
-    return { product, related, reviews, fits }
+    const [reviews, fits] = await Promise.all([reviewsPromise, fitsPromise])
+    const host = primaryHostnameFor(data.brand) ?? 'www.spades-official.com'
+    const canonicalUrl = `https://${host}/products/${product.slug}`
+    return { product, related, reviews, fits, canonicalUrl }
   })

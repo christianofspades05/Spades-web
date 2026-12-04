@@ -51,7 +51,18 @@ export function sortProductFits(fits: ProductFit[]): ProductFit[] {
 }
 
 /** Review photos become gallery cards; reviews without photos don't. */
-export function reviewPhotoFits(reviews: Review[]): ProductFit[] {
+/** Only what the gallery needs — never the reviewer's email. */
+export type ReviewForFits = Pick<
+  Review,
+  | 'id'
+  | 'photo_urls'
+  | 'customer_name'
+  | 'order_id'
+  | 'review_text'
+  | 'created_at'
+>
+
+export function reviewPhotoFits(reviews: ReviewForFits[]): ProductFit[] {
   return reviews
     .filter((r) => r.photo_urls.length > 0)
     .map((r) => ({

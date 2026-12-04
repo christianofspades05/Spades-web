@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useCurrency } from '#/lib/currency/CurrencyContext'
 import { optimizedImageUrl } from '#/lib/utils/image-optimize'
+import { Star } from 'lucide-react'
+import { CARD_RATING_MIN_REVIEWS } from '#/lib/reviews/snippets'
 import { badgeOutOfStockClassName } from './ui'
 import type {
   StorefrontListingProduct,
@@ -206,6 +208,23 @@ export function ProductCard({ product }: ProductCardProps) {
             {formatPrice(product.min_price_cents)}
           </p>
         )}
+        {product.ratingCount != null &&
+          product.ratingAvg != null &&
+          product.ratingCount >= CARD_RATING_MIN_REVIEWS && (
+            <p
+              className="flex items-center gap-1 text-xs text-neutral-600 dark:text-neutral-400"
+              aria-label={`Rated ${product.ratingAvg.toFixed(1)} out of 5 from ${product.ratingCount} reviews`}
+            >
+              <Star
+                aria-hidden="true"
+                className="h-3 w-3 fill-yellow-400 text-yellow-400"
+              />
+              <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                {product.ratingAvg.toFixed(1)}
+              </span>
+              <span>({product.ratingCount})</span>
+            </p>
+          )}
       </div>
     </Link>
   )

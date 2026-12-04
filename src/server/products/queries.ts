@@ -25,6 +25,7 @@ import {
   resolveSalePrices,
 } from '#/server/storefront/automatic-sales'
 import { createSharedCache } from '#/lib/utils/shared-cache'
+import { getReviewStatsSnapshot } from '#/server/reviews/stats'
 import type { ProductWithVariants } from '#/types/entities'
 import type { Database, ProductBrand } from '#/types/database.types'
 
@@ -35,6 +36,10 @@ export type StorefrontListingProduct =
 export interface WithSalePrice {
   salePriceCents: number | null
   saleTitle: string | null
+  /** Approved-review rating, attached alongside the sale price (cards show
+   *  it from CARD_RATING_MIN_REVIEWS up). Absent when there are none. */
+  ratingAvg?: number
+  ratingCount?: number
 }
 
 /**
@@ -53,14 +58,19 @@ async function attachSalePrices<
   if (products.length === 0) return result
 
   const admin = getSupabaseAdminClient()
-  const activeDiscounts = await getActiveAutomaticDiscounts(admin)
+  const [activeDiscounts, reviewStats] = await Promise.all([
+    getActiveAutomaticDiscounts(admin),
+    getReviewStatsSnapshot(),
+  ])
   const sales = await resolveSalePrices(admin, activeDiscounts, products)
 
   for (const product of products) {
     const sale = sales.get(product.id)
+    const rating = reviewStats.byProduct[product.id]
     result.set(product.id, {
       salePriceCents: sale?.salePriceCents ?? null,
       saleTitle: sale?.discountTitle ?? null,
+      ...(rating ? { ratingAvg: rating.avg, ratingCount: rating.count } : {}),
     })
   }
   return result

@@ -43,5 +43,8 @@ export function toListingProduct(
     has_pre_order_stock: hasPreOrderStock(variants),
     salePriceCents: p.salePriceCents ?? null,
     saleTitle: p.saleTitle ?? null,
+    ...(p.ratingCount != null && p.ratingAvg != null
+      ? { ratingAvg: p.ratingAvg, ratingCount: p.ratingCount }
+      : {}),
   }
 }
