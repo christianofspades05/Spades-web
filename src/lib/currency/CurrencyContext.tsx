@@ -49,6 +49,9 @@ interface CurrencyContextValue {
     rawSubtotalCents: number,
     itemCount: number,
   ) => FreeShippingProgress | null
+  /** Geo-detected visitor country ('PH' when unknown) — browsing surfaces
+   *  only, e.g. whether to show the PH shipping estimate. */
+  browsingCountry: string
   /** Set once per session (see dismissCurrencySuggestion/
    *  acceptCurrencySuggestion below) for a first-time visitor whose
    *  geo-detected country maps to a non-PHP currency — never auto-applied.
@@ -202,6 +205,7 @@ export function CurrencyProvider({
         formatPrice,
         formatPriceWithMarkup,
         freeShippingProgressForBrowsing,
+        browsingCountry: geoCountry ?? 'PH',
         suggestedCurrency: geoDefaultCurrency,
         showCurrencySuggestion,
         acceptCurrencySuggestion,

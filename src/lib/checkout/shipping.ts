@@ -39,6 +39,22 @@ export const SHIPPING_ZONES = [
 ] as const
 export type ShippingZone = (typeof SHIPPING_ZONES)[number]
 
+/** Standard (J&T) delivery window per zone, in days — shown on checkout's
+ *  shipping option and the product page / cart estimate. */
+export const SHIPPING_ZONE_DELIVERY_DAYS: Record<ShippingZone, string> = {
+  metro_manila: '2-3',
+  luzon: '2-5',
+  visayas: '5-10',
+  mindanao: '7-10',
+}
+
+export const SHIPPING_ZONE_LABELS: Record<ShippingZone, string> = {
+  metro_manila: 'Metro Manila',
+  luzon: 'Luzon',
+  visayas: 'Visayas',
+  mindanao: 'Mindanao',
+}
+
 export const SHIPPING_ZONE_RATE_CENTS: Record<ShippingZone, number> = {
   metro_manila: 6_000,
   luzon: 8_000,
@@ -142,14 +158,50 @@ export function shippingCostCents(
     }
     return internationalShippingCostCents(rates.USD ?? null)
   }
+  return phShippingCostCentsForZone(
+    shippingZoneForRegion(region),
+    province,
+    subtotalCents,
+    excludeFreeShipping,
+  )
+}
+
+/** PH-domestic fee once the zone is known — the zone rate, a province
+ *  override if one applies, and the ₱2,000 free-shipping rule. The one
+ *  place PH rates are applied: shippingCostCents (checkout, place-order,
+ *  admin) and getShippingQuote (product page, cart) both end up here. */
+export function phShippingCostCentsForZone(
+  zone: ShippingZone,
+  province: string,
+  subtotalCents: number,
+  excludeFreeShipping?: boolean,
+): number {
   if (!excludeFreeShipping && subtotalCents >= FREE_SHIPPING_THRESHOLD_CENTS) {
     return 0
   }
+  return phBaseRateCents(zone, province)
+}
+
+/** The fee before any free-shipping rule. */
+export function phBaseRateCents(zone: ShippingZone, province: string): number {
   const provinceOverride =
     PROVINCE_SHIPPING_OVERRIDE_CENTS[province.trim().toUpperCase()]
   if (provinceOverride != null) return provinceOverride
-  const zone = shippingZoneForRegion(region)
   return SHIPPING_ZONE_RATE_CENTS[zone]
+}
+
+/** Every distinct PH fee outside Metro Manila (zone rates + province
+ *  overrides) — for the "₱80–100 provincial" range. */
+export function phProvincialRateRangeCents(): { min: number; max: number } {
+  const fees = [
+    ...SHIPPING_ZONES.filter((z) => z !== 'metro_manila').map(
+      (z) => SHIPPING_ZONE_RATE_CENTS[z],
+    ),
+    ...Object.values(PROVINCE_SHIPPING_OVERRIDE_CENTS).filter(
+      (v): v is number => v != null,
+    ),
+  ]
+  return { min: Math.min(...fees), max: Math.max(...fees) }
 }
 
 export interface FreeShippingProgress {

@@ -9,6 +9,13 @@ import { getErrorMessage } from '#/lib/utils/errors'
 import { FreeShippingNudge } from '#/components/storefront/FreeShippingNudge'
 import { CartStockWarning } from '#/components/storefront/CartStockWarning'
 import { trackCheckoutEvent } from '#/lib/analytics/checkout-tracking'
+import { trackStorefrontEvent } from '#/lib/analytics/storefront-event'
+import {
+  CartShippingLine,
+  FreeShippingBar,
+  quoteMetadata,
+  useCartShippingQuote,
+} from '#/components/storefront/ShippingEstimate'
 import {
   buttonPrimaryClassName,
   buttonSecondaryClassName,
@@ -45,6 +52,31 @@ function CartPage() {
 
   const cartId = cart?.id ?? null
   const hasItems = (cart?.items.length ?? 0) > 0
+
+  // PH shipping estimate — same rates checkout charges (getShippingQuote).
+  const {
+    quote: shippingQuote,
+    region: shippingRegion,
+    setRegion: setShippingRegion,
+    isPh,
+  } = useCartShippingQuote({
+    subtotalCents: subtotalCents - discountCents,
+    excludeFreeShipping: cart?.discount?.excludesFreeShipping ?? false,
+  })
+  const shippingShownKey = `${cartId}:${shippingQuote.known ? shippingQuote.zone : 'unknown'}:${shippingQuote.known ? shippingQuote.feeCents : shippingQuote.isFree}`
+  useEffect(() => {
+    if (!cartId || !hasItems || !isPh) return
+    trackStorefrontEvent({
+      eventType: 'cart_shipping_shown',
+      path: '/cart',
+      brand: storefrontScope.brand,
+      metadata: {
+        ...quoteMetadata(shippingQuote, 'cart_page'),
+        subtotal_cents: subtotalCents - discountCents,
+      },
+      onceKey: shippingShownKey,
+    })
+  }, [shippingShownKey, hasItems, isPh])
   useEffect(() => {
     if (!cartId || !hasItems) return
     trackCheckoutEvent({
@@ -131,6 +163,13 @@ function CartPage() {
   }
 
   const discount = cart.discount
+  // Only adds shipping once the fee is actually known (a saved region, or
+  // free over the threshold) — an unknown region shows "Total before
+  // shipping" rather than guessing.
+  const estimatedTotalCents =
+    isPh && shippingQuote.known
+      ? totalCents + shippingQuote.feeCents
+      : totalCents
 
   function handleCheckoutClick() {
     if (!cart) return
@@ -362,6 +401,21 @@ function CartPage() {
             {formatPrice(subtotalCents)}
           </span>
         </div>
+        {isPh && (
+          <CartShippingLine
+            quote={shippingQuote}
+            region={shippingRegion}
+            onPick={(zone) => {
+              setShippingRegion({ zone })
+              trackStorefrontEvent({
+                eventType: 'shipping_region_selected',
+                path: '/cart',
+                brand: storefrontScope.brand,
+                metadata: { zone, source: 'cart_page' },
+              })
+            }}
+          />
+        )}
         <DiscountBreakdown
           discount={discount}
           totalCents={discountCents}
@@ -370,23 +424,33 @@ function CartPage() {
           className="mt-2 flex items-center justify-between text-green-700 dark:text-green-400"
         />
         <div className="mt-3 flex items-center justify-between border-t border-neutral-200 pt-3 text-lg font-semibold dark:border-neutral-800">
-          <span>{t.cart.total}</span>
-          <span>{formatPrice(totalCents)}</span>
+          <span>
+            {isPh
+              ? shippingQuote.known || shippingQuote.isFree
+                ? 'Estimated total'
+                : 'Total before shipping'
+              : t.cart.total}
+          </span>
+          <span>{formatPrice(estimatedTotalCents)}</span>
         </div>
-        {/* No fee shown here — the exact amount depends on the address,
-            which the shopper only gives on the checkout form. */}
-        <p className="mt-2 text-right text-xs text-neutral-500 dark:text-neutral-400">
-          {t.cart.shippingNote}
-        </p>
+        {!isPh && (
+          <p className="mt-2 text-right text-xs text-neutral-500 dark:text-neutral-400">
+            {t.cart.shippingNote}
+          </p>
+        )}
       </div>
 
-      <FreeShippingNudge
-        progress={freeShippingProgressForBrowsing(
-          subtotalCents - discountCents,
-          itemCount,
-        )}
-        className="mt-6 mb-2 text-center text-xs font-medium text-neutral-600 dark:text-neutral-400"
-      />
+      {isPh ? (
+        <FreeShippingBar quote={shippingQuote} className="mt-6 mb-2" />
+      ) : (
+        <FreeShippingNudge
+          progress={freeShippingProgressForBrowsing(
+            subtotalCents - discountCents,
+            itemCount,
+          )}
+          className="mt-6 mb-2 text-center text-xs font-medium text-neutral-600 dark:text-neutral-400"
+        />
+      )}
 
       {/* Desktop: inline, full width under the summary. */}
       <div className="mt-6 hidden sm:block">
@@ -406,11 +470,29 @@ function CartPage() {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden dark:border-neutral-800 dark:bg-neutral-950/95">
         <div className="mb-2 flex items-baseline justify-between text-sm">
           <span className="text-neutral-600 dark:text-neutral-400">
-            {t.cart.total}{' '}
-            <span className="text-xs">({t.cart.shippingNote})</span>
+            {isPh ? (
+              shippingQuote.known || shippingQuote.isFree ? (
+                <>
+                  Estimated total{' '}
+                  <span className="text-xs">
+                    ({shippingQuote.isFree ? 'free shipping' : 'incl. shipping'}
+                    )
+                  </span>
+                </>
+              ) : (
+                <>
+                  Total <span className="text-xs">(+ shipping)</span>
+                </>
+              )
+            ) : (
+              <>
+                {t.cart.total}{' '}
+                <span className="text-xs">({t.cart.shippingNote})</span>
+              </>
+            )}
           </span>
           <span className="font-semibold text-neutral-900 dark:text-white">
-            {formatPrice(totalCents)}
+            {formatPrice(estimatedTotalCents)}
           </span>
         </div>
         <Link

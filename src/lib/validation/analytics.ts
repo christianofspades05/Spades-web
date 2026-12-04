@@ -39,6 +39,18 @@ export const EVENT_TYPES = [
   'ugc_upload_open',
   'ugc_upload_submit',
   'ugc_shop_this_size',
+  // Shipping shown up front (product page, cart, popup). Region + amount
+  // only, never an address: metadata { zone, province?, shipping_cents,
+  // known, source }.
+  'shipping_estimate_view',
+  'shipping_region_selected',
+  'cart_shipping_shown',
+  // Reviews next to Add to cart: reviews_link_click (rating line → #reviews,
+  // metadata { source }), reviews_snippet_view / reviews_snippet_click
+  // (metadata { review_id?, snippet_count, store_rating }).
+  'reviews_link_click',
+  'reviews_snippet_view',
+  'reviews_snippet_click',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 

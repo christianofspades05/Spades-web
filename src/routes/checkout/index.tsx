@@ -13,10 +13,14 @@ import {
 } from '#/lib/validation/checkout'
 import { saveCartEmail } from '#/server/cart/mutations'
 import {
+  SHIPPING_ZONES,
+  SHIPPING_ZONE_DELIVERY_DAYS,
+  SHIPPING_ZONE_LABELS,
   freeShippingProgress,
   shippingCostCents,
   shippingZoneForRegion,
 } from '#/lib/checkout/shipping'
+import { CheckoutShippingChangeNotice } from '#/components/storefront/ShippingEstimate'
 import type { ShippingZone } from '#/lib/checkout/shipping'
 import { applyMarketMarkup } from '#/lib/checkout/market-pricing'
 import {
@@ -69,12 +73,13 @@ import {
 // PH-domestic standard shipping label, by zone — includes an estimated
 // delivery window so the customer knows what "Standard shipping" actually
 // means for their address, not just what it costs.
-const PH_STANDARD_SHIPPING_LABELS: Record<ShippingZone, string> = {
-  metro_manila: 'Metro Manila - 2-3 days delivery',
-  luzon: 'Luzon - 2-5 days delivery',
-  visayas: 'Visayas - 5-10 days delivery',
-  mindanao: 'Mindanao - 7-10 days delivery',
-}
+// Same table the product page / cart estimate reads (shipping.ts).
+const PH_STANDARD_SHIPPING_LABELS = Object.fromEntries(
+  SHIPPING_ZONES.map((zone) => [
+    zone,
+    `${SHIPPING_ZONE_LABELS[zone]} - ${SHIPPING_ZONE_DELIVERY_DAYS[zone]} days delivery`,
+  ]),
+) as Record<ShippingZone, string>
 
 function standardShippingLabel(
   country: string,
@@ -1154,6 +1159,17 @@ function CheckoutPage() {
                     : formatPrice(shippingCents)}
                 </span>
               </div>
+            )}
+            {info.country === 'PH' && info.shippingMethod !== 'lalamove' && (
+              <CheckoutShippingChangeNotice
+                shippingCents={shippingCents}
+                region={info.region}
+                province={info.province}
+                discountedSubtotalCents={subtotalCents - chargedDiscountCents}
+                excludeFreeShipping={
+                  cart.discount?.excludesFreeShipping ?? false
+                }
+              />
             )}
             {info.shippingMethod !== 'lalamove' && (
               <FreeShippingNudge
