@@ -13,6 +13,27 @@ import { fetchAllRows } from '#/lib/utils/paginate'
 
 const VOID_STATUSES = new Set(['cancelled', 'failed'])
 
+/**
+ * What an order actually earns the store. For TikTok Shop that's what the
+ * customer paid (total_cents) plus TikTok's own vouchers
+ * (platform_discount_cents) — TikTok funds those and pays them back to us,
+ * so leaving them out understated TikTok sales on Home.
+ */
+function withEarnedTotal<
+  T extends {
+    total_cents: number
+    source: string
+    platform_discount_cents: number | null
+  },
+>(order: T): T {
+  return order.source === 'tiktok_shop'
+    ? {
+        ...order,
+        total_cents: order.total_cents + (order.platform_discount_cents ?? 0),
+      }
+    : order
+}
+
 interface BucketPoint {
   label: string
   orders: number
@@ -231,8 +252,8 @@ export const getDashboardAnalytics = createServerFn({ method: 'GET' })
     // it). Orders stays a plain row fetch — order volume is a couple
     // orders of magnitude smaller, not worth the same treatment.
     const [
-      currentOrders,
-      previousOrders,
+      currentOrdersRaw,
+      previousOrdersRaw,
       currentVisitorTotals,
       previousVisitorTotals,
       currentVisitorBuckets,
@@ -241,7 +262,9 @@ export const getDashboardAnalytics = createServerFn({ method: 'GET' })
       fetchAllRows((offset) => {
         let query = admin
           .from('orders')
-          .select('placed_at, total_cents, status, source, is_cod')
+          .select(
+            'placed_at, total_cents, platform_discount_cents, status, source, is_cod',
+          )
           .gte('placed_at', rangeStart)
           .lte('placed_at', rangeEnd)
           .range(offset, offset + 999)
@@ -251,7 +274,9 @@ export const getDashboardAnalytics = createServerFn({ method: 'GET' })
       fetchAllRows((offset) => {
         let query = admin
           .from('orders')
-          .select('placed_at, total_cents, status, source')
+          .select(
+            'placed_at, total_cents, platform_discount_cents, status, source',
+          )
           .gte('placed_at', prevStart)
           .lte('placed_at', prevEnd)
           .range(offset, offset + 999)
@@ -281,6 +306,8 @@ export const getDashboardAnalytics = createServerFn({ method: 'GET' })
         p_brand: brand,
       }),
     ])
+    const currentOrders = currentOrdersRaw.map(withEarnedTotal)
+    const previousOrders = previousOrdersRaw.map(withEarnedTotal)
     if (currentVisitorTotals.error) throw currentVisitorTotals.error
     if (previousVisitorTotals.error) throw previousVisitorTotals.error
     if (currentVisitorBuckets.error) throw currentVisitorBuckets.error
