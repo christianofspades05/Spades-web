@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useCart } from '#/lib/cart/CartContext'
+import { restoreCartAfterFailedPayment } from '#/server/cart/restore-after-failed-payment'
 import {
   isCheckoutInfoComplete,
   useCheckout,
@@ -214,6 +215,14 @@ function CheckoutPage() {
   // confirmation page, a link from another page) could show a cart that
   // already became an order. Re-read it once on every visit.
   useEffect(() => {
+    // Back from a payment that didn't go through: bring their cart back
+    // (it was closed when they went to pay) before re-reading it.
+    if (paymentFailed) {
+      void restoreCartAfterFailedPayment()
+        .catch(() => undefined)
+        .then(() => refreshCart())
+      return
+    }
     void refreshCart()
   }, [])
   const navigate = useNavigate()

@@ -475,7 +475,7 @@ export const translations: Record<Language, Translations> = {
         'Please fill in your contact and delivery information first.',
       backToCheckout: 'Back to checkout',
       paymentFailedError:
-        'Your online payment didn’t go through. You can try again or choose Cash on Delivery instead.',
+        'Your payment didn’t go through and you were not charged. If your bank shows a charge, it’s only a temporary hold that will be released automatically. Please try again with GCash or Maya, or choose Cash on Delivery.',
     },
     confirmation: {
       orderPlaced: 'Order placed!',
@@ -776,7 +776,7 @@ export const translations: Record<Language, Translations> = {
       missingDeliveryBody: 'まず連絡先とお届け先情報を入力してください。',
       backToCheckout: 'レジに戻る',
       paymentFailedError:
-        'オンライン決済が完了しませんでした。もう一度お試しいただくか、代金引換をご利用ください。',
+        'お支払いは完了せず、請求は発生していません。銀行に表示される金額は一時的な保留で、自動的に解除されます。GCash・Mayaで再度お試しいただくか、代金引換をご利用ください。',
     },
     confirmation: {
       orderPlaced: 'ご注文ありがとうございます！',
@@ -1079,7 +1079,7 @@ export const translations: Record<Language, Translations> = {
       missingDeliveryBody: '먼저 연락처와 배송 정보를 입력해 주세요.',
       backToCheckout: '결제 페이지로 돌아가기',
       paymentFailedError:
-        '온라인 결제가 완료되지 않았습니다. 다시 시도하거나 착불(COD)을 선택해 주세요.',
+        '결제가 완료되지 않았으며 요금이 청구되지 않았습니다. 은행에 표시된 금액은 임시 보류이며 자동으로 해제됩니다. GCash 또는 Maya로 다시 시도하거나 착불(COD)을 선택해 주세요.',
     },
     confirmation: {
       orderPlaced: '주문이 완료되었습니다!',
@@ -1377,7 +1377,8 @@ export const translations: Record<Language, Translations> = {
       missingDeliveryTitle: '缺少收件資訊',
       missingDeliveryBody: '請先填寫聯絡資訊與收件資訊。',
       backToCheckout: '返回結帳',
-      paymentFailedError: '線上付款未完成。您可以重新嘗試，或改選貨到付款。',
+      paymentFailedError:
+        '付款未完成，您沒有被扣款。若銀行顯示扣款，那只是暫時預授權，會自動解除。請改用 GCash 或 Maya 重試，或選擇貨到付款。',
     },
     confirmation: {
       orderPlaced: '訂單已送出！',
