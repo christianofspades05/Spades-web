@@ -532,11 +532,11 @@ export const listOrders = createServerFn({ method: 'GET' })
       if (data.status) {
         q = q.eq('status', data.status)
       } else {
-        // Cancelled/failed orders are real, permanent records (a customer
-        // request, a failed delivery, a marketplace cancellation) and stay
-        // fully visible via the Payment filter — they're just excluded from
-        // the unfiltered default view so it isn't dominated by void orders.
-        q = q.not('status', 'in', '(cancelled,failed)')
+        // Cancelled orders stay in the unfiltered default view (the table
+        // shows them crossed out) so staff see every order placed. Only
+        // failed ones (abandoned/never-paid online checkouts) are left out;
+        // they're still reachable via the Payment filter.
+        q = q.neq('status', 'failed')
       }
       if (data.source) q = q.eq('source', data.source)
       if (data.brand) q = q.eq('brand', data.brand)
@@ -676,7 +676,7 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
       if (data.status) {
         q = q.eq('status', data.status)
       } else {
-        q = q.not('status', 'in', '(cancelled,failed)')
+        q = q.neq('status', 'failed')
       }
       if (data.source) q = q.eq('source', data.source)
       if (data.brand) q = q.eq('brand', data.brand)
