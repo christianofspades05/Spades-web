@@ -86,6 +86,13 @@ export async function sendEmail(
     )
   }
 
+  // Manual orders for customers without an email use placeholder addresses
+  // on the reserved `.invalid` domain (see server/admin/manual-orders.ts).
+  // Never send to those: it would only bounce and hurt sender reputation.
+  if (/\.invalid>?$/i.test(input.to.trim())) {
+    return { id: '' }
+  }
+
   const apiKey = requireEnv('RESEND_API_KEY')
   const from = input.from ?? requireEnv('RESEND_FROM_EMAIL')
 
@@ -101,9 +108,7 @@ export async function sendEmail(
       subject: input.subject,
       html: input.html,
       ...(input.replyTo ? { reply_to: input.replyTo } : {}),
-      ...(input.attachments?.length
-        ? { attachments: input.attachments }
-        : {}),
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     }),
   })
 

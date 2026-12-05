@@ -53,6 +53,7 @@ const PRODUCTS_SUB_LINKS = [
 ] as const
 
 const ORDERS_SUB_LINKS = [
+  { to: '/admin/orders/manual', label: 'Manual Orders' },
   { to: '/admin/orders/to-call', label: 'To Call' },
   { to: '/admin/orders/lalamove', label: 'Lalamove Orders' },
 ] as const

@@ -84,6 +84,7 @@ import { Route as AdminProductsNewRouteImport } from './routes/admin/products/ne
 import { Route as AdminProductsBulkEditRouteImport } from './routes/admin/products/bulk-edit'
 import { Route as AdminProductsProductIdRouteImport } from './routes/admin/products/$productId'
 import { Route as AdminOrdersToCallRouteImport } from './routes/admin/orders/to-call'
+import { Route as AdminOrdersManualRouteImport } from './routes/admin/orders/manual'
 import { Route as AdminOrdersLalamoveRouteImport } from './routes/admin/orders/lalamove'
 import { Route as AdminOrdersBulkFulfillRouteImport } from './routes/admin/orders/bulk-fulfill'
 import { Route as AdminOrdersOrderIdRouteImport } from './routes/admin/orders/$orderId'
@@ -504,6 +505,11 @@ const AdminOrdersToCallRoute = AdminOrdersToCallRouteImport.update({
   path: '/orders/to-call',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminOrdersManualRoute = AdminOrdersManualRouteImport.update({
+  id: '/orders/manual',
+  path: '/orders/manual',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOrdersLalamoveRoute = AdminOrdersLalamoveRouteImport.update({
   id: '/orders/lalamove',
   path: '/orders/lalamove',
@@ -763,6 +769,7 @@ export interface FileRoutesByFullPath {
   '/admin/orders/$orderId': typeof AdminOrdersOrderIdRoute
   '/admin/orders/bulk-fulfill': typeof AdminOrdersBulkFulfillRoute
   '/admin/orders/lalamove': typeof AdminOrdersLalamoveRoute
+  '/admin/orders/manual': typeof AdminOrdersManualRoute
   '/admin/orders/to-call': typeof AdminOrdersToCallRoute
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
@@ -873,6 +880,7 @@ export interface FileRoutesByTo {
   '/admin/orders/$orderId': typeof AdminOrdersOrderIdRoute
   '/admin/orders/bulk-fulfill': typeof AdminOrdersBulkFulfillRoute
   '/admin/orders/lalamove': typeof AdminOrdersLalamoveRoute
+  '/admin/orders/manual': typeof AdminOrdersManualRoute
   '/admin/orders/to-call': typeof AdminOrdersToCallRoute
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
@@ -987,6 +995,7 @@ export interface FileRoutesById {
   '/admin/orders/$orderId': typeof AdminOrdersOrderIdRoute
   '/admin/orders/bulk-fulfill': typeof AdminOrdersBulkFulfillRoute
   '/admin/orders/lalamove': typeof AdminOrdersLalamoveRoute
+  '/admin/orders/manual': typeof AdminOrdersManualRoute
   '/admin/orders/to-call': typeof AdminOrdersToCallRoute
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
@@ -1102,6 +1111,7 @@ export interface FileRouteTypes {
     | '/admin/orders/$orderId'
     | '/admin/orders/bulk-fulfill'
     | '/admin/orders/lalamove'
+    | '/admin/orders/manual'
     | '/admin/orders/to-call'
     | '/admin/products/$productId'
     | '/admin/products/bulk-edit'
@@ -1212,6 +1222,7 @@ export interface FileRouteTypes {
     | '/admin/orders/$orderId'
     | '/admin/orders/bulk-fulfill'
     | '/admin/orders/lalamove'
+    | '/admin/orders/manual'
     | '/admin/orders/to-call'
     | '/admin/products/$productId'
     | '/admin/products/bulk-edit'
@@ -1325,6 +1336,7 @@ export interface FileRouteTypes {
     | '/admin/orders/$orderId'
     | '/admin/orders/bulk-fulfill'
     | '/admin/orders/lalamove'
+    | '/admin/orders/manual'
     | '/admin/orders/to-call'
     | '/admin/products/$productId'
     | '/admin/products/bulk-edit'
@@ -1951,6 +1963,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminOrdersToCallRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/orders/manual': {
+      id: '/admin/orders/manual'
+      path: '/orders/manual'
+      fullPath: '/admin/orders/manual'
+      preLoaderRoute: typeof AdminOrdersManualRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/orders/lalamove': {
       id: '/admin/orders/lalamove'
       path: '/orders/lalamove'
@@ -2239,6 +2258,7 @@ interface AdminRouteChildren {
   AdminOrdersOrderIdRoute: typeof AdminOrdersOrderIdRoute
   AdminOrdersBulkFulfillRoute: typeof AdminOrdersBulkFulfillRoute
   AdminOrdersLalamoveRoute: typeof AdminOrdersLalamoveRoute
+  AdminOrdersManualRoute: typeof AdminOrdersManualRoute
   AdminOrdersToCallRoute: typeof AdminOrdersToCallRoute
   AdminProductsProductIdRoute: typeof AdminProductsProductIdRoute
   AdminProductsBulkEditRoute: typeof AdminProductsBulkEditRoute
@@ -2301,6 +2321,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminOrdersOrderIdRoute: AdminOrdersOrderIdRoute,
   AdminOrdersBulkFulfillRoute: AdminOrdersBulkFulfillRoute,
   AdminOrdersLalamoveRoute: AdminOrdersLalamoveRoute,
+  AdminOrdersManualRoute: AdminOrdersManualRoute,
   AdminOrdersToCallRoute: AdminOrdersToCallRoute,
   AdminProductsProductIdRoute: AdminProductsProductIdRoute,
   AdminProductsBulkEditRoute: AdminProductsBulkEditRoute,
