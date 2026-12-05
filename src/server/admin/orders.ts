@@ -61,7 +61,6 @@ import type { ExchangeRates } from '#/lib/utils/money'
 import type { MarketShippingConfig } from '#/server/storefront/market-pricing'
 import type { LalamoveInfo } from '#/types/database.types'
 import { logStaffActivity } from './activity-log'
-import { applyInventoryDelta } from './products'
 import type {
   CartItemWithVariant,
   Customer,
@@ -1966,6 +1965,7 @@ export const cancelOrder = createServerFn({ method: 'POST' })
       if (invError) throw invError
       const delta = item.availableQuantity - inv.quantity_available
       if (delta !== 0) {
+        const { applyInventoryDelta } = await import('./inventory-adjust')
         await applyInventoryDelta(
           admin,
           staff,
