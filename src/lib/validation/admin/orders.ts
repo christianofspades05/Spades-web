@@ -45,6 +45,19 @@ export const cancelOrderSchema = z.object({
   orderId: z.string().uuid(),
   restock: z.boolean(),
   reason: z.enum(CANCELLATION_REASONS),
+  /** Only with reason 'out_of_stock': the order lines that were missing,
+   *  each optionally with the available quantity staff counted for that
+   *  variant — applied after any restock so the final number is exactly
+   *  what they typed. */
+  outOfStockItems: z
+    .array(
+      z.object({
+        orderItemId: z.string().uuid(),
+        availableQuantity: z.number().int().min(0).max(100_000).nullable(),
+      }),
+    )
+    .max(50)
+    .optional(),
 })
 
 export const bulkCancelOrdersSchema = z.object({

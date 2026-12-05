@@ -25,6 +25,7 @@ import {
   updateOrderStatus,
   upsertShipment,
 } from '#/server/admin/orders'
+import { getVariantsAvailableStock } from '#/server/admin/inventory'
 import type { AdjacentOrderIds, OrderWithDetails } from '#/server/admin/orders'
 import {
   createOrderEmailAttachmentUploadUrl,
@@ -862,6 +863,7 @@ function OrderDetailPage() {
           <CancelOrderPanel
             orderId={order.id}
             status={order.status}
+            items={order.order_items}
             onCancelled={() => router.invalidate()}
           />
         </div>
@@ -1322,13 +1324,23 @@ function StatusForm({
   )
 }
 
+type CancelPanelItem = {
+  id: string
+  variant_id: string | null
+  product_name_snapshot: string
+  variant_label_snapshot: string | null
+  quantity: number
+}
+
 function CancelOrderPanel({
   orderId,
   status,
+  items,
   onCancelled,
 }: {
   orderId: string
   status: OrderStatus
+  items: CancelPanelItem[]
   onCancelled: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -1336,18 +1348,68 @@ function CancelOrderPanel({
   const [reason, setReason] = useState<CancellationReason | ''>('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Out-of-stock lines staff ticked, keyed by order item id → the
+  // available quantity to set for that variant (prefilled with live stock).
+  const [outOfStock, setOutOfStock] = useState<Record<string, number | null>>(
+    {},
+  )
+  const [liveStock, setLiveStock] = useState<Record<string, number>>({})
+  const [loadingStock, setLoadingStock] = useState<string | null>(null)
 
   if (!CANCELLABLE_STATUSES.has(status)) return null
+
+  async function toggleOutOfStock(item: CancelPanelItem, checked: boolean) {
+    if (!checked) {
+      setOutOfStock(({ [item.id]: _removed, ...rest }) => rest)
+      return
+    }
+    setOutOfStock((prev) => ({ ...prev, [item.id]: null }))
+    if (!item.variant_id) return
+    setLoadingStock(item.id)
+    try {
+      const stock = await getVariantsAvailableStock({
+        data: { variantIds: [item.variant_id] },
+      })
+      const live = stock[item.variant_id] ?? 0
+      setLiveStock((prev) => ({ ...prev, [item.id]: live }))
+      setOutOfStock((prev) =>
+        item.id in prev ? { ...prev, [item.id]: live } : prev,
+      )
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoadingStock(null)
+    }
+  }
 
   async function handleCancel() {
     if (!reason) {
       setError('Please select a reason for cancelling.')
       return
     }
+    const outOfStockIds = Object.keys(outOfStock)
+    if (reason === 'out_of_stock' && outOfStockIds.length === 0) {
+      setError('Pick which item is out of stock.')
+      return
+    }
     setSubmitting(true)
     setError(null)
     try {
-      await cancelOrder({ data: { orderId, restock, reason } })
+      await cancelOrder({
+        data: {
+          orderId,
+          restock,
+          reason,
+          ...(reason === 'out_of_stock'
+            ? {
+                outOfStockItems: outOfStockIds.map((orderItemId) => ({
+                  orderItemId,
+                  availableQuantity: outOfStock[orderItemId] ?? null,
+                })),
+              }
+            : {}),
+        },
+      })
       onCancelled()
     } catch (err) {
       setError(getErrorMessage(err))
@@ -1395,10 +1457,71 @@ function CancelOrderPanel({
               </option>
             ))}
           </select>
+          {reason === 'out_of_stock' && (
+            <div className="flex flex-col gap-2 rounded-md border border-neutral-200 p-3">
+              <p className="text-sm font-medium text-neutral-800">
+                Which item is out of stock?
+              </p>
+              {items.map((item) => {
+                const checked = item.id in outOfStock
+                const label = item.variant_label_snapshot
+                  ? `${item.product_name_snapshot} · ${item.variant_label_snapshot}`
+                  : item.product_name_snapshot
+                return (
+                  <div key={item.id} className="flex flex-col gap-2">
+                    <label className="flex items-center gap-2 text-sm text-neutral-700">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          void toggleOutOfStock(item, e.target.checked)
+                        }
+                      />
+                      {label}
+                    </label>
+                    {checked && item.variant_id && (
+                      <div className="ml-6 flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        {loadingStock === item.id ? (
+                          'Checking live stock…'
+                        ) : (
+                          <>
+                            <span>
+                              Live stock:{' '}
+                              <strong>{liveStock[item.id] ?? '—'}</strong>{' '}
+                              available. Set to
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              aria-label={`Available quantity for ${label}`}
+                              value={outOfStock[item.id] ?? ''}
+                              onChange={(e) =>
+                                setOutOfStock((prev) => ({
+                                  ...prev,
+                                  [item.id]:
+                                    e.target.value === ''
+                                      ? null
+                                      : Math.max(0, Number(e.target.value)),
+                                }))
+                              }
+                              className={`${inputClassName} w-20`}
+                            />
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              <p className="text-xs text-neutral-500">
+                The stock you set is saved when you confirm the cancellation.
+              </p>
+            </div>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={submitting || !reason}
+              disabled={submitting || !reason || loadingStock !== null}
               onClick={handleCancel}
               className="inline-flex w-fit items-center justify-center rounded-md bg-red-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
             >

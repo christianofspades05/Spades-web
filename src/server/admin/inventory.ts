@@ -29,7 +29,10 @@ export interface InventoryRow {
 
 export const listInventory = createServerFn({ method: 'GET' })
   .validator(
-    z.object({ q: z.string().optional(), collectionId: z.string().uuid().optional() }),
+    z.object({
+      q: z.string().optional(),
+      collectionId: z.string().uuid().optional(),
+    }),
   )
   .handler(async ({ data }): Promise<InventoryRow[]> => {
     await requireStaff()
@@ -70,7 +73,9 @@ export const listInventory = createServerFn({ method: 'GET' })
         [data.collectionId],
         candidateProductIds,
       )
-      scopedVariants = variants.filter((v) => scopedProductIds.has(v.product.id))
+      scopedVariants = variants.filter((v) =>
+        scopedProductIds.has(v.product.id),
+      )
     }
 
     // Read-only Shopee/TikTok stock columns — sourced from the last
@@ -95,7 +100,9 @@ export const listInventory = createServerFn({ method: 'GET' })
         ? await fetchAllRows((offset) =>
             admin
               .from('marketplace_product_mappings')
-              .select('variant_id, marketplace_connection_id, last_pushed_quantity')
+              .select(
+                'variant_id, marketplace_connection_id, last_pushed_quantity',
+              )
               .in('marketplace_connection_id', connectionIds)
               .range(offset, offset + 999),
           )
@@ -140,4 +147,24 @@ export const listInventory = createServerFn({ method: 'GET' })
         tiktokQuantity: channelQty?.tiktok_shop ?? null,
       }
     })
+  })
+
+/** Live available stock (main location) for a handful of variants — used by
+ *  the order page's out-of-stock cancel flow to show staff the current
+ *  count before they correct it. */
+export const getVariantsAvailableStock = createServerFn({ method: 'GET' })
+  .validator(z.object({ variantIds: z.array(z.string().uuid()).max(50) }))
+  .handler(async ({ data }): Promise<Record<string, number>> => {
+    await requireStaff()
+    if (data.variantIds.length === 0) return {}
+    const admin = getSupabaseAdminClient()
+    const { data: rows, error } = await admin
+      .from('inventory')
+      .select('variant_id, quantity_available')
+      .eq('location_code', 'main')
+      .in('variant_id', data.variantIds)
+    if (error) throw error
+    return Object.fromEntries(
+      rows.map((r) => [r.variant_id, r.quantity_available]),
+    )
   })

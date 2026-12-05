@@ -57,6 +57,7 @@ import type { ExchangeRates } from '#/lib/utils/money'
 import type { MarketShippingConfig } from '#/server/storefront/market-pricing'
 import type { LalamoveInfo } from '#/types/database.types'
 import { logStaffActivity } from './activity-log'
+import { applyInventoryDelta } from './products'
 import type {
   CartItemWithVariant,
   Customer,
@@ -1815,22 +1816,86 @@ export const cancelOrder = createServerFn({ method: 'POST' })
       )
     }
 
+    // Which lines were missing, for 'out_of_stock' only — shown on the
+    // cancelled order ("Out of stock: …") so staff know what ran out.
+    const outOfStockItems =
+      data.reason === 'out_of_stock' ? (data.outOfStockItems ?? []) : []
+    let outOfStockLines: {
+      id: string
+      variant_id: string | null
+      product_name_snapshot: string
+      variant_label_snapshot: string | null
+    }[] = []
+    if (outOfStockItems.length > 0) {
+      const { data: lines, error: linesError } = await admin
+        .from('order_items')
+        .select('id, variant_id, product_name_snapshot, variant_label_snapshot')
+        .eq('order_id', data.orderId)
+        .in(
+          'id',
+          outOfStockItems.map((i) => i.orderItemId),
+        )
+      if (linesError) throw linesError
+      outOfStockLines = lines
+    }
+    const cancellationDetail =
+      outOfStockLines.length > 0
+        ? `Out of stock: ${outOfStockLines
+            .map((l) =>
+              l.variant_label_snapshot
+                ? `${l.product_name_snapshot} (${l.variant_label_snapshot})`
+                : l.product_name_snapshot,
+            )
+            .join(', ')}`
+        : undefined
+
     const { data: order, error } = await admin
       .from('orders')
       .update({
         status: 'cancelled',
         cancelled_at: new Date().toISOString(),
         cancellation_reason: data.reason,
+        ...(cancellationDetail
+          ? { cancellation_detail: cancellationDetail }
+          : {}),
       })
       .eq('id', data.orderId)
       .select('*')
       .single()
     if (error) throw error
 
+    // Staff's counted stock for each missing variant, applied after the
+    // restock above so the final available number is exactly what they
+    // typed (otherwise restocking this order's own units would add back
+    // stock that isn't physically there).
+    for (const item of outOfStockItems) {
+      if (item.availableQuantity === null) continue
+      const line = outOfStockLines.find((l) => l.id === item.orderItemId)
+      if (!line?.variant_id) continue
+      const { data: inv, error: invError } = await admin
+        .from('inventory')
+        .select('quantity_available')
+        .eq('variant_id', line.variant_id)
+        .eq('location_code', 'main')
+        .single()
+      if (invError) throw invError
+      const delta = item.availableQuantity - inv.quantity_available
+      if (delta !== 0) {
+        await applyInventoryDelta(
+          admin,
+          staff,
+          line.variant_id,
+          delta,
+          `Out of stock on ${order.order_number}`,
+        )
+      }
+    }
+
     await logStaffActivity(staff, 'order.cancel', 'orders', order.id, {
       from: currentStatus,
       restocked: data.restock,
       reason: data.reason,
+      ...(outOfStockItems.length > 0 ? { outOfStockItems } : {}),
     })
     if (data.reason === 'failed_delivery') {
       sendFailedDeliveryEmail(admin, order)
