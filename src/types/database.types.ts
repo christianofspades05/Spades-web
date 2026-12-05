@@ -549,6 +549,24 @@ export interface Database {
           Update: Partial<Database['public']['Tables']['community_fits']['Row']>
           Relationships: []
         }
+        order_call_attempts: {
+          Row: {
+            id: string
+            order_id: string
+            created_by: string | null
+            note: string | null
+            created_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['order_call_attempts']['Row']
+          > & {
+            order_id: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['order_call_attempts']['Row']
+          >
+          Relationships: []
+        }
         community_fit_reward_settings: {
           Row: {
             id: boolean
@@ -911,6 +929,9 @@ export interface Database {
             cancelled_at: string | null
             cancellation_reason: OrderCancellationReason | null
             cancellation_detail: string | null
+            /** Set while the order is on the admin To Call list (0146). */
+            call_needed_since: string | null
+            call_reason: string | null
             notes: string | null
             customer_notes: string | null
             fbclid: string | null

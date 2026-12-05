@@ -38,6 +38,10 @@ import {
   failedDeliveryEmailHtml,
   failedDeliveryEmailSubject,
 } from '#/lib/email/templates/failed-delivery'
+import {
+  orderUpdatedEmailHtml,
+  orderUpdatedEmailSubject,
+} from '#/lib/email/templates/order-updated'
 import { primaryHostnameFor } from '#/server/storefront/domain'
 import type { Brand } from '#/server/storefront/domain'
 import type { OrderShippingAddress } from '#/lib/checkout/shipping-address'
@@ -1653,11 +1657,91 @@ export const updateOrderItems = createServerFn({ method: 'POST' })
         })),
         after: data.items,
         stockMovements: deltas,
+        customerEmailed: Boolean(data.notifyCustomer),
       },
     )
 
+    if (data.notifyCustomer) {
+      sendOrderUpdatedEmail(admin, updatedOrder)
+    }
+
     return updatedOrder
   })
+
+/**
+ * Fire-and-forget "your order has been updated" email after staff edit a
+ * storefront order's items. Never blocks or fails the edit itself, same as
+ * the other customer emails in this file. Marketplace orders are skipped
+ * (their customer email is a relay address).
+ */
+function sendOrderUpdatedEmail(
+  admin: ReturnType<typeof getSupabaseAdminClient>,
+  order: Order,
+): void {
+  if (order.source !== 'storefront') return
+
+  void (async () => {
+    const [
+      { data: customer, error: customerError },
+      { data: items, error: itemsError },
+    ] = await Promise.all([
+      admin
+        .from('customers')
+        .select('email, full_name')
+        .eq('id', order.customer_id)
+        .single(),
+      admin
+        .from('order_items')
+        .select('product_name_snapshot, variant_label_snapshot, quantity')
+        .eq('order_id', order.id),
+    ])
+    if (customerError) throw customerError
+    if (itemsError) throw itemsError
+
+    const subject = orderUpdatedEmailSubject(order.order_number)
+    const html = orderUpdatedEmailHtml({
+      orderNumber: order.order_number,
+      customerFirstName: customer.full_name?.split(' ')[0] ?? null,
+      items: items.map((i) => ({
+        name: i.product_name_snapshot,
+        variantLabel: i.variant_label_snapshot,
+        quantity: i.quantity,
+      })),
+      subtotalCents: order.subtotal_cents,
+      discountCents: order.discount_cents,
+      shippingCents: order.shipping_cents,
+      totalCents: order.total_cents,
+      isCod: order.is_cod,
+    })
+    const from = withDisplayName(
+      'Spades Official Orders',
+      process.env.RESEND_FROM_EMAIL_ORDERS,
+    )
+
+    const sent = await sendEmail({
+      to: customer.email,
+      subject,
+      html,
+      from,
+      replyTo: inboundReplyToAddress(order.id),
+    })
+
+    const { error: insertError } = await admin
+      .from('order_email_messages')
+      .insert({
+        order_id: order.id,
+        direction: 'outbound',
+        subject,
+        body_html: html,
+        from_address: from ?? process.env.RESEND_FROM_EMAIL ?? '',
+        to_address: customer.email,
+        resend_email_id: sent.id,
+      })
+    if (insertError) throw insertError
+  })().catch((err: unknown) => {
+    console.error('Failed to send order-updated email:', err)
+  })
+}
 
 /**
  * Reverses stock for one cancelled order's line items. Orders still in
@@ -1855,6 +1939,7 @@ export const cancelOrder = createServerFn({ method: 'POST' })
         status: 'cancelled',
         cancelled_at: new Date().toISOString(),
         cancellation_reason: data.reason,
+        call_needed_since: null,
         ...(cancellationDetail
           ? { cancellation_detail: cancellationDetail }
           : {}),
@@ -1956,6 +2041,7 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
               status: 'cancelled',
               cancelled_at: new Date().toISOString(),
               cancellation_reason: data.reason,
+              call_needed_since: null,
             })
             .eq('id', order.id)
             .select('*')

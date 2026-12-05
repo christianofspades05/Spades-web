@@ -82,6 +82,8 @@ export const updateOrderItemsSchema = z.object({
   items: z
     .array(orderItemEditSchema)
     .min(1, 'An order must have at least one item'),
+  /** Email the customer the updated items and total (storefront only). */
+  notifyCustomer: z.boolean().optional(),
 })
 
 export type OrderStatusUpdateInput = z.infer<typeof orderStatusUpdateSchema>

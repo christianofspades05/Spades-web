@@ -1,7 +1,7 @@
 import { OrderCreatorFinance } from '#/components/admin/OrderCreatorFinance'
 import { discountBreakdownLabel } from '#/lib/discounts/breakdown'
 import { orderHasCreatorAttribution } from '#/server/admin/creators'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   createFileRoute,
   Link,
@@ -26,6 +26,13 @@ import {
   upsertShipment,
 } from '#/server/admin/orders'
 import { getVariantsAvailableStock } from '#/server/admin/inventory'
+import {
+  CALL_ATTEMPTS_BEFORE_CANCEL,
+  getOrderCallState,
+  logUnansweredCall,
+  resolveOrderCall,
+} from '#/server/admin/order-calls'
+import type { OrderCallState } from '#/server/admin/order-calls'
 import type { AdjacentOrderIds, OrderWithDetails } from '#/server/admin/orders'
 import {
   createOrderEmailAttachmentUploadUrl,
@@ -860,6 +867,11 @@ function OrderDetailPage() {
             onSaved={() => router.invalidate()}
           />
 
+          {!isCancelled &&
+            (order.source === 'storefront' || order.source === 'admin') && (
+              <CallCustomerCard orderId={order.id} />
+            )}
+
           <CancelOrderPanel
             orderId={order.id}
             status={order.status}
@@ -1320,6 +1332,149 @@ function StatusForm({
         </form>
       )}
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+    </Card>
+  )
+}
+
+/** Phone follow-up for this order (e.g. an out-of-stock size): log each
+ *  unanswered call (which puts the order on Orders → To Call), or mark the
+ *  customer reached to take it off the list. */
+function CallCustomerCard({ orderId }: { orderId: string }) {
+  const [state, setState] = useState<OrderCallState | null>(null)
+  const [reason, setReason] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function load() {
+    try {
+      setState(await getOrderCallState({ data: { orderId } }))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    }
+  }
+  useEffect(() => {
+    void load()
+  }, [orderId])
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      setNote('')
+      await load()
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!state) return null
+  const attempts = state.attempts.length
+  const canCancel = attempts >= CALL_ATTEMPTS_BEFORE_CANCEL
+
+  return (
+    <Card className="p-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">
+          Call customer
+        </h2>
+        {state.onList && (
+          <Badge tone={canCancel ? 'critical' : 'warning'}>
+            {attempts}/{CALL_ATTEMPTS_BEFORE_CANCEL} calls
+          </Badge>
+        )}
+      </div>
+      {state.onList ? (
+        <div className="flex flex-col gap-3">
+          {state.reason && (
+            <p className="text-sm text-neutral-700">
+              Reason: <span className="font-medium">{state.reason}</span>
+            </p>
+          )}
+          {state.attempts.length > 0 && (
+            <ul className="flex flex-col gap-1 text-xs text-neutral-500">
+              {state.attempts.map((a, i) => (
+                <li key={a.id}>
+                  Call {i + 1}: no answer ·{' '}
+                  {new Date(a.createdAt).toLocaleString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                  {a.staffName ? ` · ${a.staffName}` : ''}
+                  {a.note ? ` · ${a.note}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+          {canCancel && (
+            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+              No answer after {CALL_ATTEMPTS_BEFORE_CANCEL} calls — you can
+              cancel this order below.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-neutral-600">
+            Called the customer and they didn&apos;t answer? Log it and this
+            order goes on Orders → To Call.
+          </p>
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Why call? e.g. Renegade S out of stock"
+            maxLength={500}
+            className={inputClassName}
+          />
+        </div>
+      )}
+      <div className="mt-3 flex flex-col gap-2">
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Note (optional)"
+          maxLength={500}
+          className={inputClassName}
+        />
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void run(() =>
+                logUnansweredCall({
+                  data: {
+                    orderId,
+                    note: note || undefined,
+                    reason: !state.onList && reason ? reason : undefined,
+                  },
+                }),
+              )
+            }
+            className={buttonSecondaryClassName}
+          >
+            No answer
+          </button>
+          {state.onList && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() => resolveOrderCall({ data: { orderId } }))
+              }
+              className={buttonSecondaryClassName}
+            >
+              Customer answered — done
+            </button>
+          )}
+        </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+      </div>
     </Card>
   )
 }

@@ -73,9 +73,8 @@ export function OrderItemsEditor({
 
   // The "add item" sub-flow: search -> pick a product -> pick a size/variant
   // and quantity -> append to draftLines.
-  const [pickedProduct, setPickedProduct] = useState<ProductPickerResult | null>(
-    null,
-  )
+  const [pickedProduct, setPickedProduct] =
+    useState<ProductPickerResult | null>(null)
   const [pickerQuery, setPickerQuery] = useState('')
   const [pickerResults, setPickerResults] = useState<ProductPickerResult[]>([])
   const [pickerLoading, setPickerLoading] = useState(false)
@@ -166,6 +165,10 @@ export function OrderItemsEditor({
     setNewQuantity(1)
   }
 
+  // Storefront orders only — a marketplace "customer email" is a relay.
+  const canEmailCustomer = order.source === 'storefront'
+  const [notifyCustomer, setNotifyCustomer] = useState(true)
+
   async function handleSave() {
     setSubmitting(true)
     setError(null)
@@ -178,6 +181,7 @@ export function OrderItemsEditor({
             variantId: line.variantId,
             quantity: line.quantity,
           })),
+          notifyCustomer: canEmailCustomer && notifyCustomer,
         },
       })
       onSaved()
@@ -251,7 +255,7 @@ export function OrderItemsEditor({
                 className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
                 title={
                   draftLines.length <= 1
-                    ? "An order must have at least one item — use \"Cancel order\" instead"
+                    ? 'An order must have at least one item — use "Cancel order" instead'
                     : 'Remove this item'
                 }
               >
@@ -351,7 +355,9 @@ export function OrderItemsEditor({
       </div>
 
       <div className="flex items-center justify-between text-sm text-neutral-500">
-        <span>Estimated subtotal: {formatCentsAsPHP(estimatedSubtotalCents)}</span>
+        <span>
+          Estimated subtotal: {formatCentsAsPHP(estimatedSubtotalCents)}
+        </span>
         <span>
           Subtotal, discount, and shipping will be recalculated when you save.
         </span>
@@ -382,6 +388,16 @@ export function OrderItemsEditor({
             This will update inventory and the order total. Any new or
             swapped-in items are charged at today's price. Continue?
           </p>
+          {canEmailCustomer && (
+            <label className="flex items-center gap-2 text-sm text-amber-900">
+              <input
+                type="checkbox"
+                checked={notifyCustomer}
+                onChange={(e) => setNotifyCustomer(e.target.checked)}
+              />
+              Email the customer that their order was updated
+            </label>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
