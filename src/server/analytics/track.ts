@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { visitorGeoFromHeaders } from '#/lib/utils/visitor-geo'
 import { getRequestHeader } from '@tanstack/react-start/server'
 import type { RecordVisitInput } from '#/lib/validation/analytics'
 import {
@@ -59,9 +60,8 @@ export const recordVisit = createServerFn({ method: 'POST' })
     // server/currency/geo.ts's identical read of the country header).
     // x-vercel-ip-city is URL-encoded (it's a raw header value, and city
     // names can contain spaces/non-ASCII), so it needs decoding.
-    const country = getRequestHeader('x-vercel-ip-country') ?? null
-    const rawCity = getRequestHeader('x-vercel-ip-city')
-    const city = rawCity ? decodeURIComponent(rawCity) : null
+    // Cloudflare-proxied domains are handled in visitorGeoFromHeaders.
+    const { country, city } = visitorGeoFromHeaders(getRequestHeader)
 
     return insertStorefrontVisit(data, { country, city })
   })

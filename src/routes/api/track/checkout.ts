@@ -14,6 +14,7 @@
  * not a second tracking system.
  */
 import { createFileRoute } from '@tanstack/react-router'
+import { visitorGeoFromHeaders } from '#/lib/utils/visitor-geo'
 
 export const Route = createFileRoute('/api/track/checkout')({
   server: {
@@ -40,9 +41,9 @@ export const Route = createFileRoute('/api/track/checkout')({
 
         // Same best-effort geo read as recordVisit — real headers in
         // production, absent in local dev.
-        const country = request.headers.get('x-vercel-ip-country')
-        const rawCity = request.headers.get('x-vercel-ip-city')
-        const city = rawCity ? decodeURIComponent(rawCity) : null
+        const { country, city } = visitorGeoFromHeaders((name) =>
+          request.headers.get(name),
+        )
 
         await insertStorefrontVisit(result.data, { country, city })
         return Response.json({ ok: true })

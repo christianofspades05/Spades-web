@@ -8,6 +8,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server'
 import type { Currency } from '#/lib/utils/money'
+import { visitorGeoFromHeaders } from '#/lib/utils/visitor-geo'
 
 const COUNTRY_TO_CURRENCY: Record<string, Currency> = {
   US: 'USD',
@@ -81,7 +82,7 @@ export const resolveGeoCountry = createServerOnlyFn((): string | null => {
     const debugCountry = getRequestUrl().searchParams.get('__geoCountry')
     if (debugCountry) return debugCountry.toUpperCase()
   }
-  return getRequestHeader('x-vercel-ip-country') ?? null
+  return visitorGeoFromHeaders(getRequestHeader).country
 })
 
 export function resolveGeoDefaultCurrency(): Currency | null {
