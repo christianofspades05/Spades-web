@@ -143,17 +143,25 @@ function EditEventPage() {
     }
   }
 
-  async function handleCopyAttendeeList() {
+  async function handleCopyAttendeeList(checkedInOnly: boolean) {
     setCopyingList(true)
     setCopyResult(null)
     setCopyText(null)
     try {
-      const names = await listCheckedInNames({ data: { eventId: event.id } })
+      const names = await listCheckedInNames({
+        data: { eventId: event.id, checkedInOnly },
+      })
       if (names.length === 0) {
-        setCopyResult('No one is checked in yet.')
+        setCopyResult(
+          checkedInOnly ? 'No one is checked in yet.' : 'No registrants yet.',
+        )
         return
       }
-      const text = names.map((name, i) => `${i + 1}. ${name}`).join('\n')
+      // Checked-in list stays numbered (team-making); the full list is one
+      // plain name per line so it pastes straight into a wheel site.
+      const text = checkedInOnly
+        ? names.map((name, i) => `${i + 1}. ${name}`).join('\n')
+        : names.join('\n')
       try {
         await navigator.clipboard.writeText(text)
         setCopyResult(
@@ -255,13 +263,23 @@ function EditEventPage() {
               </button>
             </>
           )}
+          {event.event_type !== 'giveaway' && (
+            <button
+              type="button"
+              disabled={copyingList}
+              onClick={() => void handleCopyAttendeeList(true)}
+              className={buttonSecondaryClassName}
+            >
+              Copy attendee list
+            </button>
+          )}
           <button
             type="button"
             disabled={copyingList}
-            onClick={() => void handleCopyAttendeeList()}
+            onClick={() => void handleCopyAttendeeList(false)}
             className={buttonSecondaryClassName}
           >
-            {copyingList ? 'Copying…' : 'Copy attendee list'}
+            {copyingList ? 'Copying…' : 'Copy all names'}
           </button>
           <button
             type="button"

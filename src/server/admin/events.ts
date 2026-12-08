@@ -374,25 +374,46 @@ export const setRegistrationAttendance = createServerFn({ method: 'POST' })
   })
 
 /**
- * Plain-text roster of everyone checked in, for staff to copy and paste
- * into whatever they're using to build teams — not paginated like
+ * Plain-text roster for staff to copy and paste (team-making, or pasting
+ * a giveaway's entrants into a spin-the-wheel site) — not paginated like
  * listEventRegistrations (PAGE_SIZE caps that at 20), since a copy list
- * needs every checked-in name regardless of how many pages the table
- * shows.
+ * needs every name regardless of how many pages the table shows.
+ * checkedInOnly: just the people checked in on the day; otherwise every
+ * confirmed registrant, in signup order. Fetched in batches of 1000
+ * because PostgREST caps a single response at its max-rows.
  */
 export const listCheckedInNames = createServerFn({ method: 'GET' })
-  .validator(z.object({ eventId: z.string().uuid() }))
+  .validator(
+    z.object({
+      eventId: z.string().uuid(),
+      checkedInOnly: z.boolean().default(true),
+    }),
+  )
   .handler(async ({ data }): Promise<string[]> => {
     await requireStaff()
     const admin = getSupabaseAdminClient()
-    const { data: rows, error } = await admin
-      .from('event_registrations')
-      .select('full_name')
-      .eq('event_id', data.eventId)
-      .not('checked_in_at', 'is', null)
-      .order('checked_in_at', { ascending: true })
-    if (error) throw error
-    return rows.map((r) => r.full_name)
+    const BATCH = 1000
+    const names: string[] = []
+    for (let from = 0; ; from += BATCH) {
+      let query = admin
+        .from('event_registrations')
+        .select('full_name')
+        .eq('event_id', data.eventId)
+      query = data.checkedInOnly
+        ? query
+            .not('checked_in_at', 'is', null)
+            .order('checked_in_at', { ascending: true })
+        : query
+            .eq('status', 'confirmed')
+            .order('created_at', { ascending: true })
+      const { data: rows, error } = await query
+        .order('id', { ascending: true })
+        .range(from, from + BATCH - 1)
+      if (error) throw error
+      names.push(...rows.map((r) => r.full_name))
+      if (rows.length < BATCH) break
+    }
+    return names
   })
 
 /**
