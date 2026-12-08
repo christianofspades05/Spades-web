@@ -78,6 +78,10 @@ import {
 } from '#/lib/email/templates/order-confirmation'
 
 import { CART_ERROR_MESSAGES } from '#/lib/checkout/cart-errors'
+import {
+  GIFT_CARD_ERROR_MESSAGES,
+  splitGiftCardPayment,
+} from '#/lib/gift-cards/gift-card'
 
 export const placeOrder = createServerFn({ method: 'POST' })
   .validator(placeOrderSchema)
@@ -182,65 +186,70 @@ export const placeOrder = createServerFn({ method: 'POST' })
         }
       }
 
-      // Never trust the client's payment method choice alone — a stale page
-      // (or a hand-crafted request) could still submit 'cod' after a staff
-      // member restricted it for something in this cart.
-      if (data.paymentProvider === 'cod' && !cart.codAvailable) {
-        throw new Error(
-          'Cash on Delivery is not available for items in your cart. Please pay online instead.',
-        )
-      }
-
-      // COD defaults to Philippines-only (see payment.tsx), but a market's
-      // "Allow Cash on Delivery" toggle (admin/markets) can opt its
-      // countries in too — never trust the client's payment method alone,
-      // same principle as every other check in this block. Message
-      // deliberately doesn't name the Philippines — this is a customer-
-      // facing string on an international checkout, not a place to
-      // reference a country that isn't theirs.
-      if (data.paymentProvider === 'cod' && data.contact.country !== 'PH') {
-        const { data: codMarket } = await admin
-          .from('markets')
-          .select('market_countries!inner(country_code)')
-          .eq('is_active', true)
-          .eq('cod_enabled', true)
-          .eq('market_countries.country_code', data.contact.country)
-          .maybeSingle()
-        if (!codMarket) {
-          throw new Error(
-            'Cash on Delivery is not available. Please pay online instead.',
-          )
-        }
-      }
-
-      // Staff-maintained list of cities/municipalities with a history of
-      // high return/failed-delivery rates from couriers — same
-      // never-trust-the-client principle as the checks above. Not an
-      // absolute block: a customer with a proven delivery track record
-      // (see cod-trust.ts) is still allowed COD even here.
-      if (data.paymentProvider === 'cod' && data.contact.country === 'PH') {
-        const { resolveCodCityEligibility } =
-          await import('#/server/checkout/cod-city-restriction')
-        const cityEligibility = await resolveCodCityEligibility(admin, {
-          email: data.contact.email,
-          region: data.contact.region ?? '',
-          province: data.contact.province,
-          city: data.contact.city,
-        })
-        if (cityEligibility.restricted) {
-          throw new Error(
-            cityEligibility.reason ??
-              'Cash on Delivery is not available in your area. Please pay online instead.',
-          )
-        }
-      }
-
-      // Lalamove is Spades/Metro-Manila-only, unavailable Saturday from 4PM
-      // onwards or on Sundays, and online-payment-only — same
-      // never-trust-the-client principle as the COD check above.
       const isLalamove = data.contact.shippingMethod === 'lalamove'
-      if (isLalamove && data.paymentProvider === 'cod') {
-        throw new Error('Lalamove delivery requires online payment.')
+      // COD rules, checked once totals are known (below) — a gift card that
+      // covers the whole order means nothing is collected on delivery, so
+      // none of these apply then.
+      async function assertCodAllowed() {
+        // Never trust the client's payment method choice alone — a stale page
+        // (or a hand-crafted request) could still submit 'cod' after a staff
+        // member restricted it for something in this cart.
+        if (data.paymentProvider === 'cod' && !cart.codAvailable) {
+          throw new Error(
+            'Cash on Delivery is not available for items in your cart. Please pay online instead.',
+          )
+        }
+
+        // COD defaults to Philippines-only (see payment.tsx), but a market's
+        // "Allow Cash on Delivery" toggle (admin/markets) can opt its
+        // countries in too — never trust the client's payment method alone,
+        // same principle as every other check in this block. Message
+        // deliberately doesn't name the Philippines — this is a customer-
+        // facing string on an international checkout, not a place to
+        // reference a country that isn't theirs.
+        if (data.paymentProvider === 'cod' && data.contact.country !== 'PH') {
+          const { data: codMarket } = await admin
+            .from('markets')
+            .select('market_countries!inner(country_code)')
+            .eq('is_active', true)
+            .eq('cod_enabled', true)
+            .eq('market_countries.country_code', data.contact.country)
+            .maybeSingle()
+          if (!codMarket) {
+            throw new Error(
+              'Cash on Delivery is not available. Please pay online instead.',
+            )
+          }
+        }
+
+        // Staff-maintained list of cities/municipalities with a history of
+        // high return/failed-delivery rates from couriers — same
+        // never-trust-the-client principle as the checks above. Not an
+        // absolute block: a customer with a proven delivery track record
+        // (see cod-trust.ts) is still allowed COD even here.
+        if (data.paymentProvider === 'cod' && data.contact.country === 'PH') {
+          const { resolveCodCityEligibility } =
+            await import('#/server/checkout/cod-city-restriction')
+          const cityEligibility = await resolveCodCityEligibility(admin, {
+            email: data.contact.email,
+            region: data.contact.region ?? '',
+            province: data.contact.province,
+            city: data.contact.city,
+          })
+          if (cityEligibility.restricted) {
+            throw new Error(
+              cityEligibility.reason ??
+                'Cash on Delivery is not available in your area. Please pay online instead.',
+            )
+          }
+        }
+
+        // Lalamove is Spades/Metro-Manila-only, unavailable Saturday from 4PM
+        // onwards or on Sundays, and online-payment-only — same
+        // never-trust-the-client principle as the COD check above.
+        if (isLalamove && data.paymentProvider === 'cod') {
+          throw new Error('Lalamove delivery requires online payment.')
+        }
       }
       // Lalamove is a same-day courier pickup — there's no real stock to
       // hand a rider until the pre-order arrives (see receivePreOrderStock),
@@ -405,6 +414,32 @@ export const placeOrder = createServerFn({ method: 'POST' })
         0,
         subtotalCents - chargedDiscountCents + shippingCents,
       )
+
+      // Gift card (0149): looked up now, actually taken off the card only
+      // once stock is reserved (holdGiftCard below). Philippine deliveries
+      // only — cards are in pesos and COD / Xendit are PH-only.
+      const giftCards = data.giftCardCode
+        ? await import('#/server/gift-cards/internal')
+        : null
+      let giftCard: Awaited<
+        ReturnType<NonNullable<typeof giftCards>['findUsableGiftCard']>
+      > | null = null
+      let giftSplit: ReturnType<typeof splitGiftCardPayment> | null = null
+      if (giftCards && data.giftCardCode) {
+        if (data.contact.country !== 'PH') {
+          throw new Error(GIFT_CARD_ERROR_MESSAGES.gift_card_ph_only)
+        }
+        giftCard = await giftCards.findUsableGiftCard(admin, data.giftCardCode)
+        giftSplit = splitGiftCardPayment(totalCents, giftCard.balanceCents)
+        if (giftSplit.appliedCents <= 0) giftSplit = null
+      }
+      const giftCardCents = giftSplit?.appliedCents ?? 0
+      // What's left to pay by COD or online after the gift card.
+      const amountDueCents = totalCents - giftCardCents
+      const payMode: 'cod' | 'online' | 'gift_card' = giftSplit?.coversTotal
+        ? 'gift_card'
+        : data.paymentProvider
+      if (payMode === 'cod') await assertCodAllowed()
 
       const email = data.contact.email.trim().toLowerCase()
       // customers_email_key enforces uniqueness on lower(email), not the raw
@@ -628,6 +663,29 @@ export const placeOrder = createServerFn({ method: 'POST' })
         })
       }
 
+      // Take the gift card part off the card now, under a row lock — two
+      // checkouts can't both spend it. Given back on any failure below.
+      let giftHold: { redemptionId: string } | null = null
+      if (giftCards && giftCard && giftSplit) {
+        try {
+          giftHold = await giftCards.holdGiftCard(
+            admin,
+            giftCard.code,
+            giftSplit.appliedCents,
+            giftSplit.coversTotal,
+          )
+        } catch (err) {
+          await releaseAllReserved()
+          throw err
+        }
+      }
+      async function unwindAll() {
+        await releaseAllReserved()
+        if (giftCards && giftHold) {
+          await giftCards.releaseGiftCardHold(admin, giftHold.redemptionId)
+        }
+      }
+
       const origin = getRequestUrl().origin
       const emailItems: {
         name: string
@@ -655,22 +713,25 @@ export const placeOrder = createServerFn({ method: 'POST' })
         })
       }
 
-      // ---- COD: a real, confirmed order the moment it's placed ----
-      if (data.paymentProvider === 'cod') {
+      // ---- COD, or fully paid by gift card: a real, confirmed order the
+      // moment it's placed ----
+      if (payMode === 'cod' || payMode === 'gift_card') {
+        const isCod = payMode === 'cod'
         const { data: order, error: orderError } = await admin
           .from('orders')
           .insert({
             customer_id: customerId,
-            status: 'pending_payment',
+            status: isCod ? 'pending_payment' : 'paid',
             source: 'storefront',
             subtotal_cents: subtotalCents,
             discount_cents: chargedDiscountCents,
             shipping_cents: shippingCents,
             total_cents: totalCents,
+            gift_card_cents: giftCardCents,
             discount_id: cart.discount?.id ?? null,
             discount_breakdown: discountBreakdown,
             shipping_address: shippingAddress,
-            is_cod: true,
+            is_cod: isCod,
             currency: data.currency,
             brand: scope.brand,
             market_markup_percent: marketMarkupPercent ?? null,
@@ -682,7 +743,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
           .select('id, order_number')
           .single()
         if (orderError) {
-          await releaseAllReserved()
+          await unwindAll()
           throw orderError
         }
 
@@ -707,18 +768,29 @@ export const placeOrder = createServerFn({ method: 'POST' })
           .from('order_items')
           .insert(orderItemsPayload)
         if (itemsError) {
-          await releaseAllReserved()
+          await unwindAll()
           throw itemsError
         }
 
-        const { error: paymentError } = await admin.from('payments').insert({
-          order_id: order.id,
-          provider: 'cod',
-          status: 'pending',
-          amount_cents: totalCents,
-          idempotency_key: crypto.randomUUID(),
-        })
-        if (paymentError) throw paymentError
+        // The gift card part is its own captured payment; COD collects the
+        // rest on delivery.
+        if (giftCards && giftHold) {
+          await giftCards.captureGiftCardHold(
+            admin,
+            giftHold.redemptionId,
+            order.id,
+          )
+        }
+        if (isCod) {
+          const { error: paymentError } = await admin.from('payments').insert({
+            order_id: order.id,
+            provider: 'cod',
+            status: 'pending',
+            amount_cents: amountDueCents,
+            idempotency_key: crypto.randomUUID(),
+          })
+          if (paymentError) throw paymentError
+        }
 
         if (discountRow) {
           await admin
@@ -752,7 +824,8 @@ export const placeOrder = createServerFn({ method: 'POST' })
               // addresses above) — genuinely collected in PHP regardless of
               // the customer's browsing display currency.
               currency: 'PHP',
-              isCod: true,
+              isCod,
+              giftCardCents,
               items: emailItems,
               orderUrl: `${origin}/admin/orders/${order.id}`,
             }),
@@ -775,6 +848,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
             shippingCents,
             discountCents: chargedDiscountCents,
             totalCents,
+            giftCardCents,
             currency: 'PHP',
             trackingUrl: `${origin}/track/${order.id}`,
           }),
@@ -806,6 +880,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
           discount_cents: chargedDiscountCents,
           shipping_cents: shippingCents,
           total_cents: totalCents,
+          gift_card_cents: giftCardCents,
           discount_id: cart.discount?.id ?? null,
           discount_breakdown: discountBreakdown,
           market_markup_percent: marketMarkupPercent ?? null,
@@ -820,12 +895,22 @@ export const placeOrder = createServerFn({ method: 'POST' })
         .select('id')
         .single()
       if (reservationError) {
-        await releaseAllReserved()
+        await unwindAll()
         throw reservationError
       }
 
       let invoiceUrl: string
       try {
+        // Payment expiry / cancel releases the gift card part together with
+        // the stock (release-reservation.ts); PAID captures it inside
+        // mint_checkout_order.
+        if (giftCards && giftHold) {
+          await giftCards.attachGiftCardHoldToReservation(
+            admin,
+            giftHold.redemptionId,
+            reservation.id,
+          )
+        }
         if (data.contact.country === 'PH') {
           // Xendit's legacy Invoice API (used here) rejects any currency
           // the merchant hasn't had explicitly enabled on their account —
@@ -838,7 +923,8 @@ export const placeOrder = createServerFn({ method: 'POST' })
           // Xendit itself is told to charge.
           const hosted = await createXenditHostedPayment({
             referenceId: reservation.id,
-            amount: totalCents / 100,
+            // Only what's left after the gift card.
+            amount: amountDueCents / 100,
             payerEmail: email,
             description: `${scope.name} order`,
             // cartId/method let confirmation.tsx fire checkout_order_success
@@ -884,7 +970,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
           // totalCents * rate.
           const decimals = minorUnitsPerMajor(data.currency) === 1 ? 0 : 2
           const chargeAmount = (
-            convertCents(totalCents, data.currency, exchangeRates) /
+            convertCents(amountDueCents, data.currency, exchangeRates) /
             minorUnitsPerMajor(data.currency)
           ).toFixed(decimals)
 
@@ -904,7 +990,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
             .eq('id', reservation.id)
         }
       } catch (err) {
-        await releaseAllReserved()
+        await unwindAll()
         await admin
           .from('checkout_reservations')
           .delete()

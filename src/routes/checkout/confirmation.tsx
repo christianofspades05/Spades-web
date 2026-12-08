@@ -40,7 +40,7 @@ export const Route = createFileRoute('/checkout/confirmation')({
     // a very old in-flight checkout — tracking is skipped rather than
     // guessed in that case (see the effect below).
     cartId: z.string().optional(),
-    method: z.enum(['cod', 'online']).optional(),
+    method: z.enum(['cod', 'online', 'gift_card']).optional(),
   }),
   loaderDeps: ({ search }) => ({
     order: search.order,

@@ -15,10 +15,7 @@
  * is what actually deletes the row, once an order has been created from it.
  */
 import type { getSupabaseAdminClient } from '#/lib/supabase/admin'
-import type {
-  CheckoutReservationItem,
-  Database,
-} from '#/types/database.types'
+import type { CheckoutReservationItem, Database } from '#/types/database.types'
 
 export async function releaseReservationStock(
   admin: ReturnType<typeof getSupabaseAdminClient>,
@@ -37,6 +34,18 @@ export async function releaseReservationStock(
         }),
       ),
   )
+  // A gift card part held for this checkout goes back on the card. If a
+  // late payment still arrives, mint_checkout_order re-takes it.
+  const { error: giftCardError } = await admin.rpc(
+    'release_gift_card_for_reservation',
+    { p_reservation_id: reservation.id },
+  )
+  // Logged, not thrown: throwing here would leave released_at unset and the
+  // stock above released twice on the next sweep. A hold that fails to
+  // release is picked up by release_stale_gift_card_holds (cron).
+  if (giftCardError) {
+    console.error('Failed to release gift card hold:', giftCardError)
+  }
   await admin
     .from('checkout_reservations')
     .update({ released_at: new Date().toISOString() })

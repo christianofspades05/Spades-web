@@ -19,12 +19,24 @@ export interface NewOrderEmailInput {
    *  OrderConfirmationEmailInput. */
   currency: string
   isCod: boolean
+  /** Part of totalCents paid with a gift card (0 / absent when none). */
+  giftCardCents?: number
   items: { name: string; variantLabel: string | null; quantity: number }[]
   orderUrl: string
 }
 
 export function newOrderEmailSubject(orderNumber: string): string {
   return `${NEW_ORDER_EMAIL_SUBJECT_PREFIX} — ${orderNumber}`
+}
+
+function paymentSummary(input: NewOrderEmailInput): string {
+  const gift = input.giftCardCents ?? 0
+  if (gift <= 0) return input.isCod ? 'Cash on Delivery' : 'Paid online'
+  if (gift >= input.totalCents) return 'Paid with gift card'
+  const rest = formatCents(input.totalCents - gift, input.currency)
+  return `${formatCents(gift, input.currency)} gift card + ${rest} ${
+    input.isCod ? 'Cash on Delivery' : 'paid online'
+  }`
 }
 
 export function newOrderEmailHtml(input: NewOrderEmailInput): string {
@@ -49,7 +61,7 @@ export function newOrderEmailHtml(input: NewOrderEmailInput): string {
       <p style="font-size: 15px; line-height: 1.6; color: #404040;">
         <strong>${escapeHtml(input.orderNumber)}</strong> from ${escapeHtml(input.customerName ?? input.customerEmail)}
         — ${formatCents(input.totalCents, input.currency)}
-        (${input.isCod ? 'Cash on Delivery' : 'Paid online'})
+        (${paymentSummary(input)})
       </p>
       <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
         ${itemsHtml}

@@ -30,6 +30,7 @@ export interface OrderCardData {
   status: string
   total_cents: number
   is_cod: boolean
+  gift_card_cents?: number
   source: OrderSource
   has_pre_order_items: boolean
   pre_order_ready_at: string | null
@@ -146,6 +147,9 @@ export function OrderCard({
         </p>
 
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {(order.gift_card_cents ?? 0) > 0 && (
+            <Badge tone="neutral">Gift card</Badge>
+          )}
           {order.is_cod ? (
             <Badge tone="neutral">Cash on Delivery</Badge>
           ) : latestPayment ? (

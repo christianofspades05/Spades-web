@@ -196,7 +196,21 @@ export const Route = createFileRoute('/api/cron/expire-unpaid-orders')({
           }
         }
 
+        // Gift card holds that never got attached to an order or
+        // reservation (a checkout that crashed between holding the card and
+        // saving the order) — given back after an hour. Holds tied to a
+        // reservation are released with it, above.
+        const { data: giftCardHoldsReleased, error: giftCardHoldError } =
+          await admin.rpc('release_stale_gift_card_holds')
+        if (giftCardHoldError) {
+          console.error(
+            'Failed to release stale gift card holds:',
+            giftCardHoldError,
+          )
+        }
+
         return Response.json({
+          giftCardHoldsReleased: giftCardHoldsReleased ?? 0,
           scanned: staleReservations.length,
           expired,
           minted,

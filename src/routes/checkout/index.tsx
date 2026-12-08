@@ -36,6 +36,13 @@ import {
 } from '#/server/storefront/market-pricing'
 import { getLalamoveEstimate } from '#/server/checkout/lalamove'
 import { placeOrder } from '#/server/checkout/place-order'
+import { checkGiftCard } from '#/server/checkout/gift-card'
+import {
+  GIFT_CARD_ERROR_MESSAGES,
+  splitGiftCardPayment,
+} from '#/lib/gift-cards/gift-card'
+import { GiftCardPayment } from '#/components/storefront/GiftCardPayment'
+import type { CheckedGiftCard } from '#/components/storefront/GiftCardPayment'
 import { checkCodCityEligibility } from '#/server/checkout/cod-city-restriction'
 import { getAttributedFbclid } from '#/lib/analytics/fbclid'
 import {
@@ -92,7 +99,7 @@ function standardShippingLabel(
     : fallback
 }
 
-type PaymentMethod = 'cod' | 'online'
+type PaymentMethod = 'cod' | 'online' | 'gift_card'
 
 export const Route = createFileRoute('/checkout/')({
   validateSearch: z.object({
@@ -233,6 +240,15 @@ function CheckoutPage() {
   const [discountError, setDiscountError] = useState<string | null>(null)
   const [applyingDiscount, setApplyingDiscount] = useState(false)
   const [method, setMethod] = useState<PaymentMethod>('cod')
+  // "Pay with gift card": the card the customer applied, and how they pay
+  // whatever it doesn't cover.
+  const [giftCardInput, setGiftCardInput] = useState('')
+  const [giftCard, setGiftCard] = useState<CheckedGiftCard | null>(null)
+  const [checkingGiftCard, setCheckingGiftCard] = useState(false)
+  const [giftCardError, setGiftCardError] = useState<string | null>(null)
+  const [giftRemainderMethod, setGiftRemainderMethod] = useState<
+    'cod' | 'online'
+  >('cod')
   const [placing, setPlacing] = useState(false)
   // The collapsed "apartment, landmark, postal code or notes" section opens
   // itself once any of those has a value (e.g. restored or prefilled info),
@@ -540,7 +556,20 @@ function CheckoutPage() {
     // Lalamove is online-payment-only, same as any other COD restriction —
     // never trust the client alone, place-order.ts re-checks this too.
     if (codDisabledReason && method === 'cod') setMethod('online')
-  }, [codDisabledReason, method])
+    if (codDisabledReason && giftRemainderMethod === 'cod') {
+      setGiftRemainderMethod('online')
+    }
+  }, [codDisabledReason, method, giftRemainderMethod])
+
+  // Gift cards are pesos-only and work with PH delivery only (place-order
+  // re-checks this).
+  const giftCardDisabledReason =
+    info.country !== 'PH'
+      ? 'Gift cards can only be used for deliveries in the Philippines.'
+      : null
+  useEffect(() => {
+    if (giftCardDisabledReason && method === 'gift_card') setMethod('cod')
+  }, [giftCardDisabledReason, method])
 
   if (isLoading) {
     return (
@@ -617,6 +646,19 @@ function CheckoutPage() {
     0,
     subtotalCents - chargedDiscountCents + chargedShippingCents,
   )
+  // Preview only — place-order.ts recomputes and applies the card itself.
+  const giftSplit =
+    method === 'gift_card' && giftCard
+      ? splitGiftCardPayment(totalCents, giftCard.balanceCents)
+      : null
+  const giftCardCents = giftSplit?.appliedCents ?? 0
+  const amountDueCents = totalCents - giftCardCents
+  // How the money actually moves: all gift card, or COD/online for the rest.
+  const payVia: PaymentMethod = giftSplit?.coversTotal
+    ? 'gift_card'
+    : method === 'gift_card'
+      ? giftRemainderMethod
+      : method
 
   const discount = cart.discount
   function formatDiscountRate(type: string, value: number): string {
@@ -650,6 +692,21 @@ function CheckoutPage() {
       await removeDiscountCode()
     } catch (err) {
       setDiscountError(getErrorMessage(err))
+    }
+  }
+
+  async function handleCheckGiftCard() {
+    if (!giftCardInput.trim()) return
+    setGiftCardError(null)
+    setCheckingGiftCard(true)
+    try {
+      const card = await checkGiftCard({ data: { code: giftCardInput } })
+      setGiftCard(card)
+      setGiftCardInput('')
+    } catch (err) {
+      setGiftCardError(getErrorMessage(err))
+    } finally {
+      setCheckingGiftCard(false)
     }
   }
 
@@ -693,6 +750,10 @@ function CheckoutPage() {
         shipping_cents: shippingCents,
       },
     })
+    if (method === 'gift_card' && !giftCard) {
+      setError('Enter your gift card number and tap Apply first.')
+      return
+    }
     const submittable = withSubmittableProvince(info)
     const result = checkoutContactSchema.safeParse(submittable)
     if (!result.success) {
@@ -723,8 +784,13 @@ function CheckoutPage() {
       const placed = await placeOrder({
         data: {
           contact: submittable,
-          paymentProvider: method,
-          currency: method === 'cod' ? 'PHP' : currency,
+          // With a gift card this is how the rest is paid (ignored by the
+          // server when the card covers everything).
+          paymentProvider:
+            method === 'gift_card' ? giftRemainderMethod : method,
+          giftCardCode:
+            method === 'gift_card' && giftCard ? giftCard.code : null,
+          currency: payVia === 'online' ? currency : 'PHP',
           fbclid: getAttributedFbclid(),
         },
       })
@@ -761,11 +827,16 @@ function CheckoutPage() {
           // funnel was tracked under — by the time that page loads, this
           // cart has already been cleared (see clear() above).
           cartId,
-          method,
+          method: payVia,
         },
       })
     } catch (err) {
       const message = getErrorMessage(err)
+      // The card changed since it was applied (used elsewhere, disabled):
+      // make the customer apply it again so the page shows the real amount.
+      if (Object.values(GIFT_CARD_ERROR_MESSAGES).includes(message)) {
+        setGiftCard(null)
+      }
       const cartReason = cartErrorReasonOf(message)
       trackCheckoutEvent({
         cartId,
@@ -1260,6 +1331,52 @@ function CheckoutPage() {
                   )}
                 </span>
               </label>
+
+              <label
+                className={`flex items-center gap-3 rounded-md border-2 px-4 py-3 ${
+                  giftCardDisabledReason
+                    ? 'cursor-not-allowed border-neutral-200 opacity-50 dark:border-neutral-800'
+                    : method === 'gift_card'
+                      ? 'cursor-pointer border-neutral-900 bg-neutral-50 dark:border-white dark:bg-neutral-900'
+                      : 'cursor-pointer border-neutral-200 dark:border-neutral-800'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  disabled={!!giftCardDisabledReason}
+                  checked={method === 'gift_card'}
+                  onChange={() => handlePaymentMethodChange('gift_card')}
+                />
+                <span className="flex-1 text-sm font-medium text-neutral-900 dark:text-white">
+                  Pay with gift card
+                  {giftCardDisabledReason && (
+                    <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                      {giftCardDisabledReason}
+                    </span>
+                  )}
+                </span>
+              </label>
+              {method === 'gift_card' && (
+                <GiftCardPayment
+                  input={giftCardInput}
+                  onInputChange={setGiftCardInput}
+                  card={giftCard}
+                  checking={checkingGiftCard}
+                  error={giftCardError}
+                  onCheck={() => void handleCheckGiftCard()}
+                  onRemove={() => {
+                    setGiftCard(null)
+                    setGiftCardError(null)
+                  }}
+                  totalCents={totalCents}
+                  remainderMethod={giftRemainderMethod}
+                  onRemainderMethodChange={setGiftRemainderMethod}
+                  codDisabledReason={codDisabledReason}
+                  onlineLabel={t.payment.payOnline}
+                  formatPrice={formatPrice}
+                />
+              )}
             </div>
           </section>
 
@@ -1282,12 +1399,12 @@ function CheckoutPage() {
               className={`${buttonPrimaryClassName} w-full justify-center`}
             >
               {placing
-                ? method === 'online'
+                ? payVia === 'online'
                   ? t.payment.redirecting
                   : t.payment.placingOrder
-                : method === 'online'
-                  ? t.payment.continueToPay(formatPrice(totalCents))
-                  : t.payment.placeOrder(formatPrice(totalCents))}
+                : payVia === 'online'
+                  ? t.payment.continueToPay(formatPrice(amountDueCents))
+                  : t.payment.placeOrder(formatPrice(amountDueCents))}
             </button>
           </div>
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden dark:border-neutral-800 dark:bg-neutral-950/95">
@@ -1299,12 +1416,12 @@ function CheckoutPage() {
               className={`${buttonPrimaryClassName} w-full! py-4! text-base!`}
             >
               {placing
-                ? method === 'online'
+                ? payVia === 'online'
                   ? t.payment.redirecting
                   : t.payment.placingOrder
-                : method === 'online'
-                  ? t.payment.continueToPay(formatPrice(totalCents))
-                  : t.payment.placeOrder(formatPrice(totalCents))}
+                : payVia === 'online'
+                  ? t.payment.continueToPay(formatPrice(amountDueCents))
+                  : t.payment.placeOrder(formatPrice(amountDueCents))}
             </button>
           </div>
         </div>
@@ -1515,6 +1632,22 @@ function CheckoutPage() {
               <span>{t.payment.total}</span>
               <span>{formatPrice(totalCents)}</span>
             </div>
+            {giftCardCents > 0 && (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-600 dark:text-neutral-400">
+                    Gift card
+                  </span>
+                  <span className="font-medium text-green-700 dark:text-green-400">
+                    -{formatPrice(giftCardCents)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-base font-semibold">
+                  <span>Left to pay</span>
+                  <span>{formatPrice(amountDueCents)}</span>
+                </div>
+              </>
+            )}
           </div>
 
           {!isCheckoutInfoComplete(info) && (

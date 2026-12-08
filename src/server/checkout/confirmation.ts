@@ -85,6 +85,7 @@ export const getOrderConfirmation = createServerFn({ method: 'GET' })
       .from('payments')
       .select('charged_currency, charged_amount_cents')
       .eq('order_id', order.id)
+      .neq('provider', 'gift_card')
       .maybeSingle()
     const { currency, convert, totalCents } = chargedCurrencyConversion(
       order.total_cents,

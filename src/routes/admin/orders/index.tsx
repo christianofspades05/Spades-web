@@ -837,6 +837,9 @@ function OrdersPage() {
                         {formatCentsAsPHP(order.total_cents)}
                       </td>
                       <td className={tableCellClassName}>
+                        {order.gift_card_cents > 0 && (
+                          <Badge tone="neutral">Gift card</Badge>
+                        )}
                         {order.is_cod ? (
                           <Badge tone="neutral">Cash on Delivery</Badge>
                         ) : latestPayment ? (

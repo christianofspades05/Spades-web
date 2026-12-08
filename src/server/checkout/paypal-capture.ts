@@ -71,6 +71,7 @@ export const capturePayPalCheckout = createServerFn({ method: 'GET' })
         .from('payments')
         .select('charged_currency, charged_amount_cents')
         .eq('order_id', existingOrder.id)
+        .neq('provider', 'gift_card')
         .maybeSingle()
       const currency = payment?.charged_currency ?? existingOrder.currency
       const amountCents =

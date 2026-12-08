@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   Filter,
+  Gift,
   Globe,
   Home,
   Images,
@@ -609,6 +610,21 @@ export function AdminNav({
           <BadgePercent size={17} strokeWidth={2} className="shrink-0" />
           {!collapsed && 'Discounts'}
         </Link>
+
+        {['super_admin', 'admin', 'manager'].includes(staffRole) && (
+          <Link
+            to="/admin/gift-cards"
+            onClick={onNavigate}
+            title={collapsed ? 'Gift Cards' : undefined}
+            className={navLinkClassName(
+              pathname.startsWith('/admin/gift-cards'),
+              collapsed,
+            )}
+          >
+            <Gift size={17} strokeWidth={2} className="shrink-0" />
+            {!collapsed && 'Gift Cards'}
+          </Link>
+        )}
 
         {['super_admin', 'admin', 'manager'].includes(staffRole) && (
           <Link

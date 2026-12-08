@@ -95,9 +95,7 @@ export const getOrderForTracking = createServerFn({ method: 'GET' })
     }
 
     const canCancel =
-      order.is_cod &&
-      !TERMINAL_ORDER_STATUSES.has(order.status) &&
-      !isFulfilled
+      order.is_cod && !TERMINAL_ORDER_STATUSES.has(order.status) && !isFulfilled
 
     // total_cents is always PHP-internal (see server/checkout/place-
     // order.ts) — orders.currency alone isn't enough to display it
@@ -110,6 +108,7 @@ export const getOrderForTracking = createServerFn({ method: 'GET' })
       .from('payments')
       .select('charged_currency, charged_amount_cents')
       .eq('order_id', data.orderId)
+      .neq('provider', 'gift_card')
       .maybeSingle()
     const { currency, totalCents } = chargedCurrencyConversion(
       order.total_cents,

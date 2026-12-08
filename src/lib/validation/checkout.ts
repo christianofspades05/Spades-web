@@ -109,7 +109,10 @@ export type CheckoutContactInput = z.infer<typeof checkoutContactBaseSchema>
  */
 export const placeOrderSchema = z.object({
   contact: checkoutContactSchema,
+  // With a gift card, this is how the remainder is paid (ignored when the
+  // card covers the whole order).
   paymentProvider: z.enum(['cod', 'online']),
+  giftCardCode: z.string().trim().max(40).nullable().optional(),
   currency: z.enum(SUPPORTED_CURRENCIES).default('PHP'),
   // First-click Facebook ad attribution — see lib/analytics/fbclid.ts.
   // Null/absent just means this order isn't attributable to a Facebook ad,

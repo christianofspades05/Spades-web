@@ -100,7 +100,14 @@ export interface LalamoveInfo {
 export type SyncLogStatus = 'success' | 'failed'
 
 export type PaymentProvider =
-  'cod' | 'gcash' | 'paymaya' | 'card' | 'bank_transfer' | 'paypal' | 'other'
+  | 'cod'
+  | 'gcash'
+  | 'paymaya'
+  | 'card'
+  | 'bank_transfer'
+  | 'paypal'
+  | 'gift_card'
+  | 'other'
 export type PaymentStatus =
   | 'pending'
   | 'authorized'
@@ -937,6 +944,8 @@ export interface Database {
             fbclid: string | null
             /** Creator ?ref= link code from the shopper's cookie (0138). */
             creator_ref_code: string | null
+            /** Part of total_cents paid with a gift card (0149). */
+            gift_card_cents: number
             ad_campaign_name: string | null
             review_requested_at: string | null
             review_request_sent: boolean
@@ -1028,6 +1037,8 @@ export interface Database {
             fbclid: string | null
             /** Creator ?ref= link code from the shopper's cookie (0138). */
             creator_ref_code: string | null
+            /** Part of total_cents paid with a gift card (0149). */
+            gift_card_cents: number
             ad_campaign_name: string | null
             xendit_invoice_id: string | null
             paypal_order_id: string | null
@@ -1050,6 +1061,56 @@ export interface Database {
           }
           Update: Partial<
             Database['public']['Tables']['checkout_reservations']['Row']
+          >
+          Relationships: []
+        }
+        gift_cards: {
+          Row: {
+            id: string
+            code: string
+            initial_cents: number
+            balance_cents: number
+            status: 'active' | 'disabled'
+            recipient_name: string | null
+            note: string | null
+            created_by: string | null
+            created_at: string
+            disabled_at: string | null
+            disabled_by: string | null
+            updated_at: string
+          }
+          Insert: Partial<Database['public']['Tables']['gift_cards']['Row']> & {
+            code: string
+            initial_cents: number
+            balance_cents: number
+          }
+          Update: Partial<Database['public']['Tables']['gift_cards']['Row']>
+          Relationships: []
+        }
+        gift_card_redemptions: {
+          Row: {
+            id: string
+            gift_card_id: string
+            amount_cents: number
+            debited_cents: number
+            status: 'held' | 'captured' | 'released' | 'restored'
+            reservation_id: string | null
+            order_id: string | null
+            shortfall_cents: number
+            created_at: string
+            captured_at: string | null
+            released_at: string | null
+            restored_at: string | null
+          }
+          Insert: Partial<
+            Database['public']['Tables']['gift_card_redemptions']['Row']
+          > & {
+            gift_card_id: string
+            amount_cents: number
+            debited_cents: number
+          }
+          Update: Partial<
+            Database['public']['Tables']['gift_card_redemptions']['Row']
           >
           Relationships: []
         }
@@ -1840,6 +1901,36 @@ export interface Database {
       mint_checkout_order: {
         Args: { p_reservation_id: string; p_payment: Record<string, unknown> }
         Returns: { id: string; orderNumber: string; created: boolean }
+      }
+
+      hold_gift_card: {
+        Args: {
+          p_code: string
+          p_amount_cents: number
+          p_forfeit_leftover: boolean
+        }
+        Returns: {
+          redemptionId: string
+          giftCardId: string
+          amountCents: number
+          debitedCents: number
+        }
+      }
+      release_gift_card_redemption: {
+        Args: { p_redemption_id: string }
+        Returns: boolean
+      }
+      release_gift_card_for_reservation: {
+        Args: { p_reservation_id: string }
+        Returns: number
+      }
+      release_stale_gift_card_holds: {
+        Args: Record<string, never>
+        Returns: number
+      }
+      capture_gift_card_redemption: {
+        Args: { p_redemption_id: string; p_order_id: string }
+        Returns: { amountCents: number; shortfallCents: number }
       }
 
       reserve_event_slot: {

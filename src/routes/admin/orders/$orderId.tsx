@@ -780,6 +780,33 @@ function OrderDetailPage() {
                       <span>Total</span>
                       <span>{formatCentsAsPHP(order.total_cents)}</span>
                     </div>
+                    {order.gift_card_cents > 0 && (
+                      <>
+                        <div className="flex justify-between text-neutral-500">
+                          <span>Paid with gift card</span>
+                          <span>
+                            -{formatCentsAsPHP(order.gift_card_cents)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between font-semibold text-neutral-900">
+                          <span>
+                            {order.is_cod
+                              ? 'COD to collect'
+                              : order.gift_card_cents >= order.total_cents
+                                ? 'Left to pay'
+                                : 'Paid online'}
+                          </span>
+                          <span>
+                            {formatCentsAsPHP(
+                              Math.max(
+                                0,
+                                order.total_cents - order.gift_card_cents,
+                              ),
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

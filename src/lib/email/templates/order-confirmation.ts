@@ -24,6 +24,8 @@ export interface OrderConfirmationEmailInput {
   /** 0 when no discount applied — the breakdown row is left out entirely rather than shown as ₱0.00. */
   discountCents: number
   totalCents: number
+  /** Part of totalCents paid with a gift card (0 / absent when none). */
+  giftCardCents?: number
   /** ISO 4217 code every *Cents field above is already denominated in — the
    *  currency actually charged (PayPal orders) or PHP (Xendit/COD, which
    *  only ever charge PHP regardless of the customer's display currency).
@@ -92,6 +94,8 @@ export function orderConfirmationEmailHtml(
         ${breakdownRow('Shipping', formatCents(input.shippingCents, input.currency))}
         ${input.discountCents > 0 ? breakdownRow('Discount', `-${formatCents(input.discountCents, input.currency)}`) : ''}
         ${breakdownRow('Total', formatCents(input.totalCents, input.currency), true)}
+        ${(input.giftCardCents ?? 0) > 0 ? breakdownRow('Paid with gift card', `-${formatCents(input.giftCardCents ?? 0, input.currency)}`) : ''}
+        ${(input.giftCardCents ?? 0) > 0 ? breakdownRow('Left to pay', formatCents(Math.max(0, input.totalCents - (input.giftCardCents ?? 0)), input.currency), true) : ''}
       </table>
 
       <a href="${escapeHtml(input.trackingUrl)}" style="display: inline-block; background: #0a0a0a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 999px; margin-top: 16px;">
