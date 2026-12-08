@@ -4,6 +4,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
   getEventBySlug,
   listEventParticipantNames,
+  listPublicGiveawayWinners,
 } from '#/server/events/queries'
 import { registerForEvent } from '#/server/events/register'
 import type { CommunityEventRow } from '#/types/community-events'
@@ -52,17 +53,23 @@ export const Route = createFileRoute('/events/$slug')({
     const event = await getEventBySlug({ data: { slug: params.slug } })
     if (!event) throw notFound()
     // Giveaway entrants are never shown (the server fn refuses too).
-    const participantNames =
-      event.event_type === 'giveaway'
-        ? []
-        : await listEventParticipantNames({ data: { eventId: event.id } })
-    return { event, participantNames }
+    const isGiveaway = event.event_type === 'giveaway'
+    const [participantNames, winnerNames] = await Promise.all([
+      isGiveaway
+        ? Promise.resolve([])
+        : listEventParticipantNames({ data: { eventId: event.id } }),
+      // First name + last initial only, formatted server-side.
+      isGiveaway
+        ? listPublicGiveawayWinners({ data: { eventId: event.id } })
+        : Promise.resolve([]),
+    ])
+    return { event, participantNames, winnerNames }
   },
   component: EventDetailPage,
 })
 
 function EventDetailPage() {
-  const { event, participantNames } = Route.useLoaderData()
+  const { event, participantNames, winnerNames } = Route.useLoaderData()
   const search = Route.useSearch()
   const isGiveaway = event.event_type === 'giveaway'
   const soldOut =
@@ -220,7 +227,11 @@ function EventDetailPage() {
           </div>
         </div>
 
-        {!isGiveaway && <ParticipantsList names={participantNames} />}
+        {isGiveaway ? (
+          <WinnersList names={winnerNames} winnerCount={event.winner_count} />
+        ) : (
+          <ParticipantsList names={participantNames} />
+        )}
       </div>
     </div>
   )
@@ -287,6 +298,50 @@ function GiveawayDetails({ event }: { event: CommunityEventRow }) {
         </a>
       )}
     </div>
+  )
+}
+
+function WinnersList({
+  names,
+  winnerCount,
+}: {
+  names: string[]
+  winnerCount: number | null
+}) {
+  return (
+    <aside className="lg:col-span-1">
+      <div className="rounded-lg border border-neutral-200 p-6 dark:border-neutral-800">
+        <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-50">
+          🏆 Winners
+        </h2>
+        {names.length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500">
+            Winners will be announced here after the draw.
+          </p>
+        ) : (
+          <>
+            <ol className="mt-4 space-y-2 text-neutral-900 dark:text-neutral-50">
+              {names.map((name, i) => (
+                <li key={`${name}-${i}`} className="flex gap-2 font-medium">
+                  <span className="text-neutral-400 dark:text-neutral-600">
+                    {i + 1}.
+                  </span>
+                  <span>{name}</span>
+                </li>
+              ))}
+            </ol>
+            {winnerCount !== null && names.length < winnerCount && (
+              <p className="mt-3 text-xs text-neutral-500">
+                {winnerCount - names.length} more to be drawn.
+              </p>
+            )}
+            <p className="mt-3 text-xs text-neutral-500">
+              Winners will be contacted by email or phone.
+            </p>
+          </>
+        )}
+      </div>
+    </aside>
   )
 }
 

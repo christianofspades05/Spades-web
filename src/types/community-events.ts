@@ -52,6 +52,9 @@ export interface EventRegistrationRow {
   checked_in_at: string | null
   cancel_token: string | null
   reminder_sent_at: string | null
+  /** Giveaway only: when this entrant was drawn as a winner; null = not a
+   *  winner (see draw_giveaway_winner, 0148_giveaway_winners.sql). */
+  won_at: string | null
   created_at: string
   /** Why an otherwise-paid event was free for this registrant — set by
    *  reserve_event_slot when the email matches an active affiliate

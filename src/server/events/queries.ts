@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import type { CommunityEventRow } from '#/types/community-events'
+import { publicWinnerName } from '#/lib/events/winner-name'
 
 /** Upcoming, active community events — public, no staff auth, RLS-scoped
  *  (see "public read active events" policy, 0106_community_events.sql) so
@@ -147,3 +148,29 @@ export const getNearbyEventCandidates = createServerFn({
   if (error) throw error
   return data
 })
+
+/** Public winners list for a giveaway's page, in draw order — first name +
+ *  last initial only (publicWinnerName), formatted here so full names
+ *  never leave the server. Goes through the admin client because
+ *  event_registrations has no public read policy (see
+ *  listEventParticipantNames); returns [] for anything but a giveaway. */
+export const listPublicGiveawayWinners = createServerFn({ method: 'GET' })
+  .validator(z.object({ eventId: z.string().uuid() }))
+  .handler(async ({ data }): Promise<string[]> => {
+    const admin = getSupabaseAdminClient()
+    const { data: event, error: eventError } = await admin
+      .from('community_events')
+      .select('event_type, is_active')
+      .eq('id', data.eventId)
+      .maybeSingle()
+    if (eventError) throw eventError
+    if (!event || !event.is_active || event.event_type !== 'giveaway') return []
+    const { data: rows, error } = await admin
+      .from('event_registrations')
+      .select('full_name')
+      .eq('event_id', data.eventId)
+      .not('won_at', 'is', null)
+      .order('won_at', { ascending: true })
+    if (error) throw error
+    return rows.map((r) => publicWinnerName(r.full_name))
+  })

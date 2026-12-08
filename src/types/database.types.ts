@@ -1852,6 +1852,10 @@ export interface Database {
         }
         Returns: EventRegistrationRow
       }
+      draw_giveaway_winner: {
+        Args: { p_event_id: string }
+        Returns: EventRegistrationRow
+      }
       mint_event_registration: {
         Args: { p_registration_id: string }
         Returns: EventRegistrationRow
