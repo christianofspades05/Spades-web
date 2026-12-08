@@ -3,6 +3,24 @@ import { z } from 'zod'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import type { CommunityEventRow } from '#/types/community-events'
+import {
+  storeLocalDateKey,
+  storeLocalDateTimeToUtcIso,
+} from '#/lib/utils/date-range'
+
+/** After its draw, a giveaway stays listed (homepage + /events) for the
+ *  rest of the draw day plus this many days, Manila time, so visitors can
+ *  still find it and see the winners. */
+const GIVEAWAY_RESULTS_DAYS = 4
+
+/** Giveaways drawn at or after this instant are still listed. */
+function giveawayListedSince(now: Date): string {
+  const todayStart = new Date(
+    storeLocalDateTimeToUtcIso(`${storeLocalDateKey(now.toISOString())}T00:00`),
+  )
+  todayStart.setUTCDate(todayStart.getUTCDate() - GIVEAWAY_RESULTS_DAYS)
+  return todayStart.toISOString()
+}
 
 /** Upcoming, active community events — public, no staff auth, RLS-scoped
  *  (see "public read active events" policy, 0106_community_events.sql) so
@@ -14,13 +32,14 @@ export const listUpcomingEvents = createServerFn({ method: 'GET' }).handler(
   async (): Promise<CommunityEventRow[]> => {
     const supabase = getSupabaseServerClient()
     const now = new Date().toISOString()
+    const since = giveawayListedSince(new Date())
     const { data, error } = await supabase
       .from('community_events')
       .select('*')
       // A giveaway stays listed while entries are open (until the draw,
-      // stored in ends_at), not just until entries open.
+      // stored in ends_at) and for a few days after, to show the winners.
       .or(
-        `starts_at.gte."${now}",and(event_type.eq.giveaway,ends_at.gte."${now}")`,
+        `starts_at.gte."${now}",and(event_type.eq.giveaway,ends_at.gte."${since}")`,
       )
       .order('starts_at', { ascending: true })
     if (error) throw error
@@ -57,7 +76,9 @@ export const listOngoingEvents = createServerFn({ method: 'GET' }).handler(
       .select(
         'id, slug, name, image_url, location_name, starts_at, ends_at, fee_cents, total_slots, slots_reserved, event_type, prize_worth_cents, winner_count',
       )
-      .gte('ends_at', new Date().toISOString())
+      .or(
+        `ends_at.gte."${new Date().toISOString()}",and(event_type.eq.giveaway,ends_at.gte."${giveawayListedSince(new Date())}")`,
+      )
       .order('starts_at', { ascending: true })
       .limit(20)
     if (error) throw error

@@ -67,12 +67,16 @@ function EventsPage() {
                   {isGiveaway ? (
                     <>
                       <p className="mt-1 text-sm text-neutral-500">
-                        Draw:{' '}
-                        {new Date(event.ends_at).toLocaleString('en-US', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                          timeZone: 'Asia/Manila',
-                        })}
+                        {new Date(event.ends_at).getTime() <= Date.now()
+                          ? 'Winners announced — see who won'
+                          : `Draw: ${new Date(event.ends_at).toLocaleString(
+                              'en-US',
+                              {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                                timeZone: 'Asia/Manila',
+                              },
+                            )}`}
                       </p>
                       <div className="mt-3 flex items-center justify-between text-sm">
                         <span className="font-medium text-neutral-900 dark:text-neutral-50">

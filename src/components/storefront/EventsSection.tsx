@@ -84,12 +84,16 @@ export function EventsSection({ events }: { events: HomepageEvent[] }) {
                   {isGiveaway ? (
                     <>
                       <p className="mt-1 text-xs text-neutral-400 sm:text-sm">
-                        Draw:{' '}
-                        {new Date(event.ends_at).toLocaleString('en-US', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                          timeZone: 'Asia/Manila',
-                        })}
+                        {new Date(event.ends_at).getTime() <= Date.now()
+                          ? 'Winners announced — see who won'
+                          : `Draw: ${new Date(event.ends_at).toLocaleString(
+                              'en-US',
+                              {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                                timeZone: 'Asia/Manila',
+                              },
+                            )}`}
                       </p>
                       <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-sm">
                         <span className="font-semibold">
