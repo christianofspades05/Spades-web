@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GO_LIVE_MS, flagsAt, parsePreviewParam } from './feature-flags'
 
 describe('feature flags', () => {
-  it('are all off before Dec 17 2026 (Manila)', () => {
+  it('are all off before go-live', () => {
     expect(flagsAt(GO_LIVE_MS - 1)).toEqual({
       ff_checkout_stepper: false,
       ff_promo_link: false,
@@ -10,8 +10,8 @@ describe('feature flags', () => {
     })
   })
 
-  it('are all on from Dec 17 2026 00:00 Manila', () => {
-    expect(GO_LIVE_MS).toBe(Date.parse('2026-12-17T00:00:00+08:00'))
+  it('are all on from Dec 8 2026 00:00 Manila', () => {
+    expect(GO_LIVE_MS).toBe(Date.parse('2026-12-08T00:00:00+08:00'))
     expect(Object.values(flagsAt(GO_LIVE_MS)).every(Boolean)).toBe(true)
   })
 

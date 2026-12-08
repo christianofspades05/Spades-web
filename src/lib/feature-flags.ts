@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react'
 /**
  * Storefront UX feature flags (Dec 2026 checkout/nav experiment).
  *
- * All default OFF. They switch on for everyone automatically at GO_LIVE
- * (Dec 17, 2026, 00:00 Manila, after the 12.12 sale) so the funnel can be
- * compared cleanly before/after. Before that, staff can preview on their
- * own browser only:
+ * On for everyone since GO_LIVE (the owner asked for them live right away
+ * on Dec 8, 2026 instead of waiting for Dec 17). The before/after funnel
+ * comparison uses GO_LIVE as the cut-over. Before that date, staff could
+ * preview on their own browser only:
  *   ?ff=all                      turn every flag on (saved in a cookie)
  *   ?ff=checkout_stepper,promo_link   turn on just these
  *   ?ff=off                      clear the preview
@@ -21,8 +21,8 @@ export const FEATURE_FLAGS = [
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number]
 export type FeatureFlags = Record<FeatureFlag, boolean>
 
-/** 2026-12-17 00:00 Asia/Manila (UTC+8). */
-export const GO_LIVE_MS = Date.UTC(2026, 11, 16, 16, 0, 0)
+/** 2026-12-08 00:00 Asia/Manila (UTC+8). */
+export const GO_LIVE_MS = Date.UTC(2026, 11, 7, 16, 0, 0)
 
 const PREVIEW_COOKIE = 'ff_preview'
 const PREVIEW_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
