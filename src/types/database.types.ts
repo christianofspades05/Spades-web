@@ -1114,6 +1114,37 @@ export interface Database {
           >
           Relationships: []
         }
+        gift_card_purchases: {
+          Row: {
+            id: string
+            amount_cents: number
+            buyer_name: string
+            buyer_email: string
+            recipient_name: string | null
+            recipient_email: string | null
+            message: string | null
+            status: 'pending' | 'paid' | 'expired'
+            xendit_payment_id: string | null
+            payment_provider: PaymentProvider | null
+            provider_reference: string | null
+            gift_card_id: string | null
+            email_sent_at: string | null
+            created_at: string
+            paid_at: string | null
+            expired_at: string | null
+          }
+          Insert: Partial<
+            Database['public']['Tables']['gift_card_purchases']['Row']
+          > & {
+            amount_cents: number
+            buyer_name: string
+            buyer_email: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['gift_card_purchases']['Row']
+          >
+          Relationships: []
+        }
         payments: {
           Row: {
             id: string
@@ -1915,6 +1946,15 @@ export interface Database {
           amountCents: number
           debitedCents: number
         }
+      }
+      mint_gift_card_purchase: {
+        Args: {
+          p_purchase_id: string
+          p_code: string
+          p_provider: PaymentProvider
+          p_reference: string
+        }
+        Returns: { giftCardId: string; code: string; created: boolean }
       }
       release_gift_card_redemption: {
         Args: { p_redemption_id: string }

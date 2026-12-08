@@ -203,13 +203,58 @@ export const Route = createFileRoute('/api/webhooks/xendit')({
                 : { data: null, error: null }
             if (registrationError) throw registrationError
 
-            if (!reservation && !registration) {
+            // Then gift cards bought on the storefront (0150).
+            const { data: giftCardPurchase, error: purchaseError } =
+              !reservation && !registration
+                ? await admin
+                    .from('gift_card_purchases')
+                    .select('id')
+                    .eq('id', payload.external_id)
+                    .maybeSingle()
+                : { data: null, error: null }
+            if (purchaseError) throw purchaseError
+
+            if (!reservation && !registration && !giftCardPurchase) {
               throw new Error(
-                `No order, reservation, or event registration found for external_id ${payload.external_id}`,
+                `No order, reservation, event registration, or gift card purchase found for external_id ${payload.external_id}`,
               )
             }
 
-            if (registration) {
+            if (giftCardPurchase) {
+              const { mintGiftCardPurchase, expireGiftCardPurchase } =
+                await import('#/server/gift-cards/mint-purchase')
+              if (payload.status === 'PAID') {
+                await mintGiftCardPurchase(
+                  admin,
+                  giftCardPurchase.id,
+                  mapPaymentProvider(payload),
+                  payload.id,
+                )
+              } else if (
+                payload.status === 'EXPIRED' ||
+                payload.status === 'FAILED'
+              ) {
+                // Same live re-check as below before giving up on it.
+                const live = await getXenditPaymentStatus(payload.id)
+                if (live.paid) {
+                  moneyConfirmed = true
+                  const liveChannel = live.paymentId
+                    ? await getXenditPaymentChannel(live.paymentId)
+                    : null
+                  await mintGiftCardPurchase(
+                    admin,
+                    giftCardPurchase.id,
+                    mapPaymentProvider({
+                      ...payload,
+                      payment_channel: liveChannel ?? payload.payment_channel,
+                    }),
+                    live.id,
+                  )
+                } else {
+                  await expireGiftCardPurchase(admin, giftCardPurchase.id)
+                }
+              }
+            } else if (registration) {
               const { mintEventRegistration } =
                 await import('#/server/events/mint-registration')
               const { releaseEventRegistration } =

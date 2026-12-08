@@ -35,6 +35,7 @@ import { Route as CreatorIndexRouteImport } from './routes/creator/index'
 import { Route as CreatorLoginRouteImport } from './routes/creator_.login'
 import { Route as EventsIndexRouteImport } from './routes/events/index'
 import { Route as EventsSlugRouteImport } from './routes/events/$slug'
+import { Route as GiftCardsIndexRouteImport } from './routes/gift-cards/index'
 import { Route as ProductsIndexRouteImport } from './routes/products/index'
 import { Route as ProductsSlugRouteImport } from './routes/products/$slug'
 import { Route as ReorderOrderIdRouteImport } from './routes/reorder/$orderId'
@@ -251,6 +252,11 @@ const EventsIndexRoute = EventsIndexRouteImport.update({
 const EventsSlugRoute = EventsSlugRouteImport.update({
   id: '/events/$slug',
   path: '/events/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GiftCardsIndexRoute = GiftCardsIndexRouteImport.update({
+  id: '/gift-cards/',
+  path: '/gift-cards/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProductsIndexRoute = ProductsIndexRouteImport.update({
@@ -742,6 +748,7 @@ export interface FileRoutesByFullPath {
   '/contact/': typeof ContactIndexRoute
   '/creator/': typeof CreatorIndexRoute
   '/events/': typeof EventsIndexRoute
+  '/gift-cards/': typeof GiftCardsIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/reviews/': typeof ReviewsIndexRoute
   '/admin/analytics/ads-efficiency': typeof AdminAnalyticsAdsEfficiencyRoute
@@ -854,6 +861,7 @@ export interface FileRoutesByTo {
   '/contact': typeof ContactIndexRoute
   '/creator': typeof CreatorIndexRoute
   '/events': typeof EventsIndexRoute
+  '/gift-cards': typeof GiftCardsIndexRoute
   '/products': typeof ProductsIndexRoute
   '/reviews': typeof ReviewsIndexRoute
   '/admin/analytics/ads-efficiency': typeof AdminAnalyticsAdsEfficiencyRoute
@@ -970,6 +978,7 @@ export interface FileRoutesById {
   '/contact/': typeof ContactIndexRoute
   '/creator/': typeof CreatorIndexRoute
   '/events/': typeof EventsIndexRoute
+  '/gift-cards/': typeof GiftCardsIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/reviews/': typeof ReviewsIndexRoute
   '/admin/analytics/ads-efficiency': typeof AdminAnalyticsAdsEfficiencyRoute
@@ -1087,6 +1096,7 @@ export interface FileRouteTypes {
     | '/contact/'
     | '/creator/'
     | '/events/'
+    | '/gift-cards/'
     | '/products/'
     | '/reviews/'
     | '/admin/analytics/ads-efficiency'
@@ -1199,6 +1209,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/creator'
     | '/events'
+    | '/gift-cards'
     | '/products'
     | '/reviews'
     | '/admin/analytics/ads-efficiency'
@@ -1314,6 +1325,7 @@ export interface FileRouteTypes {
     | '/contact/'
     | '/creator/'
     | '/events/'
+    | '/gift-cards/'
     | '/products/'
     | '/reviews/'
     | '/admin/analytics/ads-efficiency'
@@ -1424,6 +1436,7 @@ export interface RootRouteChildren {
   CollectionsIndexRoute: typeof CollectionsIndexRoute
   ContactIndexRoute: typeof ContactIndexRoute
   EventsIndexRoute: typeof EventsIndexRoute
+  GiftCardsIndexRoute: typeof GiftCardsIndexRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
   ReviewsIndexRoute: typeof ReviewsIndexRoute
   ApiCronAbandonedCartRoute: typeof ApiCronAbandonedCartRoute
@@ -1630,6 +1643,13 @@ declare module '@tanstack/react-router' {
       path: '/events/$slug'
       fullPath: '/events/$slug'
       preLoaderRoute: typeof EventsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gift-cards/': {
+      id: '/gift-cards/'
+      path: '/gift-cards'
+      fullPath: '/gift-cards/'
+      preLoaderRoute: typeof GiftCardsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/products/': {
@@ -2429,6 +2449,7 @@ const rootRouteChildren: RootRouteChildren = {
   CollectionsIndexRoute: CollectionsIndexRoute,
   ContactIndexRoute: ContactIndexRoute,
   EventsIndexRoute: EventsIndexRoute,
+  GiftCardsIndexRoute: GiftCardsIndexRoute,
   ProductsIndexRoute: ProductsIndexRoute,
   ReviewsIndexRoute: ReviewsIndexRoute,
   ApiCronAbandonedCartRoute: ApiCronAbandonedCartRoute,

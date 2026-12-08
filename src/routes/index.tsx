@@ -6,6 +6,7 @@ import { listOngoingEvents } from '#/server/events/queries'
 import { SectionBlock } from '#/components/storefront/SectionBlock'
 import { CommunityFitsSection } from '#/components/storefront/CommunityFitsSection'
 import { EventsSection } from '#/components/storefront/EventsSection'
+import { GiftCardsSection } from '#/components/storefront/GiftCardsSection'
 import { STOREFRONT_CACHE_HEADERS } from '#/lib/utils/cache-control'
 import { communityFitsInsertIndex } from '#/lib/storefront/community-fits-placement'
 import { eventsInsertIndex } from '#/lib/storefront/events-placement'
@@ -21,27 +22,36 @@ export const Route = createFileRoute('/')({
       brand === 'spades' ? loadCommunityFits() : Promise.resolve([]),
       brand === 'spades' ? listOngoingEvents() : Promise.resolve([]),
     ])
-    return { sections, communityFits, events }
+    return { sections, communityFits, events, brand }
   },
   component: Home,
 })
 
 function Home() {
-  const { sections, communityFits, events } = Route.useLoaderData()
+  const { sections, communityFits, events, brand } = Route.useLoaderData()
   const fitsIndex =
     communityFits.length > 0 ? communityFitsInsertIndex(sections) : -1
   const eventsIndex = events.length > 0 ? eventsInsertIndex(sections) : -1
+  // Gift cards sit right after Community Events (same spot when there are
+  // no events). Spades only.
+  const giftCardsIndex = brand === 'spades' ? eventsInsertIndex(sections) : -1
 
   return (
     <div className="bg-white dark:bg-neutral-950">
       {sections.map((section, index) => (
         <Fragment key={section.id}>
           {index === eventsIndex && <EventsSection events={events} />}
+          {index === giftCardsIndex && (
+            <GiftCardsSection standalone={eventsIndex < 0} />
+          )}
           {index === fitsIndex && <CommunityFitsSection fits={communityFits} />}
           <SectionBlock section={section} />
         </Fragment>
       ))}
       {eventsIndex === sections.length && <EventsSection events={events} />}
+      {giftCardsIndex === sections.length && (
+        <GiftCardsSection standalone={eventsIndex < 0} />
+      )}
       {fitsIndex === sections.length && (
         <CommunityFitsSection fits={communityFits} />
       )}

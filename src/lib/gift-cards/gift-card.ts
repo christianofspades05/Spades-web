@@ -16,6 +16,11 @@ export const GIFT_CARD_CODE_LENGTH = 16 // 16 × 5 bits = 80 random bits
  */
 export const GIFT_CARD_FORFEITS_LEFTOVER = true
 
+/** What customers can buy on the storefront (centavos). */
+export const GIFT_CARD_DENOMINATIONS_CENTS = [
+  100_000, 200_000, 300_000, 500_000,
+] as const
+
 /** Random card number, e.g. "7K3M9QX2T4VB8NPA" (stored without dashes). */
 export function generateGiftCardCode(
   randomBytes: (n: number) => Uint8Array = (n) =>
