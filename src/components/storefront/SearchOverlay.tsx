@@ -10,6 +10,40 @@ import type {
 import { useCurrency } from '#/lib/currency/CurrencyContext'
 import type { Brand } from '#/server/storefront/domain'
 import { inputClassName } from './ui'
+import { activeFlagNames, useFeatureFlags } from '#/lib/feature-flags'
+import { trackStorefrontEvent } from '#/lib/analytics/storefront-event'
+
+const RECENT_KEY = 'recent_searches'
+/** Shown before typing in the full-screen (bottom tab bar) search. */
+const POPULAR_SEARCHES = [
+  'Boxy crop tee',
+  'Polo',
+  'Jorts',
+  'Hoodie',
+  'Mesh shorts',
+  'Jersey',
+]
+
+function readRecent(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY)
+    const list = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(list)
+      ? list.filter((x): x is string => typeof x === 'string').slice(0, 6)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function saveRecent(query: string) {
+  try {
+    const next = [query, ...readRecent().filter((q) => q !== query)].slice(0, 6)
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+  } catch {
+    // ignore
+  }
+}
 
 /**
  * In-place search — clicking the header's search icon opens this over the
@@ -20,11 +54,18 @@ export function SearchOverlay({
   open,
   onClose,
   brand,
+  fullscreen = false,
+  source = 'header',
 }: {
   open: boolean
   onClose: () => void
   brand: Brand
+  /** Full-screen sheet with recent/popular searches (bottom tab bar). */
+  fullscreen?: boolean
+  source?: 'header' | 'bottom_nav'
 }) {
+  const flags = useFeatureFlags()
+  const [recent, setRecent] = useState<string[]>([])
   const { formatPriceWithMarkup: formatPrice } = useCurrency()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
@@ -41,6 +82,13 @@ export function SearchOverlay({
     if (open) {
       setQuery('')
       setResults([])
+      if (fullscreen) setRecent(readRecent())
+      trackStorefrontEvent({
+        eventType: 'search_open',
+        path: window.location.pathname,
+        brand,
+        metadata: { source, flags: activeFlagNames(flags) },
+      })
       // Autofocus needs a tick — the input isn't in the DOM yet on the
       // same render that flips `open` to true.
       setTimeout(() => inputRef.current?.focus(), 0)
@@ -86,11 +134,18 @@ export function SearchOverlay({
 
   const trimmedQuery = query.trim()
 
-  function goToAllResults() {
-    if (!trimmedQuery) return
+  function goToAllResults(term: string = trimmedQuery) {
+    if (!term) return
+    trackStorefrontEvent({
+      eventType: 'search_submit',
+      path: window.location.pathname,
+      brand,
+      metadata: { source, length: term.length, flags: activeFlagNames(flags) },
+    })
+    if (fullscreen) saveRecent(term)
     navigate({
       to: '/products',
-      search: { q: trimmedQuery, sort: 'stock_desc', page: 1 },
+      search: { q: term, sort: 'stock_desc', page: 1 },
     })
     onClose()
   }
@@ -98,12 +153,24 @@ export function SearchOverlay({
   return (
     <div className="fixed inset-0 z-50">
       <div
-        className="absolute inset-0 bg-black/50"
+        className={`absolute inset-0 ${fullscreen ? 'bg-white dark:bg-neutral-950' : 'bg-black/50'}`}
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative mx-auto mt-20 w-full max-w-lg px-4">
-        <div className="rounded-xl bg-white shadow-xl dark:bg-neutral-950">
+      <div
+        className={
+          fullscreen
+            ? 'relative h-full w-full overflow-y-auto pt-[env(safe-area-inset-top)]'
+            : 'relative mx-auto mt-20 w-full max-w-lg px-4'
+        }
+      >
+        <div
+          className={
+            fullscreen
+              ? 'bg-white dark:bg-neutral-950'
+              : 'rounded-xl bg-white shadow-xl dark:bg-neutral-950'
+          }
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -130,8 +197,49 @@ export function SearchOverlay({
             </button>
           </form>
 
+          {fullscreen && !trimmedQuery && (
+            <div className="space-y-6 p-4">
+              {recent.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                    Recent searches
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {recent.map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        onClick={() => goToAllResults(term)}
+                        className="rounded-full border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700"
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                  Popular searches
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {POPULAR_SEARCHES.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => goToAllResults(term)}
+                      className="rounded-full bg-neutral-100 px-3 py-1.5 text-sm dark:bg-neutral-900"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           {trimmedQuery && (
-            <div className="max-h-[60vh] overflow-y-auto">
+            <div className={fullscreen ? '' : 'max-h-[60vh] overflow-y-auto'}>
               {loading && results.length === 0 && (
                 <p className="p-4 text-sm text-neutral-500 dark:text-neutral-400">
                   Searching…

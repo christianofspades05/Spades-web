@@ -54,6 +54,15 @@ import { useCurrency } from '#/lib/currency/CurrencyContext'
 import { useLanguage } from '#/lib/i18n/LanguageContext'
 import { DiscountBreakdown } from '#/components/storefront/DiscountBreakdown'
 import { AffiliateSaleNote } from '#/components/storefront/AffiliateSaleNote'
+import { CheckoutStepper } from '#/components/storefront/CheckoutStepper'
+import {
+  HaveACodeLink,
+  SaleAppliedLine,
+  SecureCheckoutLine,
+  trackPromoResult,
+} from '#/components/storefront/PromoCode'
+import { activeFlagNames, useFeatureFlags } from '#/lib/feature-flags'
+import { trackStorefrontEvent } from '#/lib/analytics/storefront-event'
 import {
   centsToMajorUnits,
   convertCents,
@@ -233,6 +242,7 @@ function CheckoutPage() {
     void refreshCart()
   }, [])
   const navigate = useNavigate()
+  const flags = useFeatureFlags()
   const [error, setError] = useState<string | null>(
     paymentFailed ? t.payment.paymentFailedError : null,
   )
@@ -676,11 +686,18 @@ function CheckoutPage() {
     if (!discountInput.trim()) return
     setDiscountError(null)
     setApplyingDiscount(true)
+    const promoCtx = {
+      path: '/checkout',
+      brand: storefrontScope.brand,
+      flags,
+    }
     try {
       await applyDiscountCode(discountInput)
       setDiscountInput('')
+      trackPromoResult(true, 'typed', promoCtx)
     } catch (err) {
       setDiscountError(getErrorMessage(err))
+      trackPromoResult(false, 'typed', promoCtx)
     } finally {
       setApplyingDiscount(false)
     }
@@ -878,12 +895,43 @@ function CheckoutPage() {
           .join(' · ')}
       </p>
 
+      {flags.ff_checkout_stepper && (
+        <CheckoutStepper
+          complete={{
+            contact:
+              checkoutContactBaseSchema.shape.email.safeParse(info.email)
+                .success &&
+              checkoutContactBaseSchema.shape.phone.safeParse(info.phone)
+                .success,
+            delivery: isCheckoutInfoComplete(info),
+            payment: false,
+          }}
+          onStepView={(step) =>
+            trackStorefrontEvent({
+              eventType: 'checkout_step_view',
+              path: '/checkout',
+              brand: storefrontScope.brand,
+              metadata: { step, flags: activeFlagNames(flags) },
+              onceKey: `${cart.id}:${step}`,
+            })
+          }
+          onStepClick={(step) =>
+            trackStorefrontEvent({
+              eventType: 'checkout_step_click',
+              path: '/checkout',
+              brand: storefrontScope.brand,
+              metadata: { step, flags: activeFlagNames(flags) },
+            })
+          }
+        />
+      )}
+
       <form
         onSubmit={(event) => void handlePlaceOrder(event)}
         className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_380px]"
       >
         <div className="space-y-8">
-          <section className="space-y-4">
+          <section id="checkout-step-contact" className="space-y-4">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-lg font-semibold">{t.checkout.contact}</h2>
               {prefillSource === 'device' && info.email && (
@@ -969,7 +1017,7 @@ function CheckoutPage() {
             </label>
           </section>
 
-          <section>
+          <section id="checkout-step-delivery">
             <h2 className="mb-4 text-lg font-semibold">
               {t.checkout.delivery}
             </h2>
@@ -1269,7 +1317,7 @@ function CheckoutPage() {
             <FreeGiftPicker offer={cart.freeGift} onChanged={refreshCart} />
           )}
 
-          <section>
+          <section id="checkout-step-payment">
             <h2 className="mb-4 text-lg font-semibold">
               {t.payment.paymentMethod}
             </h2>
@@ -1406,6 +1454,7 @@ function CheckoutPage() {
                   ? t.payment.continueToPay(formatPrice(amountDueCents))
                   : t.payment.placeOrder(formatPrice(amountDueCents))}
             </button>
+            {flags.ff_promo_link && <SecureCheckoutLine />}
           </div>
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden dark:border-neutral-800 dark:bg-neutral-950/95">
             <button
@@ -1423,6 +1472,11 @@ function CheckoutPage() {
                   ? t.payment.continueToPay(formatPrice(amountDueCents))
                   : t.payment.placeOrder(formatPrice(amountDueCents))}
             </button>
+            {flags.ff_promo_link && (
+              <p className="mt-1.5 text-center text-[11px] text-neutral-500 dark:text-neutral-400">
+                🔒 Secure checkout · Easy exchange
+              </p>
+            )}
           </div>
         </div>
 
@@ -1566,7 +1620,7 @@ function CheckoutPage() {
                   {t.cart.remove}
                 </button>
               </div>
-            ) : (
+            ) : flags.ff_promo_link ? null : (
               // A plain div, not a <form> — this whole page is already one
               // <form onSubmit={handlePlaceOrder}> (see above), and a <form>
               // can't nest inside another: the browser silently drops the
@@ -1594,7 +1648,7 @@ function CheckoutPage() {
                 </button>
               </div>
             )}
-            {discountError && (
+            {discountError && !flags.ff_promo_link && (
               <p className="mb-4 text-sm text-red-700 dark:text-red-400">
                 {discountError}
               </p>
@@ -1649,6 +1703,28 @@ function CheckoutPage() {
               </>
             )}
           </div>
+
+          {flags.ff_promo_link && discount && !discount.code && (
+            <SaleAppliedLine />
+          )}
+          {flags.ff_promo_link && !discount?.code && (
+            <HaveACodeLink
+              value={discountInput}
+              onChange={setDiscountInput}
+              onApply={() => void handleApplyDiscount()}
+              applying={applyingDiscount}
+              applyLabel={t.cart.apply}
+              applyingLabel={t.cart.applying}
+              placeholder={t.cart.discountCodePlaceholder}
+              path="/checkout"
+              brand={storefrontScope.brand}
+            />
+          )}
+          {flags.ff_promo_link && discountError && (
+            <p className="mt-2 text-sm text-red-700 dark:text-red-400">
+              {discountError}
+            </p>
+          )}
 
           {!isCheckoutInfoComplete(info) && (
             <p className="mt-4 text-xs text-neutral-500 dark:text-neutral-400">

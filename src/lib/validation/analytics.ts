@@ -51,6 +51,20 @@ export const EVENT_TYPES = [
   'reviews_link_click',
   'reviews_snippet_view',
   'reviews_snippet_click',
+  // Dec 2026 storefront UX experiment (lib/feature-flags.ts). Every one
+  // carries metadata.flags (the active ff_* names) for before/after.
+  // checkout_step_view / checkout_step_click: metadata { step }.
+  'checkout_step_view',
+  'checkout_step_click',
+  // promo_code_applied / promo_code_failed: metadata { source: typed|link }.
+  'promo_link_open',
+  'promo_code_applied',
+  'promo_code_failed',
+  // bottom_nav_click: metadata { tab }. search_submit: metadata { length }
+  // only, never the query text.
+  'bottom_nav_click',
+  'search_open',
+  'search_submit',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 

@@ -46,6 +46,8 @@ import {
   buttonSecondaryClassName,
 } from '#/components/storefront/ui'
 import { STOREFRONT_CACHE_HEADERS } from '#/lib/utils/cache-control'
+import { StickyAddToCart } from '#/components/storefront/StickyAddToCart'
+import { useFeatureFlags } from '#/lib/feature-flags'
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
@@ -140,6 +142,7 @@ function ProductPage() {
     { size: string; nonce: number } | undefined
   >()
   const buyBoxRef = useRef<HTMLDivElement>(null)
+  const flags = useFeatureFlags()
 
   function shopSize(size: string) {
     setRequestedSize((prev) => ({ size, nonce: (prev?.nonce ?? 0) + 1 }))
@@ -618,6 +621,37 @@ function ProductPage() {
           <h2 className="mb-6 text-xl font-bold">You may also like</h2>
           <ProductGrid products={related} />
         </div>
+      )}
+
+      {flags.ff_bottom_nav && (
+        <StickyAddToCart
+          buyBoxRef={buyBoxRef}
+          priceLabel={
+            displayVariant
+              ? formatPrice(
+                  displayVariant.salePriceCents != null &&
+                    displayVariant.salePriceCents < displayVariant.price_cents
+                    ? displayVariant.salePriceCents
+                    : displayVariant.price_cents,
+                )
+              : null
+          }
+          sizeLabel={selectedVariant?.size ?? null}
+          buttonLabel={
+            outOfStock
+              ? t.product.outOfStock
+              : !selectedVariant
+                ? t.product.selectOptions
+                : isAdding
+                  ? t.product.adding
+                  : sellingAsPreOrder
+                    ? 'Pre-Order'
+                    : t.product.addToCart
+          }
+          canAdd={Boolean(selectedVariant) && !outOfStock}
+          busy={isAdding}
+          onAdd={() => void addSelectedToCart({ buyNow: false })}
+        />
       )}
     </div>
   )

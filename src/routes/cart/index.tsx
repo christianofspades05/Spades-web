@@ -21,6 +21,13 @@ import {
   buttonSecondaryClassName,
   inputClassName,
 } from '#/components/storefront/ui'
+import {
+  HaveACodeLink,
+  SaleAppliedLine,
+  SecureCheckoutLine,
+  trackPromoResult,
+} from '#/components/storefront/PromoCode'
+import { useFeatureFlags } from '#/lib/feature-flags'
 
 export const Route = createFileRoute('/cart/')({
   component: CartPage,
@@ -46,6 +53,7 @@ function CartPage() {
     removeDiscountCode,
   } = useCart()
   const [error, setError] = useState<string | null>(null)
+  const flags = useFeatureFlags()
   const [discountInput, setDiscountInput] = useState('')
   const [discountError, setDiscountError] = useState<string | null>(null)
   const [applyingDiscount, setApplyingDiscount] = useState(false)
@@ -138,16 +146,19 @@ function CartPage() {
     }
   }
 
-  async function handleApplyDiscount(event: React.FormEvent) {
-    event.preventDefault()
+  async function handleApplyDiscount(event?: React.FormEvent) {
+    event?.preventDefault()
     if (!discountInput.trim()) return
     setDiscountError(null)
     setApplyingDiscount(true)
+    const promoCtx = { path: '/cart', brand: storefrontScope.brand, flags }
     try {
       await applyDiscountCode(discountInput)
       setDiscountInput('')
+      trackPromoResult(true, 'typed', promoCtx)
     } catch (err) {
       setDiscountError(getErrorMessage(err))
+      trackPromoResult(false, 'typed', promoCtx)
     } finally {
       setApplyingDiscount(false)
     }
@@ -370,7 +381,7 @@ function CartPage() {
               {t.cart.remove}
             </button>
           </div>
-        ) : (
+        ) : flags.ff_promo_link ? null : (
           <form onSubmit={handleApplyDiscount} className="mb-5 flex gap-2">
             <input
               value={discountInput}
@@ -387,7 +398,7 @@ function CartPage() {
             </button>
           </form>
         )}
-        {discountError && (
+        {discountError && !flags.ff_promo_link && (
           <p className="mb-5 text-sm text-red-700 dark:text-red-400">
             {discountError}
           </p>
@@ -438,6 +449,27 @@ function CartPage() {
             {t.cart.shippingNote}
           </p>
         )}
+        {flags.ff_promo_link && discount && !discount.code && (
+          <SaleAppliedLine />
+        )}
+        {flags.ff_promo_link && !discount?.code && (
+          <HaveACodeLink
+            value={discountInput}
+            onChange={setDiscountInput}
+            onApply={() => void handleApplyDiscount()}
+            applying={applyingDiscount}
+            applyLabel={t.cart.apply}
+            applyingLabel={t.cart.applying}
+            placeholder={t.cart.discountCodePlaceholder}
+            path="/cart"
+            brand={storefrontScope.brand}
+          />
+        )}
+        {flags.ff_promo_link && discountError && (
+          <p className="mt-2 text-sm text-red-700 dark:text-red-400">
+            {discountError}
+          </p>
+        )}
       </div>
 
       {isPh ? (
@@ -461,6 +493,7 @@ function CartPage() {
         >
           {t.cart.checkout}
         </Link>
+        {flags.ff_promo_link && <SecureCheckoutLine />}
       </div>
 
       {/* Mobile: pinned to the bottom of the screen with the total, so the

@@ -25,6 +25,9 @@ import { CurrencyProvider } from '#/lib/currency/CurrencyContext'
 import { LanguageProvider } from '#/lib/i18n/LanguageContext'
 import { getRootLoaderDataCached } from '#/lib/utils/root-loader-cache'
 import appCss from '../styles.css?url'
+import { MobileTabBar } from '#/components/storefront/MobileTabBar'
+import { URL_PARAM_CAPTURE_SCRIPT } from '#/lib/feature-flags'
+import { PromoCodeAutoApply } from '#/components/storefront/PromoCode'
 
 /**
  * Runs before hydration so a returning visitor never sees a flash of the
@@ -150,6 +153,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           <script dangerouslySetInnerHTML={{ __html: noFlashThemeScript }} />
         )}
         {!hideStorefrontChrome && (
+          <script
+            dangerouslySetInnerHTML={{ __html: URL_PARAM_CAPTURE_SCRIPT }}
+          />
+        )}
+        {!hideStorefrontChrome && (
           <style dangerouslySetInnerHTML={{ __html: brandColorStyle }} />
         )}
         {!hideStorefrontChrome && pixelBootstrapScript && (
@@ -189,6 +197,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
                     {children}
                     {!hideStorefrontChrome && (
                       <Footer scope={storefrontScope} />
+                    )}
+                    {!hideStorefrontChrome && (
+                      <MobileTabBar brand={storefrontScope.brand} />
+                    )}
+                    {!hideStorefrontChrome && (
+                      <PromoCodeAutoApply brand={storefrontScope.brand} />
                     )}
                     {!hideStorefrontChrome && <LanguagePopup />}
                     {!hideStorefrontChrome && <CurrencySuggestionBanner />}
