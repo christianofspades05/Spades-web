@@ -9,7 +9,8 @@ import type { Brand } from '#/server/storefront/domain'
 
 /**
  * Mobile bottom tab bar (ff_bottom_nav, < 768px): Home · Shop · Search ·
- * Cart · Account as a floating black pill. Not shown on product pages
+ * Cart · Account as a floating black pill that always stays on screen
+ * (the owner wanted it sticky, not hiding on scroll). Not shown on product pages
  * (they get a sticky Add to cart bar instead), cart or checkout (they have
  * their own pinned pay/checkout bar), or admin/creator.
  */
@@ -57,32 +58,9 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
   const { itemCount } = useCart()
   const [searchOpen, setSearchOpen] = useState(false)
   const [shopOpen, setShopOpen] = useState(false)
-  const [hidden, setHidden] = useState(false)
-
-  // Hide while scrolling down, show again on scroll up.
-  useEffect(() => {
-    let lastY = window.scrollY
-    let frame = 0
-    function onScroll() {
-      if (frame) return
-      frame = window.requestAnimationFrame(() => {
-        frame = 0
-        const y = window.scrollY
-        if (Math.abs(y - lastY) < 8) return
-        setHidden(y > lastY && y > 120)
-        lastY = y
-      })
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      if (frame) window.cancelAnimationFrame(frame)
-    }
-  }, [])
 
   useEffect(() => {
     setShopOpen(false)
-    setHidden(false)
   }, [pathname])
 
   const visible = flags.ff_bottom_nav && shouldShowTabBar(pathname)
@@ -114,9 +92,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
     <>
       <nav
         aria-label="Main"
-        className={`fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full bg-neutral-950/95 px-2 shadow-lg ring-1 ring-white/10 backdrop-blur transition-transform duration-200 motion-reduce:transition-none md:hidden ${
-          hidden ? 'translate-y-[calc(100%+1.5rem)]' : 'translate-y-0'
-        }`}
+        className={`fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full bg-neutral-950/95 px-2 shadow-lg ring-1 ring-white/10 backdrop-blur md:hidden`}
       >
         <ul className="flex items-stretch">
           <li className="flex flex-1">
