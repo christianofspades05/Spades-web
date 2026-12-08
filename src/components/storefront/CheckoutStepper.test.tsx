@@ -4,9 +4,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CheckoutStepper } from './CheckoutStepper'
 
-;(
-  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true
+const actEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+actEnv.IS_REACT_ACT_ENVIRONMENT = true
 
 function render(complete: {
   contact: boolean
