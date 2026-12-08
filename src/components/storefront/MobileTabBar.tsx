@@ -58,6 +58,22 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
   const { itemCount } = useCart()
   const [searchOpen, setSearchOpen] = useState(false)
   const [shopOpen, setShopOpen] = useState(false)
+  // Shrinks to a compact icon-only pill while the page is scrolling, and
+  // eases back to full size shortly after scrolling stops.
+  const [scrolling, setScrolling] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function onScroll() {
+      setScrolling(true)
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => setScrolling(false), 250)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
 
   useEffect(() => {
     setShopOpen(false)
@@ -84,15 +100,20 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
     })
   }
   const itemClass = (tab: Tab) =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium ${
-      current === tab ? 'text-white' : 'text-neutral-400'
-    }`
+    `flex flex-1 flex-col items-center justify-center font-medium transition-all duration-200 motion-reduce:transition-none ${
+      scrolling ? 'gap-0 py-1.5' : 'gap-0.5 py-2'
+    } text-[10px] ${current === tab ? 'text-white' : 'text-neutral-400'}`
+  const labelClass = `overflow-hidden leading-none transition-all duration-200 motion-reduce:transition-none ${
+    scrolling ? 'max-h-0 opacity-0' : 'max-h-4 opacity-100'
+  }`
 
   return (
     <>
       <nav
         aria-label="Main"
-        className={`fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full bg-neutral-950/95 px-2 shadow-lg ring-1 ring-white/10 backdrop-blur md:hidden`}
+        className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full bg-neutral-950/95 shadow-lg ring-1 ring-white/10 backdrop-blur transition-all duration-200 motion-reduce:transition-none md:hidden ${
+          scrolling ? 'inset-x-16 px-1' : 'inset-x-3 px-2'
+        }`}
       >
         <ul className="flex items-stretch">
           <li className="flex flex-1">
@@ -102,7 +123,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
               className={itemClass('home')}
             >
               <Home className="size-5" aria-hidden="true" />
-              Home
+              <span className={labelClass}>Home</span>
             </Link>
           </li>
           <li className="flex flex-1">
@@ -115,7 +136,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
               className={itemClass('shop')}
             >
               <Store className="size-5" aria-hidden="true" />
-              Shop
+              <span className={labelClass}>Shop</span>
             </button>
           </li>
           <li className="flex flex-1">
@@ -128,7 +149,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
               className={itemClass('search')}
             >
               <Search className="size-5" aria-hidden="true" />
-              Search
+              <span className={labelClass}>Search</span>
             </button>
           </li>
           <li className="flex flex-1">
@@ -146,7 +167,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
                   </span>
                 )}
               </span>
-              Cart
+              <span className={labelClass}>Cart</span>
             </Link>
           </li>
           <li className="flex flex-1">
@@ -156,7 +177,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
               className={itemClass('account')}
             >
               <User className="size-5" aria-hidden="true" />
-              Account
+              <span className={labelClass}>Account</span>
             </Link>
           </li>
         </ul>
