@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import type { CommunityEventRow } from '#/types/community-events'
-import { publicWinnerName } from '#/lib/events/winner-name'
 
 /** Upcoming, active community events — public, no staff auth, RLS-scoped
  *  (see "public read active events" policy, 0106_community_events.sql) so
@@ -149,9 +148,8 @@ export const getNearbyEventCandidates = createServerFn({
   return data
 })
 
-/** Public winners list for a giveaway's page, in draw order — first name +
- *  last initial only (publicWinnerName), formatted here so full names
- *  never leave the server. Goes through the admin client because
+/** Public winners list for a giveaway's page, in draw order, full names
+ *  as entered (the owner wants winners named in full). Goes through the admin client because
  *  event_registrations has no public read policy (see
  *  listEventParticipantNames); returns [] for anything but a giveaway. */
 export const listPublicGiveawayWinners = createServerFn({ method: 'GET' })
@@ -172,5 +170,5 @@ export const listPublicGiveawayWinners = createServerFn({ method: 'GET' })
       .not('won_at', 'is', null)
       .order('won_at', { ascending: true })
     if (error) throw error
-    return rows.map((r) => publicWinnerName(r.full_name))
+    return rows.map((r) => r.full_name.trim())
   })

@@ -58,7 +58,6 @@ export const Route = createFileRoute('/events/$slug')({
       isGiveaway
         ? Promise.resolve([])
         : listEventParticipantNames({ data: { eventId: event.id } }),
-      // First name + last initial only, formatted server-side.
       isGiveaway
         ? listPublicGiveawayWinners({ data: { eventId: event.id } })
         : Promise.resolve([]),
