@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import {
   createFileRoute,
   notFound,
+  useCanGoBack,
   useNavigate,
+  useRouter,
   useRouterState,
 } from '@tanstack/react-router'
+import { ChevronLeft } from 'lucide-react'
 import { getProductPageData } from '#/server/products/product-page'
 import { recordVisit } from '#/server/analytics/track'
 import { getOrCreateVisitorId } from '#/lib/analytics/visitor-id'
@@ -98,6 +101,8 @@ function ProductPage() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { cart, addItem, itemCount, subtotalCents, discountCents } = useCart()
   const navigate = useNavigate()
+  const router = useRouter()
+  const canGoBack = useCanGoBack()
   const {
     currency,
     rates,
@@ -379,6 +384,25 @@ function ProductPage() {
           }}
         />
       )}
+
+      {/* Back: to wherever the shopper came from inside the store (home,
+          a collection, search...), or the product list when they landed
+          here directly from outside. */}
+      <button
+        type="button"
+        onClick={() => {
+          if (canGoBack) router.history.back()
+          else
+            void navigate({
+              to: '/products',
+              search: { sort: 'stock_desc', page: 1 },
+            })
+        }}
+        className="-mt-6 mb-4 inline-flex items-center gap-1 text-sm font-medium text-neutral-600 hover:text-neutral-950 md:-mt-4 dark:text-neutral-400 dark:hover:text-white"
+      >
+        <ChevronLeft className="size-4" aria-hidden="true" />
+        Back
+      </button>
 
       <div className="grid grid-cols-1 gap-10 md:grid-cols-4">
         {/* Title + rating (+ description on desktop, nested in the same
