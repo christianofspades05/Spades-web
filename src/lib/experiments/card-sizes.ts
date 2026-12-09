@@ -16,7 +16,7 @@ import type { MySize } from '#/lib/storefront/card-sizes'
  *   everyone, so the CDN cache stays shared and nothing jumps on load.
  * - Kill switch: storefront_experiments.is_killed for 'card_sizes' (admin
  *   A/B page). Everyone sees A; nothing is tagged while it's killed.
- * - Staff preview before launch: ?ff=card_sizes (or ?ff=all) forces B on
+ * - Staff preview (only while not killed): ?ff=card_sizes (or ?ff=all) forces B on
  *   your own browser; ?ff=off clears it.
  */
 
@@ -71,7 +71,7 @@ export function recordedAbVariant(
  */
 export function buildCardSizesBootScript(killed: boolean): string {
   const sizes = JSON.stringify(MY_SIZE_OPTIONS)
-  return `(function(){try{var d=document.documentElement,c=document.cookie,v='A';function g(n){var m=c.split('; ').filter(function(x){return x.indexOf(n+'=')===0})[0];return m?decodeURIComponent(m.slice(n.length+1)):null}var pv=(g('ff_preview')||'').split(',');if(${killed ? 'false' : 'true'}&&Date.now()>=${CARD_SIZES_LAUNCH_MS}){var a=g('${AB_CARD_SIZES_COOKIE}');if(a!=='A'&&a!=='B'){a=Math.random()<0.5?'A':'B';document.cookie='${AB_CARD_SIZES_COOKIE}='+a+'; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax'}v=a}if(pv.indexOf('all')>=0||pv.indexOf('card_sizes')>=0)v='B';window.__abCs=v;d.setAttribute('data-ab-cs',v);if(v==='B'){var s=localStorage.getItem('${MY_SIZE_STORAGE_KEY}');if(${sizes}.indexOf(s)>=0)d.setAttribute('data-my-size',s)}}catch(e){}})();`
+  return `(function(){try{var d=document.documentElement,c=document.cookie,v='A';function g(n){var m=c.split('; ').filter(function(x){return x.indexOf(n+'=')===0})[0];return m?decodeURIComponent(m.slice(n.length+1)):null}var pv=(g('ff_preview')||'').split(',');if(${killed ? 'false' : 'true'}&&Date.now()>=${CARD_SIZES_LAUNCH_MS}){var a=g('${AB_CARD_SIZES_COOKIE}');if(a!=='A'&&a!=='B'){a=Math.random()<0.5?'A':'B';document.cookie='${AB_CARD_SIZES_COOKIE}='+a+'; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax'}v=a}if(${killed ? 'false' : 'true'}&&(pv.indexOf('all')>=0||pv.indexOf('card_sizes')>=0))v='B';window.__abCs=v;d.setAttribute('data-ab-cs',v);if(v==='B'){var s=localStorage.getItem('${MY_SIZE_STORAGE_KEY}');if(${sizes}.indexOf(s)>=0)d.setAttribute('data-my-size',s)}}catch(e){}})();`
 }
 
 // The CSS that shows the B-only UI and applies the My size filter lives in

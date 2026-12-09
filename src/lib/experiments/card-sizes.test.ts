@@ -90,6 +90,11 @@ describe('buildCardSizesBootScript', () => {
     expect(document.documentElement.getAttribute('data-my-size')).toBeNull()
   })
 
+  it('kill switch also overrides the staff preview', () => {
+    document.cookie = 'ff_preview=all; path=/'
+    expect(runBoot(true, AFTER)).toBe('A')
+  })
+
   it('staff preview forces B before launch', () => {
     document.cookie = 'ff_preview=card_sizes; path=/'
     expect(runBoot(false, BEFORE)).toBe('B')
