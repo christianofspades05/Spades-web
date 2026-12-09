@@ -43,6 +43,7 @@ import { Route as ReviewTokenRouteImport } from './routes/review/$token'
 import { Route as ReviewsIndexRouteImport } from './routes/reviews/index'
 import { Route as TrackOrderIdRouteImport } from './routes/track/$orderId'
 import { Route as UnsubscribeTokenRouteImport } from './routes/unsubscribe/$token'
+import { Route as AdminAnalyticsAbTestRouteImport } from './routes/admin/analytics/ab-test'
 import { Route as AdminAnalyticsAdsEfficiencyRouteImport } from './routes/admin/analytics/ads-efficiency'
 import { Route as AdminAnalyticsCampaignMappingRouteImport } from './routes/admin/analytics/campaign-mapping'
 import { Route as AdminAnalyticsCancelledReturnsRouteImport } from './routes/admin/analytics/cancelled-returns'
@@ -293,6 +294,11 @@ const UnsubscribeTokenRoute = UnsubscribeTokenRouteImport.update({
   id: '/unsubscribe/$token',
   path: '/unsubscribe/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAnalyticsAbTestRoute = AdminAnalyticsAbTestRouteImport.update({
+  id: '/analytics/ab-test',
+  path: '/analytics/ab-test',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AdminAnalyticsAdsEfficiencyRoute =
   AdminAnalyticsAdsEfficiencyRouteImport.update({
@@ -751,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/gift-cards/': typeof GiftCardsIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/reviews/': typeof ReviewsIndexRoute
+  '/admin/analytics/ab-test': typeof AdminAnalyticsAbTestRoute
   '/admin/analytics/ads-efficiency': typeof AdminAnalyticsAdsEfficiencyRoute
   '/admin/analytics/campaign-mapping': typeof AdminAnalyticsCampaignMappingRoute
   '/admin/analytics/cancelled-returns': typeof AdminAnalyticsCancelledReturnsRoute
@@ -864,6 +871,7 @@ export interface FileRoutesByTo {
   '/gift-cards': typeof GiftCardsIndexRoute
   '/products': typeof ProductsIndexRoute
   '/reviews': typeof ReviewsIndexRoute
+  '/admin/analytics/ab-test': typeof AdminAnalyticsAbTestRoute
   '/admin/analytics/ads-efficiency': typeof AdminAnalyticsAdsEfficiencyRoute
   '/admin/analytics/campaign-mapping': typeof AdminAnalyticsCampaignMappingRoute
   '/admin/analytics/cancelled-returns': typeof AdminAnalyticsCancelledReturnsRoute
@@ -981,6 +989,7 @@ export interface FileRoutesById {
   '/gift-cards/': typeof GiftCardsIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/reviews/': typeof ReviewsIndexRoute
+  '/admin/analytics/ab-test': typeof AdminAnalyticsAbTestRoute
   '/admin/analytics/ads-efficiency': typeof AdminAnalyticsAdsEfficiencyRoute
   '/admin/analytics/campaign-mapping': typeof AdminAnalyticsCampaignMappingRoute
   '/admin/analytics/cancelled-returns': typeof AdminAnalyticsCancelledReturnsRoute
@@ -1099,6 +1108,7 @@ export interface FileRouteTypes {
     | '/gift-cards/'
     | '/products/'
     | '/reviews/'
+    | '/admin/analytics/ab-test'
     | '/admin/analytics/ads-efficiency'
     | '/admin/analytics/campaign-mapping'
     | '/admin/analytics/cancelled-returns'
@@ -1212,6 +1222,7 @@ export interface FileRouteTypes {
     | '/gift-cards'
     | '/products'
     | '/reviews'
+    | '/admin/analytics/ab-test'
     | '/admin/analytics/ads-efficiency'
     | '/admin/analytics/campaign-mapping'
     | '/admin/analytics/cancelled-returns'
@@ -1328,6 +1339,7 @@ export interface FileRouteTypes {
     | '/gift-cards/'
     | '/products/'
     | '/reviews/'
+    | '/admin/analytics/ab-test'
     | '/admin/analytics/ads-efficiency'
     | '/admin/analytics/campaign-mapping'
     | '/admin/analytics/cancelled-returns'
@@ -1700,6 +1712,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/unsubscribe/$token'
       preLoaderRoute: typeof UnsubscribeTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/analytics/ab-test': {
+      id: '/admin/analytics/ab-test'
+      path: '/analytics/ab-test'
+      fullPath: '/admin/analytics/ab-test'
+      preLoaderRoute: typeof AdminAnalyticsAbTestRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/admin/analytics/ads-efficiency': {
       id: '/admin/analytics/ads-efficiency'
@@ -2266,6 +2285,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAnalyticsAbTestRoute: typeof AdminAnalyticsAbTestRoute
   AdminAnalyticsAdsEfficiencyRoute: typeof AdminAnalyticsAdsEfficiencyRoute
   AdminAnalyticsCampaignMappingRoute: typeof AdminAnalyticsCampaignMappingRoute
   AdminAnalyticsCancelledReturnsRoute: typeof AdminAnalyticsCancelledReturnsRoute
@@ -2330,6 +2350,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
+  AdminAnalyticsAbTestRoute: AdminAnalyticsAbTestRoute,
   AdminAnalyticsAdsEfficiencyRoute: AdminAnalyticsAdsEfficiencyRoute,
   AdminAnalyticsCampaignMappingRoute: AdminAnalyticsCampaignMappingRoute,
   AdminAnalyticsCancelledReturnsRoute: AdminAnalyticsCancelledReturnsRoute,

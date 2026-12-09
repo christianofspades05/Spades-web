@@ -608,6 +608,23 @@ export interface Database {
           >
           Relationships: []
         }
+        storefront_experiments: {
+          Row: {
+            key: string
+            is_killed: boolean
+            updated_at: string
+            updated_by: string | null
+          }
+          Insert: Partial<
+            Database['public']['Tables']['storefront_experiments']['Row']
+          > & {
+            key: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['storefront_experiments']['Row']
+          >
+          Relationships: []
+        }
         storefront_maintenance_mode: {
           Row: {
             brand: ProductBrand
@@ -907,6 +924,7 @@ export interface Database {
             source: OrderSource
             external_order_id: string | null
             platform_order_data: Record<string, unknown> | null
+            ab_card_sizes: 'A' | 'B' | null
             subtotal_cents: number
             discount_cents: number
             shipping_cents: number
@@ -1018,6 +1036,7 @@ export interface Database {
         checkout_reservations: {
           Row: {
             id: string
+            ab_card_sizes: 'A' | 'B' | null
             customer_id: string
             cart_id: string
             brand: string
@@ -1733,6 +1752,7 @@ export interface Database {
             brand: string
             country: string | null
             city: string | null
+            ab_card_sizes: 'A' | 'B' | null
             created_at: string
           }
           Insert: Partial<
@@ -1824,6 +1844,14 @@ export interface Database {
           total_stock: number
           brand: ProductBrand
           has_pre_order_stock: boolean
+          /** See migration 0151 / lib/storefront/card-sizes.ts ListingSize. */
+          sizes: {
+            size: string
+            available: boolean
+            low: boolean
+            left: number | null
+            preorder: boolean
+          }[]
         }
         Relationships: []
       }
@@ -1918,6 +1946,20 @@ export interface Database {
       }
     }
     Functions: {
+      ab_card_sizes_report: {
+        Args: { p_start: string; p_end: string }
+        Returns: {
+          variant: 'A' | 'B'
+          visitors: number
+          product_views: number
+          add_to_cart_visitors: number
+          checkout_visitors: number
+          orders: number
+          revenue_cents: number
+          size_filter_visitors: number
+          size_chip_clicks: number
+        }[]
+      }
       record_gateway_refund: {
         Args: {
           p_gateway: string

@@ -606,6 +606,7 @@ function storefrontListingCacheKey(
     data.minPriceCents ?? '',
     data.maxPriceCents ?? '',
     data.inStock ? '1' : '0',
+    data.size ?? '',
     data.sort,
     data.page,
     data.pageSize,
@@ -661,6 +662,11 @@ export const listStorefrontProducts = createServerFn({ method: 'GET' })
             query = query.lte('min_price_cents', data.maxPriceCents)
           }
           if (data.inStock) query = query.gt('total_stock', 0)
+          if (data.size) {
+            query = query.contains('sizes', [
+              { size: data.size, available: true },
+            ])
+          }
 
           // Every sort column here ties often (total_stock especially — a
           // small integer shared by dozens of products) and .range() below

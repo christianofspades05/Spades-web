@@ -7,6 +7,7 @@ import { toListingProduct } from '#/lib/utils/product-shape'
 import { collectionTitleForSlug } from '#/lib/collections/display'
 import { useLanguage } from '#/lib/i18n/LanguageContext'
 import { ProductGrid } from '#/components/storefront/ProductGrid'
+import { MySizeBar } from '#/components/storefront/MySizeBar'
 import { STOREFRONT_CACHE_HEADERS } from '#/lib/utils/cache-control'
 
 const PRODUCTS_PER_ROW = 5
@@ -48,25 +49,28 @@ function CollectionDetailPage() {
   const { t } = useLanguage()
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-14 sm:py-20">
-      <div className="mb-10 flex items-center justify-between">
-        <h1 className="text-3xl font-black uppercase tracking-tight">
-          {collectionTitleForSlug(slug, t)}
-        </h1>
-        {!isScoped && (
-          <Link
-            to="/collections"
-            className="text-sm text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
-          >
-            {t.collections.allCollections}
-          </Link>
-        )}
+    <>
+      <MySizeBar />
+      <div className="mx-auto max-w-6xl px-6 py-14 sm:py-20">
+        <div className="mb-10 flex items-center justify-between">
+          <h1 className="text-3xl font-black uppercase tracking-tight">
+            {collectionTitleForSlug(slug, t)}
+          </h1>
+          {!isScoped && (
+            <Link
+              to="/collections"
+              className="text-sm text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+            >
+              {t.collections.allCollections}
+            </Link>
+          )}
+        </div>
+        <ProductGrid
+          products={products}
+          emptyMessage={t.collections.noProductsInCollection}
+          columns={PRODUCTS_PER_ROW}
+        />
       </div>
-      <ProductGrid
-        products={products}
-        emptyMessage={t.collections.noProductsInCollection}
-        columns={PRODUCTS_PER_ROW}
-      />
-    </div>
+    </>
   )
 }

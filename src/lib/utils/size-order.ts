@@ -42,3 +42,10 @@ export function compareSizes(a: string, b: string): number {
 export function formatSizeLabel(size: string): string {
   return size.trim().toUpperCase()
 }
+
+/** "XXL" and "2XL" are the same size — compare (and show) one spelling. */
+export function sizeKey(size: string): string {
+  const upper = size.trim().toUpperCase()
+  const xs = /^(X+)L$/.exec(upper)
+  return xs && xs[1].length > 1 ? `${xs[1].length}XL` : upper
+}

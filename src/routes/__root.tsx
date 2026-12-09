@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import {
   HeadContent,
   Link,
@@ -27,6 +28,10 @@ import { getRootLoaderDataCached } from '#/lib/utils/root-loader-cache'
 import appCss from '../styles.css?url'
 import { MobileTabBar } from '#/components/storefront/MobileTabBar'
 import { URL_PARAM_CAPTURE_SCRIPT } from '#/lib/feature-flags'
+import {
+  buildCardSizesBootScript,
+  syncCardSizesAttributes,
+} from '#/lib/experiments/card-sizes'
 import { PromoCodeAutoApply } from '#/components/storefront/PromoCode'
 
 /**
@@ -130,8 +135,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     maintenanceMode,
     banner,
     emailCapturePopupEnabled,
+    cardSizesKilled,
   } = Route.useRouteContext()
   const showMaintenance = !hideStorefrontChrome && maintenanceMode
+  // Card-sizes A/B test: re-apply <html data-ab-cs> after hydration (React
+  // owns <html> and can drop attributes the boot script set).
+  useEffect(() => {
+    if (!hideStorefrontChrome) syncCardSizesAttributes()
+  }, [hideStorefrontChrome])
   const pixelBootstrapScript = buildPixelBootstrapScript(
     storefrontScope.fbPixelId,
   )
@@ -155,6 +166,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         {!hideStorefrontChrome && (
           <script
             dangerouslySetInnerHTML={{ __html: URL_PARAM_CAPTURE_SCRIPT }}
+          />
+        )}
+        {!hideStorefrontChrome && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: buildCardSizesBootScript(cardSizesKilled),
+            }}
           />
         )}
         {!hideStorefrontChrome && (

@@ -27,7 +27,7 @@ import { chargedItemAmounts } from '#/lib/creators/money'
  */
 import { buildDiscountBreakdown } from '#/lib/discounts/breakdown'
 import { createServerFn } from '@tanstack/react-start'
-import { getRequestUrl } from '@tanstack/react-start/server'
+import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server'
 import { placeOrderSchema } from '#/lib/validation/checkout'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { getCartToken } from '#/lib/cart/cart-cookie'
@@ -98,6 +98,14 @@ export const placeOrder = createServerFn({ method: 'POST' })
       const scope = await getStorefrontScope()
       const token = getCartToken()
       if (!token) throw new Error(CART_ERROR_MESSAGES.no_cart_token)
+      // Card-sizes A/B group for this order (null outside the test). Online
+      // payments carry it on the reservation; a DB trigger copies it onto
+      // the order when mint_checkout_order creates it (migration 0151).
+      const { resolveRecordedCardSizesVariant } =
+        await import('#/server/storefront/experiments')
+      const abCardSizes = await resolveRecordedCardSizesVariant(
+        getRequestHeader('cookie'),
+      )
 
       // Looked up regardless of status (not just 'active') so a cart that
       // already became an order gets its own clear message instead of a
@@ -739,6 +747,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
             has_pre_order_items: hasPreOrderItems,
             fbclid: data.fbclid || null,
             creator_ref_code: linkRef?.code ?? null,
+            ab_card_sizes: abCardSizes,
           })
           .select('id, order_number')
           .single()
@@ -891,6 +900,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
           customer_notes: data.contact.orderNotes || null,
           fbclid: data.fbclid || null,
           creator_ref_code: linkRef?.code ?? null,
+          ab_card_sizes: abCardSizes,
         })
         .select('id')
         .single()

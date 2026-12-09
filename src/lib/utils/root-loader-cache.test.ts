@@ -17,6 +17,7 @@ function fakeRootData(overrides: Partial<RootLoaderData> = {}): RootLoaderData {
     maintenanceMode: false,
     banner: [],
     emailCapturePopupEnabled: false,
+    cardSizesKilled: false,
     ...overrides,
   }
 }
@@ -144,6 +145,7 @@ describe('getRootLoaderDataCached', () => {
     expect(Object.keys(result).sort()).toEqual(
       [
         'banner',
+        'cardSizesKilled',
         'emailCapturePopupEnabled',
         'geoCountry',
         'geoDefaultCurrency',

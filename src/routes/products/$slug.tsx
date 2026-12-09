@@ -23,7 +23,8 @@ import {
   effectiveCurrency,
 } from '#/lib/utils/money'
 import { getErrorMessage } from '#/lib/utils/errors'
-import { formatSizeLabel } from '#/lib/utils/size-order'
+import { formatSizeLabel, sizeKey } from '#/lib/utils/size-order'
+import { useCardSizesVariant, useMySize } from '#/lib/experiments/card-sizes'
 import { ImageGallery } from '#/components/storefront/ImageGallery'
 import { VariantSelector } from '#/components/storefront/VariantSelector'
 import type { VariantWithStock } from '#/components/storefront/VariantSelector'
@@ -76,8 +77,16 @@ export const Route = createFileRoute('/products/$slug')({
   headers: () => STOREFRONT_CACHE_HEADERS,
   // ?upload=1 (from the review-request email's "Upload your fit" link)
   // opens the photo upload form straight away.
-  validateSearch: (search: Record<string, unknown>): { upload?: 1 } =>
-    search.upload === 1 || search.upload === '1' ? { upload: 1 } : {},
+  // ?size=L (from a product card's size chip) preselects that size.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { upload?: 1; size?: string } => ({
+    ...(search.upload === 1 || search.upload === '1' ? { upload: 1 } : {}),
+    ...(typeof search.size === 'string' &&
+    /^[A-Za-z0-9]{1,6}$/.test(search.size)
+      ? { size: search.size.toUpperCase() }
+      : {}),
+  }),
   loader: async ({ params, context }) => {
     // A single createServerFn call instead of 3 separate ones — see
     // server/products/product-page.ts for why that's a real reduction in
@@ -96,7 +105,7 @@ export const Route = createFileRoute('/products/$slug')({
 function ProductPage() {
   const { product, related, reviews, fits, canonicalUrl } =
     Route.useLoaderData()
-  const { upload: openUploadFromLink } = Route.useSearch()
+  const { upload: openUploadFromLink, size: sizeFromLink } = Route.useSearch()
   const { storefrontScope } = Route.useRouteContext()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { cart, addItem, itemCount, subtotalCents, discountCents } = useCart()
@@ -148,6 +157,28 @@ function ProductPage() {
   >()
   const buyBoxRef = useRef<HTMLDivElement>(null)
   const flags = useFeatureFlags()
+
+  // Preselect a size: the card chip's ?size= first, else the shopper's
+  // saved My size (card-sizes A/B test, B) when it's in stock here.
+  const cardSizesVariant = useCardSizesVariant()
+  const mySize = useMySize()
+  useEffect(() => {
+    const wanted = sizeFromLink ?? (cardSizesVariant === 'B' ? mySize : null)
+    if (!wanted) return
+    const inStock = activeVariants.some(
+      (v) =>
+        v.size != null &&
+        sizeKey(v.size) === sizeKey(wanted) &&
+        (v.inventory.some((inv) => inv.quantity_available > 0) ||
+          (v.is_pre_order && v.pre_order_available > 0)),
+    )
+    if (inStock) {
+      setRequestedSize((prev) => ({
+        size: wanted,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }))
+    }
+  }, [product.id, sizeFromLink, cardSizesVariant, mySize])
 
   function shopSize(size: string) {
     setRequestedSize((prev) => ({ size, nonce: (prev?.nonce ?? 0) + 1 }))

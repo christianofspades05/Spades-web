@@ -40,6 +40,7 @@ import {
   Users,
   Wallet,
   Warehouse,
+  FlaskConical,
 } from 'lucide-react'
 import { getSupabaseBrowserClient } from '#/lib/supabase/client'
 import { listCustomerReplies } from '#/server/admin/order-emails'
@@ -98,6 +99,11 @@ const ANALYTICS_SUB_LINKS = [
     to: '/admin/analytics/checkout-funnel',
     label: 'Checkout Funnel',
     icon: Filter,
+  },
+  {
+    to: '/admin/analytics/ab-test',
+    label: 'A/B Test',
+    icon: FlaskConical,
   },
 ] as const
 

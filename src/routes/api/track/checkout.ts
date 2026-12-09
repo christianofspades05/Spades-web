@@ -45,7 +45,11 @@ export const Route = createFileRoute('/api/track/checkout')({
           request.headers.get(name),
         )
 
-        await insertStorefrontVisit(result.data, { country, city })
+        await insertStorefrontVisit(
+          result.data,
+          { country, city },
+          request.headers.get('cookie'),
+        )
         return Response.json({ ok: true })
       },
     },

@@ -4,6 +4,7 @@ import { loadStorefrontSections } from '#/server/storefront/sections'
 import { loadCommunityFits } from '#/server/storefront/community-fits'
 import { listOngoingEvents } from '#/server/events/queries'
 import { SectionBlock } from '#/components/storefront/SectionBlock'
+import { MySizeBar } from '#/components/storefront/MySizeBar'
 import { CommunityFitsSection } from '#/components/storefront/CommunityFitsSection'
 import { EventsSection } from '#/components/storefront/EventsSection'
 import { GiftCardsSection } from '#/components/storefront/GiftCardsSection'
@@ -35,6 +36,11 @@ function Home() {
   // Gift cards sit right after Community Events (same spot when there are
   // no events). Spades only.
   const giftCardsIndex = brand === 'spades' ? eventsInsertIndex(sections) : -1
+  // The My size bar (card-sizes A/B test, B only) sits right above the
+  // first product grid and stays stuck to the top from there on.
+  const firstGridIndex = sections.findIndex(
+    (section) => section.type === 'product_grid' && section.products.length > 0,
+  )
 
   return (
     <div className="bg-white dark:bg-neutral-950">
@@ -45,6 +51,7 @@ function Home() {
             <GiftCardsSection standalone={eventsIndex < 0} />
           )}
           {index === fitsIndex && <CommunityFitsSection fits={communityFits} />}
+          {index === firstGridIndex && <MySizeBar />}
           <SectionBlock section={section} />
         </Fragment>
       ))}

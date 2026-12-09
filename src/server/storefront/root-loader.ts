@@ -43,11 +43,15 @@ import {
   resolveStorefrontScope,
 } from '#/server/storefront/domain'
 import type { StorefrontScope } from '#/server/storefront/domain'
-import { resolveGeoCountry, resolveGeoDefaultCurrency } from '#/server/currency/geo'
+import {
+  resolveGeoCountry,
+  resolveGeoDefaultCurrency,
+} from '#/server/currency/geo'
 import { resolveMaintenanceMode } from '#/server/storefront/maintenance'
 import { resolveStorefrontBanner } from '#/server/storefront/banner'
 import type { StorefrontBannerMessage } from '#/server/storefront/banner'
 import { resolveEmailCapturePopupEnabled } from '#/server/storefront/email-capture'
+import { resolveCardSizesKilled } from '#/server/storefront/experiments'
 import type { Currency } from '#/lib/utils/money'
 
 const BEFORE_LOAD_IO_TIMEOUT_MS = 6000
@@ -59,6 +63,8 @@ export interface RootLoaderData {
   maintenanceMode: boolean
   banner: StorefrontBannerMessage[]
   emailCapturePopupEnabled: boolean
+  /** Card-sizes A/B test kill switch (everyone sees A when true). */
+  cardSizesKilled: boolean
 }
 
 export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
@@ -83,38 +89,51 @@ export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
     // 2026-08-03 ~11:20pm PST incident (Supabase-side connectivity issues
     // briefly 500'd the homepage before geoCountry/geoDefaultCurrency were
     // wrapped the same way banner/maintenance already were).
-    const [geoDefaultCurrency, geoCountry, maintenanceMode, banner, emailCapturePopupEnabled] =
-      await Promise.all([
-        Promise.resolve(resolveGeoDefaultCurrency()).catch((err: unknown) => {
-          console.error('getGeoDefaultCurrency failed:', err)
-          return null
-        }),
-        Promise.resolve(resolveGeoCountry()).catch((err: unknown) => {
-          console.error('getGeoCountry failed:', err)
-          return null
-        }),
-        withTimeout(
-          resolveMaintenanceMode(storefrontScope.brand),
-          BEFORE_LOAD_IO_TIMEOUT_MS,
-        ).catch((err: unknown) => {
-          console.error('getMaintenanceMode failed:', err)
-          return false
-        }),
-        withTimeout(
-          resolveStorefrontBanner(storefrontScope.brand),
-          BEFORE_LOAD_IO_TIMEOUT_MS,
-        ).catch((err: unknown) => {
-          console.error('getStorefrontBanner failed:', err)
-          return []
-        }),
-        withTimeout(
-          resolveEmailCapturePopupEnabled(),
-          BEFORE_LOAD_IO_TIMEOUT_MS,
-        ).catch((err: unknown) => {
-          console.error('getEmailCapturePopupEnabled failed:', err)
-          return false
-        }),
-      ])
+    const [
+      geoDefaultCurrency,
+      geoCountry,
+      maintenanceMode,
+      banner,
+      emailCapturePopupEnabled,
+      cardSizesKilled,
+    ] = await Promise.all([
+      Promise.resolve(resolveGeoDefaultCurrency()).catch((err: unknown) => {
+        console.error('getGeoDefaultCurrency failed:', err)
+        return null
+      }),
+      Promise.resolve(resolveGeoCountry()).catch((err: unknown) => {
+        console.error('getGeoCountry failed:', err)
+        return null
+      }),
+      withTimeout(
+        resolveMaintenanceMode(storefrontScope.brand),
+        BEFORE_LOAD_IO_TIMEOUT_MS,
+      ).catch((err: unknown) => {
+        console.error('getMaintenanceMode failed:', err)
+        return false
+      }),
+      withTimeout(
+        resolveStorefrontBanner(storefrontScope.brand),
+        BEFORE_LOAD_IO_TIMEOUT_MS,
+      ).catch((err: unknown) => {
+        console.error('getStorefrontBanner failed:', err)
+        return []
+      }),
+      withTimeout(
+        resolveEmailCapturePopupEnabled(),
+        BEFORE_LOAD_IO_TIMEOUT_MS,
+      ).catch((err: unknown) => {
+        console.error('getEmailCapturePopupEnabled failed:', err)
+        return false
+      }),
+      withTimeout(resolveCardSizesKilled(), BEFORE_LOAD_IO_TIMEOUT_MS).catch(
+        (err: unknown) => {
+          // Can't read the switch: play safe and show everyone A.
+          console.error('resolveCardSizesKilled failed:', err)
+          return true
+        },
+      ),
+    ])
 
     return {
       geoDefaultCurrency,
@@ -123,6 +142,7 @@ export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
       maintenanceMode,
       banner,
       emailCapturePopupEnabled,
+      cardSizesKilled,
     }
   },
 )

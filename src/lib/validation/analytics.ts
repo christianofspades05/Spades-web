@@ -65,6 +65,12 @@ export const EVENT_TYPES = [
   'bottom_nav_click',
   'search_open',
   'search_submit',
+  // Card-sizes A/B test (lib/experiments/card-sizes.ts). Every event from
+  // Dec 17 also carries metadata.ab_card_sizes ('A'|'B'), added server-side.
+  // size_filter_set: metadata { size } ('all' when cleared).
+  // size_chip_click: productId + metadata { size }.
+  'size_filter_set',
+  'size_chip_click',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 

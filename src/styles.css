@@ -42,3 +42,36 @@ body {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* card-sizes A/B test (lib/experiments/card-sizes.ts). Unlayered on purpose
+   so it beats Tailwind's .hidden utility. */
+html[data-ab-cs='B'] .ab-cs-b {
+  display: block;
+}
+html[data-ab-cs='B'] .ab-cs-a {
+  display: none;
+}
+html[data-ab-cs='B'][data-my-size='S']
+  [data-card-sizes]:not([data-card-sizes~='S']) {
+  display: none;
+}
+html[data-ab-cs='B'][data-my-size='M']
+  [data-card-sizes]:not([data-card-sizes~='M']) {
+  display: none;
+}
+html[data-ab-cs='B'][data-my-size='L']
+  [data-card-sizes]:not([data-card-sizes~='L']) {
+  display: none;
+}
+html[data-ab-cs='B'][data-my-size='XL']
+  [data-card-sizes]:not([data-card-sizes~='XL']) {
+  display: none;
+}
+html[data-ab-cs='B'][data-my-size='2XL']
+  [data-card-sizes]:not([data-card-sizes~='2XL']) {
+  display: none;
+}
+html[data-ab-cs='B'][data-my-size='3XL']
+  [data-card-sizes]:not([data-card-sizes~='3XL']) {
+  display: none;
+}

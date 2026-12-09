@@ -29,8 +29,18 @@ import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 export async function insertStorefrontVisit(
   data: RecordVisitInput,
   geo: { country: string | null; city: string | null },
+  cookieHeader?: string | null,
 ): Promise<{ ok: true }> {
   if (!isValidStorefrontPath(data.path)) return { ok: true }
+
+  // Card-sizes A/B group, from the visitor's cookie — never trusted from
+  // the request body. Null (not recorded) outside the test window.
+  const { resolveRecordedCardSizesVariant } =
+    await import('#/server/storefront/experiments')
+  const abCardSizes = await resolveRecordedCardSizesVariant(cookieHeader)
+  const metadata = { ...data.metadata }
+  delete metadata.ab_card_sizes
+  if (abCardSizes) metadata.ab_card_sizes = abCardSizes
 
   const admin = getSupabaseAdminClient()
   const { error } = await admin.from('storefront_visits').insert({
@@ -38,7 +48,8 @@ export async function insertStorefrontVisit(
     path: data.path,
     event_type: data.eventType,
     product_id: data.productId,
-    metadata: data.metadata,
+    metadata,
+    ab_card_sizes: abCardSizes,
     brand: data.brand,
     country: geo.country,
     city: geo.city,
@@ -63,5 +74,9 @@ export const recordVisit = createServerFn({ method: 'POST' })
     // Cloudflare-proxied domains are handled in visitorGeoFromHeaders.
     const { country, city } = visitorGeoFromHeaders(getRequestHeader)
 
-    return insertStorefrontVisit(data, { country, city })
+    return insertStorefrontVisit(
+      data,
+      { country, city },
+      getRequestHeader('cookie'),
+    )
   })

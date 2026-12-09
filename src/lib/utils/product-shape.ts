@@ -4,6 +4,7 @@ import type {
 } from '#/server/products/queries'
 import type { ProductVariant, ProductWithVariants } from '#/types/entities'
 import { normalizeSearchTerm } from '#/lib/utils/search'
+import { sizesFromVariants } from '#/lib/storefront/card-sizes'
 
 type VariantWithStock = ProductVariant & {
   inventory?: { quantity_available: number }[]
@@ -41,6 +42,7 @@ export function toListingProduct(
     total_stock: totalStock,
     brand: p.brand,
     has_pre_order_stock: hasPreOrderStock(variants),
+    sizes: sizesFromVariants(variants),
     salePriceCents: p.salePriceCents ?? null,
     saleTitle: p.saleTitle ?? null,
     ...(p.ratingCount != null && p.ratingAvg != null

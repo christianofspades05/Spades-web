@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '#/lib/utils/cn'
-import { compareSizes, formatSizeLabel } from '#/lib/utils/size-order'
+import { compareSizes, formatSizeLabel, sizeKey } from '#/lib/utils/size-order'
 import { useLanguage } from '#/lib/i18n/LanguageContext'
 import type { ProductVariant } from '#/types/entities'
 
@@ -34,12 +34,7 @@ interface VariantSelectorProps {
   requestedSize?: { size: string; nonce: number }
 }
 
-/** "XXL" and "2XL" are the same size — compare on one spelling. */
-export function sizeKey(size: string): string {
-  const upper = size.trim().toUpperCase()
-  const xs = /^(X+)L$/.exec(upper)
-  return xs && xs[1].length > 1 ? `${xs[1].length}XL` : upper
-}
+export { sizeKey }
 
 export function VariantSelector({
   variants,

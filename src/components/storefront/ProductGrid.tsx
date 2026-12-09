@@ -1,4 +1,10 @@
 import { ProductCard } from './ProductCard'
+import {
+  availableSizeTokens,
+  hasAvailableSize,
+  parseListingSizes,
+} from '#/lib/storefront/card-sizes'
+import { useCardSizesVariant, useMySize } from '#/lib/experiments/card-sizes'
 import type {
   StorefrontListingProduct,
   WithSalePrice,
@@ -29,14 +35,44 @@ export function ProductGrid({
   }
 
   return (
-    <ul
-      className={`grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 sm:gap-x-8 ${LG_COLUMNS_CLASS_NAME[columns]}`}
-    >
-      {products.map((product) => (
-        <li key={product.id}>
-          <ProductCard product={product} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul
+        className={`grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 sm:gap-x-8 ${LG_COLUMNS_CLASS_NAME[columns]}`}
+      >
+        {products.map((product) => {
+          const sizes = parseListingSizes(product.sizes)
+          return (
+            <li
+              key={product.id}
+              // My size filter (card-sizes test, B): hidden by CSS when the
+              // saved size isn't in stock. Sizeless products are never hidden.
+              data-card-sizes={
+                sizes.length > 0 ? availableSizeTokens(sizes) : undefined
+              }
+            >
+              <ProductCard product={product} />
+            </li>
+          )
+        })}
+      </ul>
+      <NoneInMySize products={products} />
+    </>
+  )
+}
+
+/** "None in your size here" when the My size filter hides every card. */
+function NoneInMySize({ products }: Pick<ProductGridProps, 'products'>) {
+  const variant = useCardSizesVariant()
+  const mySize = useMySize()
+  if (variant !== 'B' || !mySize) return null
+  const anyVisible = products.some((p) => {
+    const sizes = parseListingSizes(p.sizes)
+    return sizes.length === 0 || hasAvailableSize(sizes, mySize)
+  })
+  if (anyVisible) return null
+  return (
+    <p className="py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
+      Nothing here in {mySize} right now.
+    </p>
   )
 }
