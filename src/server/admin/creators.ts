@@ -304,6 +304,15 @@ export const creatorCommand = createServerFn({ method: 'POST' })
     }
     if (action === 'assign_code' || action === 'save_creator')
       await invalidateDiscountConfigCache()
+    // Credit orders placed with this creator's codes before the code was
+    // assigned (0152). Idempotent; runs on assign and on "Recheck".
+    if (data.action === 'assign_code' || data.action === 'reconcile') {
+      const { error: backfillError } = await db.rpc(
+        'backfill_creator_code_orders',
+        { p_creator_id: data.creatorId },
+      )
+      if (backfillError) throw new Error(backfillError.message)
+    }
     if (data.action === 'expense' && data.kind === 'gift' && data.variantId) {
       await pushInventoryForVariant(data.variantId).catch(() => {})
     }

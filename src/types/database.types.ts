@@ -2063,6 +2063,10 @@ export interface Database {
         }
         Returns: Record<string, unknown>
       }
+      backfill_creator_code_orders: {
+        Args: { p_creator_id: string }
+        Returns: number
+      }
       reconcile_creator_order: {
         Args: { p_order_id: string }
         Returns: undefined
