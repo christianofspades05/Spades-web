@@ -479,6 +479,10 @@ async function resolveSearchMatchedOrderIds(
   )
 }
 
+/** Payment filter value (alongside the order statuses) for orders paid
+ *  fully or partly with a gift card. */
+export const GIFT_CARD_PAYMENT_FILTER = 'gift_card'
+
 export const listOrders = createServerFn({ method: 'GET' })
   .validator(
     listOrdersFilterSchema.extend({
@@ -520,6 +524,10 @@ export const listOrders = createServerFn({ method: 'GET' })
     const shipmentsEmbed = data.staleTiktokAwaitingShipment
       ? 'shipments!inner(status, carrier, tracking_number)'
       : 'shipments(status, carrier, tracking_number)'
+    const giftCardEmbed =
+      data.status === GIFT_CARD_PAYMENT_FILTER
+        ? ', gift_card_payment:payments!inner(provider)'
+        : ''
 
     // A fresh builder per call — `.in('id', chunk)` needs its own base query
     // for each chunk below, rather than accumulating onto one shared
@@ -529,11 +537,16 @@ export const listOrders = createServerFn({ method: 'GET' })
       let q = admin
         .from('orders')
         .select(
-          `*, customer:customers(id, email, full_name), order_items(id, product_name_snapshot, variant_label_snapshot, quantity, variant_id), payments(status, created_at), ${shipmentsEmbed}`,
+          `*, customer:customers(id, email, full_name), order_items(id, product_name_snapshot, variant_label_snapshot, quantity, variant_id), payments(status, created_at), ${shipmentsEmbed}${giftCardEmbed}`,
         )
         .order('placed_at', { ascending: false })
 
-      if (data.status) {
+      if (data.status === GIFT_CARD_PAYMENT_FILTER) {
+        // Any order paid fully or partly with a gift card (a 'gift_card'
+        // payment row), whatever its status. Inner-joined under its own
+        // alias so the regular payments embed above stays complete.
+        q = q.eq('gift_card_payment.provider', 'gift_card')
+      } else if (data.status) {
         q = q.eq('status', data.status)
       } else {
         // Cancelled orders stay in the unfiltered default view (the table
@@ -670,14 +683,22 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
       // Same inner-join-the-filter technique as listOrders' buildQuery
       // above (see its own comment) — the candidate set here runs into the
       // hundreds, too large for an `.in('id', ids)` filter to carry safely.
-      let q = data.staleTiktokAwaitingShipment
-        ? admin.from('orders').select('id, shipments!inner(status)', {
-            count: 'exact',
-            head: true,
-          })
-        : admin.from('orders').select('id', { count: 'exact', head: true })
+      const countSelect = [
+        'id',
+        data.staleTiktokAwaitingShipment ? 'shipments!inner(status)' : null,
+        data.status === GIFT_CARD_PAYMENT_FILTER
+          ? 'gift_card_payment:payments!inner(provider)'
+          : null,
+      ]
+        .filter(Boolean)
+        .join(', ')
+      let q = admin
+        .from('orders')
+        .select(countSelect, { count: 'exact', head: true })
 
-      if (data.status) {
+      if (data.status === GIFT_CARD_PAYMENT_FILTER) {
+        q = q.eq('gift_card_payment.provider', 'gift_card')
+      } else if (data.status) {
         q = q.eq('status', data.status)
       } else {
         q = q.neq('status', 'failed')

@@ -74,6 +74,7 @@ const PAYMENT_STATUS_OPTIONS = [
   { value: 'refunded', label: 'Refunded' },
   { value: 'cancelled', label: 'Cancelled' },
   { value: 'failed', label: 'Failed' },
+  { value: 'gift_card', label: 'Gift card' },
 ] as const
 
 const FULFILLMENT_STATUS_OPTIONS = [
@@ -147,7 +148,7 @@ interface OrderShippingAddress {
 
 export const Route = createFileRoute('/admin/orders/')({
   validateSearch: z.object({
-    status: z.enum(ORDER_STATUSES).optional(),
+    status: z.enum([...ORDER_STATUSES, 'gift_card']).optional(),
     source: z
       .enum(['storefront', 'admin', 'tiktok_shop', 'shopee', 'lazada'])
       .optional(),
