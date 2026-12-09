@@ -103,9 +103,10 @@ insert into storefront_experiments (key) values ('card_sizes');
 
 -- 3. Which group a visitor/order was in. Also written into
 --    storefront_visits.metadata.ab_card_sizes; the plain column + partial
---    index keeps the A/B report fast on this ~3.4M-row table.
-alter table storefront_visits add column ab_card_sizes text
-  check (ab_card_sizes in ('A', 'B'));
+--    index keeps the A/B report fast on this ~3.4M-row table. No CHECK
+--    constraint here: validating it would scan every row under an
+--    exclusive lock; the server only ever writes 'A'/'B' (track.ts).
+alter table storefront_visits add column ab_card_sizes text;
 create index storefront_visits_ab_card_sizes_idx
   on storefront_visits (ab_card_sizes, created_at)
   where ab_card_sizes is not null;
