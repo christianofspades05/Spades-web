@@ -6,7 +6,7 @@ import type { MySize } from '#/lib/storefront/card-sizes'
  * A/B test: available sizes on product cards + "My size" filter
  * (ff_card_sizes).
  *
- * - Starts Dec 17, 2026 00:00 Manila, planned to run 14 days (to Dec 31).
+ * - Started Dec 9, 2026 00:00 Manila, planned to run 14 days (to Dec 23).
  *   It keeps running after that until someone picks a winner.
  * - Each visitor gets A (current cards) or B (sizes + My size filter),
  *   50/50, saved in the `ab_cs` cookie for a year.
@@ -24,8 +24,9 @@ export const CARD_SIZES_EXPERIMENT_KEY = 'card_sizes'
 export const AB_CARD_SIZES_COOKIE = 'ab_cs'
 export const MY_SIZE_STORAGE_KEY = 'spades_my_size'
 
-/** 2026-12-17 00:00 Asia/Manila (UTC+8). */
-export const CARD_SIZES_LAUNCH_MS = Date.UTC(2026, 11, 16, 16, 0, 0)
+/** 2026-12-09 00:00 Asia/Manila (UTC+8). Was Dec 17; the owner asked
+ *  for it on right away on Dec 9. */
+export const CARD_SIZES_LAUNCH_MS = Date.UTC(2026, 11, 8, 16, 0, 0)
 export const CARD_SIZES_PLANNED_DAYS = 14
 export const CARD_SIZES_PLANNED_END_MS =
   CARD_SIZES_LAUNCH_MS + CARD_SIZES_PLANNED_DAYS * 24 * 60 * 60 * 1000

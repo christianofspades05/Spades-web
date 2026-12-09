@@ -17,7 +17,7 @@ Flag: `ff_card_sizes` · code: `src/lib/experiments/card-sizes.ts`,
 
 ## How the split works
 
-- **Start date:** Dec 17, 2026, 00:00 Manila, planned for 14 days (to Dec 31). It keeps running until someone picks a winner.
+- **Start date:** Dec 9, 2026, 00:00 Manila (moved up from Dec 17 at the owner's request), planned for 14 days (to Dec 23). The 12.12 sale falls inside the test; both groups get it equally, so the A vs B comparison stays fair. It keeps running until someone picks a winner.
 - **Assignment:** a small script in the page `<head>` assigns A or B 50/50 and stores it in the `ab_cs` cookie for a year. It sets `<html data-ab-cs>` before the page paints. CSS shows the B parts from that attribute.
   - Cached pages stay the same for everyone, so the CDN cache is still shared and the layout doesn't jump.
 - **Tagging:** the server adds the group to every `storefront_visits` row, both in `metadata.ab_card_sizes` and in the indexed `ab_card_sizes` column. It also adds it to orders as `orders.ab_card_sizes`.
@@ -43,7 +43,7 @@ Admin → Analytics → **A/B Test** compares, for A and B:
 The same numbers come straight from SQL:
 
 ```sql
-select * from ab_card_sizes_report('2026-12-16T16:00:00Z', '2026-12-30T16:00:00Z');
+select * from ab_card_sizes_report('2026-12-08T16:00:00Z', '2026-12-22T16:00:00Z');
 ```
 
 ## Data and performance
