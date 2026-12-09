@@ -5,8 +5,12 @@ import {
   getCustomerEconomics,
   getDashboardAnalytics,
   getLiveViewerCount,
+  getWebsiteCustomerTrend,
 } from '#/server/admin/dashboard'
-import type { CustomerEconomicsResult } from '#/server/admin/dashboard'
+import type {
+  CustomerEconomicsResult,
+  WebsiteCustomerTrendResult,
+} from '#/server/admin/dashboard'
 import {
   getConversionRateByCountry,
   getSalesByChannel,
@@ -112,6 +116,112 @@ function useLiveViewerCount(brand: string | undefined) {
   return count
 }
 
+/** Brand-only, like useCustomerEconomics — the trend is all-time. */
+function useWebsiteCustomerTrend(brand: string | undefined) {
+  const [result, setResult] = useState<WebsiteCustomerTrendResult | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getWebsiteCustomerTrend({ data: { brand } }).then((r) => {
+      if (!cancelled) setResult(r)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [brand])
+
+  return result
+}
+
+const MONTH_LABEL = new Intl.DateTimeFormat('en-PH', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+function formatMonthKey(key: string): string {
+  return MONTH_LABEL.format(new Date(`${key}-01T00:00:00Z`))
+}
+
+function WebsiteCustomerTrendCard({
+  trend,
+}: {
+  trend: WebsiteCustomerTrendResult | null
+}) {
+  const rows = trend ? [...trend.rows].reverse() : null
+  return (
+    <Card className="mt-4 p-6">
+      <h2 className="text-sm font-semibold text-neutral-900">
+        Website customers by month
+      </h2>
+      <p className="text-xs text-neutral-500">
+        Customers grouped by the month of their first website order, each scored
+        on their first 30 days. Excludes customers imported from Shopify and
+        marketplace orders. Not affected by the date range above.
+      </p>
+
+      <div className={`${tableWrapperClassName} mt-4`}>
+        {rows === null ? (
+          <p className="p-4 text-sm text-neutral-500">Loading…</p>
+        ) : rows.length === 0 ? (
+          <p className="p-4 text-sm text-neutral-500">No website orders yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className={tableHeadClassName}>First order month</th>
+                  <th className={`${tableHeadClassName} text-right`}>
+                    New customers
+                  </th>
+                  <th className={`${tableHeadClassName} text-right`}>
+                    Spend in first 30 days
+                  </th>
+                  <th className={`${tableHeadClassName} text-right`}>
+                    Came back within 30 days
+                  </th>
+                  <th className={`${tableHeadClassName} text-right`}>
+                    Orders from returning customers
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.month} className={tableRowClassName}>
+                    <td className={tableCellClassName}>
+                      {formatMonthKey(row.month)}
+                      {!row.complete && (
+                        <span className="ml-2 text-xs text-neutral-400">
+                          still counting
+                        </span>
+                      )}
+                    </td>
+                    <td className={`${tableCellClassName} text-right`}>
+                      {row.newCustomers.toLocaleString('en-PH')}
+                    </td>
+                    <td className={`${tableCellClassName} text-right`}>
+                      {formatCentsAsPHP(row.avgFirst30DaysCents)}
+                    </td>
+                    <td className={`${tableCellClassName} text-right`}>
+                      {row.repeatWithin30DaysPct.toFixed(1)}%
+                    </td>
+                    <td className={`${tableCellClassName} text-right`}>
+                      {row.returningOrderSharePct.toFixed(1)}%
+                      <span className="ml-1 text-xs text-neutral-400">
+                        of {row.ordersInMonth.toLocaleString('en-PH')}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
+
 /** Re-fetches only on brand change — deliberately independent of the main
  *  loader's date range/channel deps, since these are all-time figures that
  *  don't fit a date window and aren't channel-scoped (see
@@ -192,6 +302,7 @@ function AdminPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const liveCount = useLiveViewerCount(search.brand)
   const customerEconomics = useCustomerEconomics(search.brand)
+  const websiteCustomerTrend = useWebsiteCustomerTrend(search.brand)
 
   function handleRangeChange(
     preset: DateRangePreset,
@@ -510,6 +621,8 @@ function AdminPage() {
           </div>
         </Card>
       </div>
+
+      <WebsiteCustomerTrendCard trend={websiteCustomerTrend} />
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="p-6">

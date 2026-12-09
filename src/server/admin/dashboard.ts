@@ -10,6 +10,8 @@ import {
   storeRangeToUtcBounds,
 } from '#/lib/utils/date-range'
 import { fetchAllRows } from '#/lib/utils/paginate'
+import { computeMonthlyCohorts } from '#/lib/analytics/customer-cohorts'
+import type { MonthlyCohortRow } from '#/lib/analytics/customer-cohorts'
 
 const VOID_STATUSES = new Set(['cancelled', 'failed'])
 
@@ -649,5 +651,50 @@ export const getCustomerEconomics = createServerFn({
         (repeatCustomerCount / eligibleCustomerIds.length) * 100,
       averageOrdersPerCustomer: totalOrders / eligibleCustomerIds.length,
       customerCount: eligibleCustomerIds.length,
+    }
+  })
+
+export interface WebsiteCustomerTrendResult {
+  rows: MonthlyCohortRow[]
+}
+
+/**
+ * Month-by-month view of website customers (Online Store + admin-created
+ * orders), excluding customers imported from Shopify and the personal/test
+ * accounts above. Each month is the group of customers whose first website
+ * order fell in it, scored on a fixed 30-day window — see
+ * computeMonthlyCohorts. Not date-ranged or channel-filtered; brand applies.
+ */
+export const getWebsiteCustomerTrend = createServerFn({ method: 'GET' })
+  .validator(z.object({ brand: z.string().optional() }))
+  .handler(async ({ data }): Promise<WebsiteCustomerTrendResult> => {
+    await requireStaff()
+    const admin = getSupabaseAdminClient()
+
+    const excludedEmails = new Set(EXCLUDED_CLV_EMAILS)
+    const orders = await fetchAllRows((offset) => {
+      let query = admin
+        .from('orders')
+        .select(
+          'customer_id, total_cents, created_at, customer:customers!inner(email, imported_source, imported_total_spent_cents)',
+        )
+        .in('source', ['storefront', 'admin'])
+        .not('status', 'in', '(cancelled,failed)')
+        .gt('total_cents', 0)
+        .order('id')
+        .range(offset, offset + 999)
+      if (data.brand) query = query.eq('brand', data.brand)
+      return query
+    })
+
+    return {
+      rows: computeMonthlyCohorts(
+        orders.filter(
+          (o) =>
+            o.customer.imported_source == null &&
+            o.customer.imported_total_spent_cents == null &&
+            !excludedEmails.has(o.customer.email.toLowerCase()),
+        ),
+      ),
     }
   })
