@@ -663,9 +663,14 @@ export const listStorefrontProducts = createServerFn({ method: 'GET' })
           }
           if (data.inStock) query = query.gt('total_stock', 0)
           if (data.size) {
-            query = query.contains('sizes', [
-              { size: data.size, available: true },
-            ])
+            // jsonb containment. Not .contains(): with an array value
+            // supabase-js sends Postgres-array syntax ({...}), which a
+            // jsonb column rejects.
+            query = query.filter(
+              'sizes',
+              'cs',
+              JSON.stringify([{ size: data.size, available: true }]),
+            )
           }
 
           // Every sort column here ties often (total_stock especially — a
