@@ -121,8 +121,36 @@ export const Route = createFileRoute('/api/webhooks/xendit')({
             event !== 'payment_session.completed' &&
             event !== 'payment_session.expired'
           ) {
-            // Payment-level events (payment.capture etc.) duplicate the
-            // session events — acknowledged, not acted on.
+            // Payment-level events (payment.capture etc.) usually duplicate
+            // the session events. Exception: a payment that lands seconds
+            // after its session expired only shows up here. For a gift card
+            // purchase that isn't paid yet, confirm with Xendit and create
+            // the card (idempotent); everything else is acknowledged only.
+            if (event.startsWith('payment.') && data.reference_id) {
+              const { data: purchase } = await admin
+                .from('gift_card_purchases')
+                .select('id, status, xendit_payment_id')
+                .eq('id', data.reference_id)
+                .maybeSingle()
+              if (purchase && purchase.status !== 'paid') {
+                const { settleGiftCardPurchaseFromXendit } =
+                  await import('#/server/gift-cards/mint-purchase')
+                try {
+                  const result = await settleGiftCardPurchaseFromXendit(
+                    admin,
+                    purchase.id,
+                    purchase.xendit_payment_id,
+                  )
+                  return Response.json({ received: true, giftCard: result })
+                } catch (err) {
+                  console.error('Late gift card payment failed:', err)
+                  // Non-2xx so Xendit retries; the cron also re-checks.
+                  return new Response('Gift card settle failed', {
+                    status: 500,
+                  })
+                }
+              }
+            }
             return Response.json({ received: true, ignored: event })
           }
           const completed = event === 'payment_session.completed'
@@ -234,25 +262,17 @@ export const Route = createFileRoute('/api/webhooks/xendit')({
                 payload.status === 'EXPIRED' ||
                 payload.status === 'FAILED'
               ) {
-                // Same live re-check as below before giving up on it.
-                const live = await getXenditPaymentStatus(payload.id)
-                if (live.paid) {
-                  moneyConfirmed = true
-                  const liveChannel = live.paymentId
-                    ? await getXenditPaymentChannel(live.paymentId)
-                    : null
-                  await mintGiftCardPurchase(
-                    admin,
-                    giftCardPurchase.id,
-                    mapPaymentProvider({
-                      ...payload,
-                      payment_channel: liveChannel ?? payload.payment_channel,
-                    }),
-                    live.id,
-                  )
-                } else {
-                  await expireGiftCardPurchase(admin, giftCardPurchase.id)
-                }
+                // Live re-check (session, then a payment that landed after
+                // the session expired) before giving up on it.
+                const { settleGiftCardPurchaseFromXendit } =
+                  await import('#/server/gift-cards/mint-purchase')
+                const result = await settleGiftCardPurchaseFromXendit(
+                  admin,
+                  giftCardPurchase.id,
+                  payload.id,
+                )
+                if (result === 'paid') moneyConfirmed = true
+                else await expireGiftCardPurchase(admin, giftCardPurchase.id)
               }
             } else if (registration) {
               const { mintEventRegistration } =

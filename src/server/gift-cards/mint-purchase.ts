@@ -102,3 +102,54 @@ export async function expireGiftCardPurchase(
     .eq('id', purchaseId)
     .eq('status', 'pending')
 }
+
+function providerFromChannel(channel: string | null): PaymentProvider {
+  const c = (channel ?? '').toUpperCase()
+  if (c.includes('GCASH')) return 'gcash'
+  if (c.includes('MAYA')) return 'paymaya'
+  if (c.includes('CARD')) return 'card'
+  return 'other'
+}
+
+/**
+ * Asks Xendit whether a gift card purchase was paid and, if so, creates and
+ * emails the card (idempotent). Checks the payment session first, then the
+ * transactions list: a QR/e-wallet payment can complete seconds after the
+ * session expired, leaving the session EXPIRED with the money taken anyway.
+ * Returns 'paid' or 'unpaid'; throws if Xendit couldn't be asked.
+ */
+export async function settleGiftCardPurchaseFromXendit(
+  admin: Admin,
+  purchaseId: string,
+  sessionId: string | null,
+): Promise<'paid' | 'unpaid'> {
+  const {
+    getXenditPaymentStatus,
+    getXenditPaymentChannel,
+    findXenditPaymentByReference,
+  } = await import('#/lib/xendit/client')
+  if (sessionId) {
+    const live = await getXenditPaymentStatus(sessionId)
+    if (live.paid) {
+      const channel = live.paymentId
+        ? await getXenditPaymentChannel(live.paymentId)
+        : null
+      await mintGiftCardPurchase(
+        admin,
+        purchaseId,
+        providerFromChannel(channel),
+        live.id,
+      )
+      return 'paid'
+    }
+  }
+  const late = await findXenditPaymentByReference(purchaseId)
+  if (!late) return 'unpaid'
+  await mintGiftCardPurchase(
+    admin,
+    purchaseId,
+    providerFromChannel(late.channel),
+    late.paymentId,
+  )
+  return 'paid'
+}

@@ -196,29 +196,37 @@ export const Route = createFileRoute('/api/cron/expire-unpaid-orders')({
           }
         }
 
-        // Gift cards bought online whose webhook never arrived: re-check
-        // live with Xendit; paid → create + email the card, else expire.
+        // Gift cards bought online whose webhook never arrived, plus ones
+        // expired in the last 6 hours (a QR/e-wallet payment can land
+        // seconds after its session expired, leaving the session EXPIRED):
+        // re-check with Xendit; paid → create + email the card, else
+        // expire the pending ones.
+        const lateWindowStart = new Date(
+          Date.now() - 6 * 60 * 60 * 1000,
+        ).toISOString()
         const { data: stalePurchases, error: stalePurchaseError } = await admin
           .from('gift_card_purchases')
-          .select('id, xendit_payment_id')
-          .eq('status', 'pending')
-          .lt('created_at', cutoff)
+          .select('id, status, xendit_payment_id')
+          .or(
+            `and(status.eq.pending,created_at.lt.${cutoff}),and(status.eq.expired,expired_at.gt.${lateWindowStart})`,
+          )
         if (stalePurchaseError) throw stalePurchaseError
         const giftCardPurchasesMinted: string[] = []
         const giftCardPurchasesExpired: string[] = []
         for (const purchase of stalePurchases) {
           let moneyConfirmed = false
           try {
-            const { mintGiftCardPurchase, expireGiftCardPurchase } =
+            const { settleGiftCardPurchaseFromXendit, expireGiftCardPurchase } =
               await import('#/server/gift-cards/mint-purchase')
-            const live = purchase.xendit_payment_id
-              ? await getXenditPaymentStatus(purchase.xendit_payment_id)
-              : null
-            if (live?.paid) {
+            const result = await settleGiftCardPurchaseFromXendit(
+              admin,
+              purchase.id,
+              purchase.xendit_payment_id,
+            )
+            if (result === 'paid') {
               moneyConfirmed = true
-              await mintGiftCardPurchase(admin, purchase.id, 'other', live.id)
               giftCardPurchasesMinted.push(purchase.id)
-            } else {
+            } else if (purchase.status === 'pending') {
               await expireGiftCardPurchase(admin, purchase.id)
               giftCardPurchasesExpired.push(purchase.id)
             }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createXenditHostedPayment,
+  findXenditPaymentByReference,
   getXenditPaymentStatus,
   isXenditSessionId,
   xenditCheckoutMode,
@@ -148,5 +149,56 @@ describe('getXenditPaymentStatus', () => {
       'https://api.xendit.co/v2/invoices/inv-1',
     )
     expect(status.paid).toBe(true)
+  })
+})
+
+describe('findXenditPaymentByReference', () => {
+  it('finds a payment that landed after its session expired', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: [
+          {
+            reference_id: 'purchase-1',
+            product_id: 'py-123',
+            amount: 5000,
+            currency: 'PHP',
+            channel_code: 'QRPH',
+          },
+        ],
+      }),
+    )
+    await expect(findXenditPaymentByReference('purchase-1')).resolves.toEqual({
+      paymentId: 'py-123',
+      amount: 5000,
+      currency: 'PHP',
+      channel: 'QRPH',
+    })
+    const url = String(fetchMock.mock.calls[0][0])
+    expect(url).toContain('/transactions?')
+    expect(url).toContain('reference_id=purchase-1')
+    expect(url).toContain('statuses=SUCCESS')
+  })
+
+  it('returns null when nothing was paid', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: [] }))
+    await expect(findXenditPaymentByReference('purchase-2')).resolves.toBe(null)
+  })
+
+  it('ignores a transaction for another reference', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ data: [{ reference_id: 'other', product_id: 'py-9' }] }),
+    )
+    await expect(findXenditPaymentByReference('purchase-3')).resolves.toBe(null)
+  })
+
+  it('throws when Xendit cannot be asked, so it is not read as unpaid', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      text: async () => 'boom',
+    })
+    await expect(findXenditPaymentByReference('purchase-4')).rejects.toThrow(
+      /500/,
+    )
   })
 })

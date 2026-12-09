@@ -258,6 +258,58 @@ export async function getXenditPaymentChannel(
   }
 }
 
+/**
+ * A successful payment Xendit took for `referenceId`, found through the
+ * transactions list. Needed because a QR/e-wallet payment can complete a few
+ * seconds AFTER its payment session expired: the session then stays EXPIRED
+ * with no payment on it, so getXenditPaymentStatus says "not paid" even
+ * though the money arrived (a ₱5,000 gift card on 2026-12-08). Throws on
+ * API failure so callers don't mistake "couldn't check" for "not paid".
+ */
+export async function findXenditPaymentByReference(
+  referenceId: string,
+): Promise<{
+  paymentId: string
+  amount: number
+  currency: string
+  channel: string | null
+} | null> {
+  assertServerOnly()
+  const secretKey = requireEnv('XENDIT_SECRET_KEY_READ')
+  const params = new URLSearchParams({
+    reference_id: referenceId,
+    types: 'PAYMENT',
+    statuses: 'SUCCESS',
+  })
+  const res = await fetch(`${XENDIT_API_BASE}/transactions?${params}`, {
+    headers: { Authorization: basicAuthHeader(secretKey) },
+  })
+  if (!res.ok) {
+    throw new Error(
+      `Xendit transactions lookup failed (${res.status}): ${await res.text()}`,
+    )
+  }
+  const body = (await res.json()) as {
+    data?: Array<{
+      reference_id?: string
+      product_id?: string
+      amount?: number
+      currency?: string
+      channel_code?: string | null
+    }>
+  }
+  const match = (body.data ?? []).find(
+    (t) => t.reference_id === referenceId && typeof t.product_id === 'string',
+  )
+  if (!match?.product_id) return null
+  return {
+    paymentId: match.product_id,
+    amount: match.amount ?? 0,
+    currency: match.currency ?? 'PHP',
+    channel: match.channel_code ?? null,
+  }
+}
+
 /** Creates the hosted payment page for a PHP payment with whichever system
  *  XENDIT_CHECKOUT_MODE selects. `id` is what to store in the
  *  `xendit_invoice_id` column; `url` is where to send the customer. */
