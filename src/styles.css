@@ -213,18 +213,6 @@ html.dark[data-season='christmas']:not([data-no-palette]) .sf-giftcard-label {
   color: #ffe3e3;
 }
 
-/* Community Fits strip on a red background. Text is white (5.9:1);
-   the muted "Shop:" label becomes pink-white (4.9:1). */
-html.dark[data-season='christmas']:not([data-no-palette]) .sf-fits {
-  background-color: var(--sf-accent);
-  color: #ffffff;
-}
-html.dark[data-season='christmas']:not([data-no-palette])
-  .sf-fits
-  .text-neutral-400 {
-  color: #ffe3e3;
-}
-
 /* ---- Seasonal pieces: always server-rendered, shown only in season ---- */
 html:not([data-season='christmas']) .xmas-only {
   display: none;
