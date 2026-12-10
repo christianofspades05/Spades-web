@@ -434,6 +434,11 @@ export interface CancelledReturnsResult {
     cancelledAt: string | null
     totalCents: number
     customerName: string
+    items: {
+      productName: string
+      variantLabel: string | null
+      quantity: number
+    }[]
   }[]
   returnsList: {
     id: string
@@ -486,7 +491,7 @@ async function computeCancelledAndReturns(
       let query = admin
         .from('orders')
         .select(
-          'id, order_number, source, cancellation_reason, cancelled_at, placed_at, total_cents, customer:customers(full_name, email)',
+          'id, order_number, source, cancellation_reason, cancelled_at, placed_at, total_cents, customer:customers(full_name, email), items:order_items(product_name_snapshot, variant_label_snapshot, quantity)',
         )
         .eq('status', 'cancelled')
         .gte('cancelled_at', rangeStart)
@@ -611,6 +616,11 @@ async function computeCancelledAndReturns(
     cancelledAt: order.cancelled_at,
     totalCents: order.total_cents,
     customerName: order.customer.full_name ?? order.customer.email,
+    items: order.items.map((item) => ({
+      productName: item.product_name_snapshot,
+      variantLabel: item.variant_label_snapshot,
+      quantity: item.quantity,
+    })),
   }))
 
   const returnsList = returns.map((ret) => {
