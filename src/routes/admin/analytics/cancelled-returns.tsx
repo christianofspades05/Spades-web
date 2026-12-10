@@ -567,10 +567,6 @@ function CancelledReturnsPage() {
                 />
               ) : (
                 <CancelledDrillDownTable
-                  showProductSummary={
-                    drillDown.kind !== 'channel' &&
-                    drillDown.reason === 'out_of_stock'
-                  }
                   rows={result.cancelledOrdersList.filter((o) => {
                     if (drillDown.kind === 'reason')
                       return o.reason === drillDown.reason
@@ -855,47 +851,6 @@ function itemLabel(item: CancelledOrderRow['items'][number]): string {
     : item.productName
 }
 
-/** One row per product + variant across the given orders: how many
- *  orders and units were cancelled for it, and when it last/first happened. */
-function summarizeProducts(rows: CancelledOrderRow[]) {
-  const map = new Map<
-    string,
-    {
-      label: string
-      orders: number
-      units: number
-      lastAt: string | null
-      firstAt: string | null
-    }
-  >()
-  for (const order of rows) {
-    const seen = new Set<string>()
-    for (const item of order.items) {
-      const label = itemLabel(item)
-      const entry = map.get(label) ?? {
-        label,
-        orders: 0,
-        units: 0,
-        lastAt: null,
-        firstAt: null,
-      }
-      if (!seen.has(label)) {
-        entry.orders += 1
-        seen.add(label)
-      }
-      entry.units += item.quantity
-      if (order.cancelledAt) {
-        if (!entry.lastAt || order.cancelledAt > entry.lastAt)
-          entry.lastAt = order.cancelledAt
-        if (!entry.firstAt || order.cancelledAt < entry.firstAt)
-          entry.firstAt = order.cancelledAt
-      }
-      map.set(label, entry)
-    }
-  }
-  return Array.from(map.values())
-}
-
 function SortControl({
   value,
   onChange,
@@ -918,13 +873,7 @@ function SortControl({
   )
 }
 
-function CancelledDrillDownTable({
-  rows,
-  showProductSummary = false,
-}: {
-  rows: CancelledOrderRow[]
-  showProductSummary?: boolean
-}) {
+function CancelledDrillDownTable({ rows }: { rows: CancelledOrderRow[] }) {
   const [sort, setSort] = useState<SortOrder>('newest')
   if (rows.length === 0) {
     return (
@@ -937,63 +886,12 @@ function CancelledDrillDownTable({
   const sortedRows = [...rows].sort(
     (a, b) => direction * (cancelledTime(a) - cancelledTime(b)),
   )
-  const products = showProductSummary
-    ? summarizeProducts(rows).sort((a, b) => {
-        const at = sort === 'newest' ? a.lastAt : a.firstAt
-        const bt = sort === 'newest' ? b.lastAt : b.firstAt
-        return (
-          direction *
-          ((at ? new Date(at).getTime() : 0) -
-            (bt ? new Date(bt).getTime() : 0))
-        )
-      })
-    : []
 
   return (
     <div className="mt-4">
       <div className="flex justify-end">
         <SortControl value={sort} onChange={setSort} />
       </div>
-
-      {showProductSummary && products.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <h3 className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-            Products that ran out
-          </h3>
-          <table className="mt-2 w-full text-sm">
-            <thead>
-              <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                <th className="py-2 pr-4 font-medium">Product</th>
-                <th className="py-2 pr-4 text-right font-medium">Orders</th>
-                <th className="py-2 pr-4 text-right font-medium">Units</th>
-                <th className="py-2 pr-4 font-medium">Last cancelled</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((p) => (
-                <tr
-                  key={p.label}
-                  className="border-b border-neutral-100 last:border-0"
-                >
-                  <td className="py-2 pr-4 text-neutral-900">{p.label}</td>
-                  <td className="py-2 pr-4 text-right text-neutral-600">
-                    {p.orders}
-                  </td>
-                  <td className="py-2 pr-4 text-right text-neutral-600">
-                    {p.units}
-                  </td>
-                  <td className="py-2 pr-4 whitespace-nowrap text-neutral-500">
-                    {formatShortDate(p.lastAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <h3 className="mt-6 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-            Orders
-          </h3>
-        </div>
-      )}
 
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-sm">
