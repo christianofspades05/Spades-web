@@ -10,6 +10,7 @@ export function GiftCardArt({
 }) {
   return (
     <div
+      data-gift-card-art=""
       className={`sf-giftcard relative flex aspect-[1.6] w-full flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-br from-neutral-800 via-neutral-900 to-black p-4 text-white shadow-lg transition sm:p-5 ${
         selected
           ? 'border-white ring-2 ring-white'
