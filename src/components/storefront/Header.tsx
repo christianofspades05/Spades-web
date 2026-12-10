@@ -149,7 +149,14 @@ export function Header({ scope, banner, seasonalTheme }: HeaderProps) {
               <img
                 src={scope.logoDark}
                 alt={scope.name}
-                className="hidden h-6 w-auto shrink-0 dark:block sm:h-7 lg:h-9"
+                className="sf-logo-dark hidden h-6 w-auto shrink-0 dark:block sm:h-7 lg:h-9"
+                // Christmas theme paints the logo red through a mask of
+                // this same image (styles.css .sf-logo-dark).
+                style={
+                  {
+                    '--sf-logo-mask': `url(${scope.logoDark})`,
+                  } as React.CSSProperties
+                }
               />
               {seasonalTheme && <SnowflakeOrnament />}
             </Link>

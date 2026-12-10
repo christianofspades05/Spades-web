@@ -213,6 +213,16 @@ html.dark[data-season='christmas']:not([data-no-palette]) .sf-giftcard-label {
   color: #ffe3e3;
 }
 
+/* Header logo in red: the white logo becomes a mask over a red fill
+   (the image's own pixels are moved out of view). Logos are exempt from
+   the text-contrast rule. */
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-logo-dark {
+  background-color: var(--sf-accent);
+  -webkit-mask: var(--sf-logo-mask) center / contain no-repeat;
+  mask: var(--sf-logo-mask) center / contain no-repeat;
+  object-position: -99999px 0;
+}
+
 /* ---- Seasonal pieces: always server-rendered, shown only in season ---- */
 html:not([data-season='christmas']) .xmas-only {
   display: none;
