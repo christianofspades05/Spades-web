@@ -32,6 +32,10 @@ import {
   buildCardSizesBootScript,
   syncCardSizesAttributes,
 } from '#/lib/experiments/card-sizes'
+import {
+  applySeasonalAttributes,
+  buildSeasonalBootScript,
+} from '#/lib/theme/seasonal'
 import { PromoCodeAutoApply } from '#/components/storefront/PromoCode'
 
 /**
@@ -136,6 +140,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     banner,
     emailCapturePopupEnabled,
     cardSizesKilled,
+    seasonalTheme,
   } = Route.useRouteContext()
   const showMaintenance = !hideStorefrontChrome && maintenanceMode
   // Card-sizes A/B test: re-apply <html data-ab-cs> after hydration (React
@@ -143,6 +148,18 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hideStorefrontChrome) syncCardSizesAttributes()
   }, [hideStorefrontChrome])
+  // Seasonal theme: same idea — re-apply <html data-season> etc. after
+  // hydration, and on every navigation (checkout keeps default colors;
+  // admin/creator never get the theme).
+  useEffect(() => {
+    try {
+      applySeasonalAttributes(seasonalTheme, {
+        enabled: !hideStorefrontChrome,
+      })
+    } catch {
+      // Cosmetic only.
+    }
+  }, [seasonalTheme, hideStorefrontChrome, pathname])
   const pixelBootstrapScript = buildPixelBootstrapScript(
     storefrontScope.fbPixelId,
   )
@@ -172,6 +189,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           <script
             dangerouslySetInnerHTML={{
               __html: buildCardSizesBootScript(cardSizesKilled),
+            }}
+          />
+        )}
+        {!hideStorefrontChrome && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: buildSeasonalBootScript(seasonalTheme),
             }}
           />
         )}
@@ -210,7 +234,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
                 ) : (
                   <>
                     {!hideStorefrontChrome && (
-                      <Header scope={storefrontScope} banner={banner} />
+                      <Header
+                        scope={storefrontScope}
+                        banner={banner}
+                        seasonalTheme={seasonalTheme}
+                      />
                     )}
                     {children}
                     {!hideStorefrontChrome && (

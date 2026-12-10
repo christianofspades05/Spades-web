@@ -18,6 +18,7 @@ function fakeRootData(overrides: Partial<RootLoaderData> = {}): RootLoaderData {
     banner: [],
     emailCapturePopupEnabled: false,
     cardSizesKilled: false,
+    seasonalTheme: null,
     ...overrides,
   }
 }
@@ -150,6 +151,7 @@ describe('getRootLoaderDataCached', () => {
         'geoCountry',
         'geoDefaultCurrency',
         'maintenanceMode',
+        'seasonalTheme',
         'storefrontScope',
       ].sort(),
     )

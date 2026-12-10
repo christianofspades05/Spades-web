@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import {
+  Link,
+  createFileRoute,
+  useNavigate,
+  useRouter,
+} from '@tanstack/react-router'
 import { z } from 'zod'
 import { GripVertical, Plus, Trash2 } from 'lucide-react'
 import {
@@ -233,6 +238,14 @@ function StorefrontSectionsPage() {
         <PageHeader
           title="Storefront"
           subtitle="Edit your pages — drag to reorder, click a section to edit it."
+          action={
+            <Link
+              to="/admin/storefront/theme"
+              className={buttonSecondaryClassName}
+            >
+              Theme (Christmas)
+            </Link>
+          }
         />
 
         <Card className="mb-6 p-5">

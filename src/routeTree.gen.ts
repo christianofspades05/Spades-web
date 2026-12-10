@@ -104,6 +104,7 @@ import { Route as AdminReviewsIndexRouteImport } from './routes/admin/reviews/in
 import { Route as AdminSettingsIndexRouteImport } from './routes/admin/settings/index'
 import { Route as AdminStockAuditIndexRouteImport } from './routes/admin/stock-audit/index'
 import { Route as AdminStorefrontIndexRouteImport } from './routes/admin/storefront/index'
+import { Route as AdminStorefrontThemeRouteImport } from './routes/admin/storefront/theme'
 import { Route as ApiCronAbandonedCartRouteImport } from './routes/api/cron/abandoned-cart'
 import { Route as ApiCronBirthdayRouteImport } from './routes/api/cron/birthday'
 import { Route as ApiCronExpireUnpaidOrdersRouteImport } from './routes/api/cron/expire-unpaid-orders'
@@ -615,6 +616,11 @@ const AdminStorefrontIndexRoute = AdminStorefrontIndexRouteImport.update({
   path: '/storefront/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminStorefrontThemeRoute = AdminStorefrontThemeRouteImport.update({
+  id: '/storefront/theme',
+  path: '/storefront/theme',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ApiCronAbandonedCartRoute = ApiCronAbandonedCartRouteImport.update({
   id: '/api/cron/abandoned-cart',
   path: '/api/cron/abandoned-cart',
@@ -800,6 +806,7 @@ export interface FileRoutesByFullPath {
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/storefront/theme': typeof AdminStorefrontThemeRoute
   '/api/cron/abandoned-cart': typeof ApiCronAbandonedCartRoute
   '/api/cron/birthday': typeof ApiCronBirthdayRoute
   '/api/cron/expire-unpaid-orders': typeof ApiCronExpireUnpaidOrdersRoute
@@ -915,6 +922,7 @@ export interface FileRoutesByTo {
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/storefront/theme': typeof AdminStorefrontThemeRoute
   '/api/cron/abandoned-cart': typeof ApiCronAbandonedCartRoute
   '/api/cron/birthday': typeof ApiCronBirthdayRoute
   '/api/cron/expire-unpaid-orders': typeof ApiCronExpireUnpaidOrdersRoute
@@ -1034,6 +1042,7 @@ export interface FileRoutesById {
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/bulk-edit': typeof AdminProductsBulkEditRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/storefront/theme': typeof AdminStorefrontThemeRoute
   '/api/cron/abandoned-cart': typeof ApiCronAbandonedCartRoute
   '/api/cron/birthday': typeof ApiCronBirthdayRoute
   '/api/cron/expire-unpaid-orders': typeof ApiCronExpireUnpaidOrdersRoute
@@ -1154,6 +1163,7 @@ export interface FileRouteTypes {
     | '/admin/products/$productId'
     | '/admin/products/bulk-edit'
     | '/admin/products/new'
+    | '/admin/storefront/theme'
     | '/api/cron/abandoned-cart'
     | '/api/cron/birthday'
     | '/api/cron/expire-unpaid-orders'
@@ -1269,6 +1279,7 @@ export interface FileRouteTypes {
     | '/admin/products/$productId'
     | '/admin/products/bulk-edit'
     | '/admin/products/new'
+    | '/admin/storefront/theme'
     | '/api/cron/abandoned-cart'
     | '/api/cron/birthday'
     | '/api/cron/expire-unpaid-orders'
@@ -1387,6 +1398,7 @@ export interface FileRouteTypes {
     | '/admin/products/$productId'
     | '/admin/products/bulk-edit'
     | '/admin/products/new'
+    | '/admin/storefront/theme'
     | '/api/cron/abandoned-cart'
     | '/api/cron/birthday'
     | '/api/cron/expire-unpaid-orders'
@@ -2153,6 +2165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStorefrontIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/storefront/theme': {
+      id: '/admin/storefront/theme'
+      path: '/storefront/theme'
+      fullPath: '/admin/storefront/theme'
+      preLoaderRoute: typeof AdminStorefrontThemeRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/api/cron/abandoned-cart': {
       id: '/api/cron/abandoned-cart'
       path: '/api/cron/abandoned-cart'
@@ -2342,6 +2361,7 @@ interface AdminRouteChildren {
   AdminProductsProductIdRoute: typeof AdminProductsProductIdRoute
   AdminProductsBulkEditRoute: typeof AdminProductsBulkEditRoute
   AdminProductsNewRoute: typeof AdminProductsNewRoute
+  AdminStorefrontThemeRoute: typeof AdminStorefrontThemeRoute
   AdminAttendanceIndexRoute: typeof AdminAttendanceIndexRoute
   AdminChannelsIndexRoute: typeof AdminChannelsIndexRoute
   AdminCodCitiesIndexRoute: typeof AdminCodCitiesIndexRoute
@@ -2407,6 +2427,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminProductsProductIdRoute: AdminProductsProductIdRoute,
   AdminProductsBulkEditRoute: AdminProductsBulkEditRoute,
   AdminProductsNewRoute: AdminProductsNewRoute,
+  AdminStorefrontThemeRoute: AdminStorefrontThemeRoute,
   AdminAttendanceIndexRoute: AdminAttendanceIndexRoute,
   AdminChannelsIndexRoute: AdminChannelsIndexRoute,
   AdminCodCitiesIndexRoute: AdminCodCitiesIndexRoute,

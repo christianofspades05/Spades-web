@@ -11,10 +11,13 @@ import { SearchOverlay } from '#/components/storefront/SearchOverlay'
 import { getCrossBrandLinks } from '#/server/storefront/domain'
 import type { StorefrontScope } from '#/server/storefront/domain'
 import type { StorefrontBannerMessage } from '#/server/storefront/banner'
+import { formatCutoffLabel, splitOnDatePlaceholder } from '#/lib/theme/seasonal'
+import type { SeasonalThemeConfig } from '#/lib/theme/seasonal'
 
 interface HeaderProps {
   scope: StorefrontScope
   banner: StorefrontBannerMessage[]
+  seasonalTheme: SeasonalThemeConfig | null
 }
 
 /** How long each banner shows before crossfading to the next, when a brand
@@ -39,7 +42,7 @@ const MINIMAL_NAV_LINKS = [
   { to: '/', labelKey: 'homeStore' },
 ] as const satisfies { to: string; labelKey: keyof Translations['nav'] }[]
 
-export function Header({ scope, banner }: HeaderProps) {
+export function Header({ scope, banner, seasonalTheme }: HeaderProps) {
   const { itemCount } = useCart()
   const { t, language } = useLanguage()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -76,11 +79,41 @@ export function Header({ scope, banner }: HeaderProps) {
     // changing which strings are non-empty shouldn't reset the interval.
   }, [bannerTexts.length])
 
+  // Christmas announcement: always rendered when enabled, shown by CSS
+  // only while the season is live (html[data-season]); it takes the
+  // regular promo bar's place then, so the header height doesn't change
+  // when a promo bar is active. Before/after-cutoff texts are both in the
+  // HTML and CSS picks one (html[data-xmas-cutoff]).
+  const showSeasonalAnnouncement = Boolean(seasonalTheme?.announcementEnabled)
+  const cutoffLabel =
+    seasonalTheme?.cutoffMs != null
+      ? formatCutoffLabel(seasonalTheme.cutoffMs)
+      : null
+
   return (
     <header>
+      {showSeasonalAnnouncement && seasonalTheme && (
+        <div
+          className={`xmas-only bg-brand px-4 py-2 text-center text-[11px] font-semibold tracking-wider sm:text-xs ${scope.promoBannerTextClassName}`}
+          role="status"
+        >
+          <SeasonalAnnouncementText
+            className="xmas-before-cutoff"
+            text={seasonalTheme.announcementText}
+            dateLabel={cutoffLabel}
+          />
+          {cutoffLabel && (
+            <SeasonalAnnouncementText
+              className="xmas-after-cutoff"
+              text={seasonalTheme.announcementAfterText}
+              dateLabel={cutoffLabel}
+            />
+          )}
+        </div>
+      )}
       {bannerTexts.length > 0 && (
         <div
-          className={`bg-brand px-4 py-2 text-center text-[11px] font-semibold uppercase tracking-wider sm:text-xs ${scope.promoBannerTextClassName}`}
+          className={`bg-brand px-4 py-2 text-center text-[11px] font-semibold uppercase tracking-wider sm:text-xs ${scope.promoBannerTextClassName} ${showSeasonalAnnouncement ? 'xmas-replaced' : ''}`}
         >
           <span
             className={`inline-block transition-opacity duration-300 ${bannerFading ? 'opacity-0' : 'opacity-100'}`}
@@ -89,7 +122,7 @@ export function Header({ scope, banner }: HeaderProps) {
           </span>
         </div>
       )}
-      <div className="border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
+      <div className="sf-header-bar border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex shrink-0 items-center gap-3">
             <button
@@ -106,7 +139,7 @@ export function Header({ scope, banner }: HeaderProps) {
                 <Menu className="h-5 w-5" />
               )}
             </button>
-            <Link to="/" className="flex shrink-0 items-center">
+            <Link to="/" className="relative flex shrink-0 items-center">
               <img
                 src={scope.logoLight}
                 alt={scope.name}
@@ -117,6 +150,7 @@ export function Header({ scope, banner }: HeaderProps) {
                 alt={scope.name}
                 className="hidden h-6 w-auto shrink-0 dark:block sm:h-7 lg:h-9"
               />
+              {seasonalTheme && <SnowflakeOrnament />}
             </Link>
           </div>
           <nav className="hidden items-center gap-5 text-xs font-medium uppercase tracking-wide lg:flex lg:gap-6">
@@ -210,5 +244,45 @@ export function Header({ scope, banner }: HeaderProps) {
         brand={scope.brand}
       />
     </header>
+  )
+}
+
+function SeasonalAnnouncementText({
+  className,
+  text,
+  dateLabel,
+}: {
+  className: string
+  text: string
+  dateLabel: string | null
+}) {
+  const parts = splitOnDatePlaceholder(text)
+  return (
+    <span className={className}>
+      {parts.map((part, index) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 && <strong>{dateLabel ?? ''}</strong>}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** Small gold snowflake tucked on the logo's top-right corner while the
+ *  season is live. Absolutely positioned (no layout shift), decorative. */
+function SnowflakeOrnament() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="xmas-only pointer-events-none absolute -top-2 right-0 h-3 w-3 text-[#b8901f] dark:text-[#d4af37] lg:-top-2 lg:-right-2.5 lg:h-4 lg:w-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5" />
+    </svg>
   )
 }

@@ -11,6 +11,7 @@ import { GiftCardsSection } from '#/components/storefront/GiftCardsSection'
 import { STOREFRONT_CACHE_HEADERS } from '#/lib/utils/cache-control'
 import { communityFitsInsertIndex } from '#/lib/storefront/community-fits-placement'
 import { eventsInsertIndex } from '#/lib/storefront/events-placement'
+import { SeasonalGiftLink } from '#/components/storefront/SeasonalGiftLink'
 
 export const Route = createFileRoute('/')({
   headers: () => STOREFRONT_CACHE_HEADERS,
@@ -30,6 +31,22 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   const { sections, communityFits, events, brand } = Route.useLoaderData()
+  const { seasonalTheme } = Route.useRouteContext()
+  // Christmas touches (shown by CSS only while the season is live — see
+  // lib/theme/seasonal.ts): snow over the first hero image (admin switch,
+  // off by default) and the gift-picks link right under it.
+  const firstHeroIndex = sections.findIndex(
+    (section) => section.type === 'hero' && Boolean(section.media_url),
+  )
+  const showSnow = Boolean(seasonalTheme?.snowEnabled) && firstHeroIndex >= 0
+  const giftLink =
+    seasonalTheme?.giftCollectionSlug && seasonalTheme.giftSectionTitle ? (
+      <SeasonalGiftLink
+        title={seasonalTheme.giftSectionTitle}
+        collectionSlug={seasonalTheme.giftCollectionSlug}
+      />
+    ) : null
+  const giftLinkIndex = firstHeroIndex >= 0 ? firstHeroIndex + 1 : 0
   const fitsIndex =
     communityFits.length > 0 ? communityFitsInsertIndex(sections) : -1
   const eventsIndex = events.length > 0 ? eventsInsertIndex(sections) : -1
@@ -51,10 +68,19 @@ function Home() {
             <GiftCardsSection standalone={eventsIndex < 0} />
           )}
           {index === fitsIndex && <CommunityFitsSection fits={communityFits} />}
+          {index === giftLinkIndex && giftLink}
           {index === firstGridIndex && <MySizeBar />}
-          <SectionBlock section={section} />
+          {index === firstHeroIndex && showSnow ? (
+            <div className="relative">
+              <SectionBlock section={section} />
+              <div className="xmas-snow" aria-hidden="true" />
+            </div>
+          ) : (
+            <SectionBlock section={section} />
+          )}
         </Fragment>
       ))}
+      {giftLinkIndex === sections.length && giftLink}
       {eventsIndex === sections.length && <EventsSection events={events} />}
       {giftCardsIndex === sections.length && (
         <GiftCardsSection standalone={eventsIndex < 0} />

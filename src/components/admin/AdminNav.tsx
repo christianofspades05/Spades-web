@@ -370,6 +370,21 @@ export function AdminNav({
           <Store size={17} strokeWidth={2} className="shrink-0" />
           {!collapsed && 'Online Store'}
         </a>
+        {!collapsed && (
+          <div className="mb-1 flex flex-col gap-0.5 pl-7">
+            <Link
+              to="/admin/storefront/theme"
+              onClick={onNavigate}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                pathname.startsWith('/admin/storefront/theme')
+                  ? 'bg-neutral-100 text-neutral-950'
+                  : 'text-neutral-500 hover:bg-neutral-50 hover:text-neutral-950'
+              }`}
+            >
+              Theme
+            </Link>
+          </div>
+        )}
 
         <div
           className={`flex items-center rounded-md ${
@@ -514,7 +529,8 @@ export function AdminNav({
           onClick={onNavigate}
           title={collapsed ? 'Storefront' : undefined}
           className={navLinkClassName(
-            pathname.startsWith('/admin/storefront'),
+            pathname.startsWith('/admin/storefront') &&
+              !pathname.startsWith('/admin/storefront/theme'),
             collapsed,
           )}
         >

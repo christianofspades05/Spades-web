@@ -192,7 +192,7 @@ export function ProductCard({ product }: ProductCardProps) {
             )
           )}
           {!outOfStock && onSale && (
-            <span className="absolute left-3 top-3 rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
+            <span className="sf-sale-badge absolute left-3 top-3 rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
               Sale
             </span>
           )}
@@ -203,13 +203,13 @@ export function ProductCard({ product }: ProductCardProps) {
           </p>
           {onSale ? (
             <p className="flex items-center gap-1.5 text-sm">
-              <span className="text-red-600 dark:text-red-400">
+              <span className="sf-sale-price text-red-600 dark:text-red-400">
                 {formatPrice(product.salePriceCents!)}
               </span>
               <span className="text-neutral-400 line-through dark:text-neutral-600">
                 {formatPrice(product.min_price_cents)}
               </span>
-              <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+              <span className="sf-sale-percent text-xs font-semibold text-red-600 dark:text-red-400">
                 {percentOff}% off
               </span>
             </p>

@@ -41,6 +41,17 @@ export async function insertStorefrontVisit(
   const metadata = { ...data.metadata }
   delete metadata.ab_card_sizes
   if (abCardSizes) metadata.ab_card_sizes = abCardSizes
+  // Seasonal theme the site was showing ('christmas' | 'default'), from
+  // the admin schedule and the server clock — never trusted from the
+  // request body. Fails open to 'default'.
+  const { resolveActiveThemeForBrand } =
+    await import('#/server/storefront/seasonal-theme')
+  metadata.theme =
+    data.brand === 'spades' ||
+    data.brand === 'ysrael' ||
+    data.brand === 'aspire365'
+      ? await resolveActiveThemeForBrand(data.brand)
+      : 'default'
 
   const admin = getSupabaseAdminClient()
   const { error } = await admin.from('storefront_visits').insert({

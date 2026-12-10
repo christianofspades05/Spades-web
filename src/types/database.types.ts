@@ -641,6 +641,31 @@ export interface Database {
           >
           Relationships: []
         }
+        storefront_seasonal_theme: {
+          Row: {
+            brand: ProductBrand
+            mode: 'default' | 'christmas' | 'scheduled'
+            schedule_start: string | null
+            schedule_end: string | null
+            announcement_enabled: boolean
+            announcement_text: string
+            announcement_after_text: string
+            delivery_cutoff: string | null
+            snow_enabled: boolean
+            gift_section_title: string
+            gift_collection_id: string | null
+            updated_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['storefront_seasonal_theme']['Row']
+          > & {
+            brand: ProductBrand
+          }
+          Update: Partial<
+            Database['public']['Tables']['storefront_seasonal_theme']['Row']
+          >
+          Relationships: []
+        }
         storefront_banner: {
           Row: {
             id: string

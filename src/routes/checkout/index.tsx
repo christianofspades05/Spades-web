@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
+import { currentPageTheme, withGiftNote } from '#/lib/theme/seasonal'
 import { useCart } from '#/lib/cart/CartContext'
 import { restoreCartAfterFailedPayment } from '#/server/cart/restore-after-failed-payment'
 import {
@@ -260,6 +261,9 @@ function CheckoutPage() {
     'cod' | 'online'
   >('cod')
   const [placing, setPlacing] = useState(false)
+  // Christmas "This is a gift" box (only visible while the seasonal theme
+  // is live — .xmas-only). Adds a line to the order notes; nothing else.
+  const [isGift, setIsGift] = useState(false)
   // The collapsed "apartment, landmark, postal code or notes" section opens
   // itself once any of those has a value (e.g. restored or prefilled info),
   // but never closes itself — only the shopper does that.
@@ -800,7 +804,13 @@ function CheckoutPage() {
     try {
       const placed = await placeOrder({
         data: {
-          contact: submittable,
+          contact: {
+            ...submittable,
+            orderNotes: withGiftNote(
+              submittable.orderNotes,
+              isGift && currentPageTheme() === 'christmas',
+            ),
+          },
           // With a gift card this is how the rest is paid (ignored by the
           // server when the card covers everything).
           paymentProvider:
@@ -1180,6 +1190,15 @@ function CheckoutPage() {
                   </label>
                 </div>
               </details>
+              <label className="xmas-only mt-3 flex cursor-pointer items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300">
+                <input
+                  type="checkbox"
+                  checked={isGift}
+                  onChange={(e) => setIsGift(e.target.checked)}
+                  className="h-4 w-4 rounded border-neutral-300 dark:border-neutral-700"
+                />
+                This is a gift (no price on the packing slip)
+              </label>
             </div>
           </section>
 

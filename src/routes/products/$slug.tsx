@@ -473,7 +473,9 @@ function ProductPage() {
               (displayVariant.salePriceCents != null &&
               displayVariant.salePriceCents < displayVariant.price_cents ? (
                 <p className="mt-2 text-2xl font-semibold text-red-600 dark:text-red-400">
-                  {formatPrice(displayVariant.salePriceCents)}
+                  <span className="sf-sale-price">
+                    {formatPrice(displayVariant.salePriceCents)}
+                  </span>
                   <span className="ml-2 text-base font-normal text-neutral-400 line-through dark:text-neutral-600">
                     {formatPrice(displayVariant.price_cents)}
                   </span>

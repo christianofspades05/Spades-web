@@ -53,6 +53,8 @@ import type { StorefrontBannerMessage } from '#/server/storefront/banner'
 import { resolveEmailCapturePopupEnabled } from '#/server/storefront/email-capture'
 import { resolveCardSizesKilled } from '#/server/storefront/experiments'
 import type { Currency } from '#/lib/utils/money'
+import { resolveSeasonalThemeConfig } from '#/server/storefront/seasonal-theme'
+import type { SeasonalThemeConfig } from '#/lib/theme/seasonal'
 
 const BEFORE_LOAD_IO_TIMEOUT_MS = 6000
 
@@ -65,6 +67,9 @@ export interface RootLoaderData {
   emailCapturePopupEnabled: boolean
   /** Card-sizes A/B test kill switch (everyone sees A when true). */
   cardSizesKilled: boolean
+  /** Seasonal (Christmas) theme settings; null = always default. The
+   *  schedule is evaluated in the browser — see lib/theme/seasonal.ts. */
+  seasonalTheme: SeasonalThemeConfig | null
 }
 
 export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
@@ -96,6 +101,7 @@ export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
       banner,
       emailCapturePopupEnabled,
       cardSizesKilled,
+      seasonalTheme,
     ] = await Promise.all([
       Promise.resolve(resolveGeoDefaultCurrency()).catch((err: unknown) => {
         console.error('getGeoDefaultCurrency failed:', err)
@@ -133,6 +139,14 @@ export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
           return true
         },
       ),
+      withTimeout(
+        resolveSeasonalThemeConfig(storefrontScope.brand),
+        BEFORE_LOAD_IO_TIMEOUT_MS,
+      ).catch((err: unknown) => {
+        // Can't read it: show the default theme.
+        console.error('resolveSeasonalThemeConfig failed:', err)
+        return null
+      }),
     ])
 
     return {
@@ -143,6 +157,7 @@ export const getRootLoaderData = createServerFn({ method: 'GET' }).handler(
       banner,
       emailCapturePopupEnabled,
       cardSizesKilled,
+      seasonalTheme,
     }
   },
 )

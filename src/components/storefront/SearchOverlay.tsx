@@ -277,7 +277,7 @@ export function SearchOverlay({
                       </p>
                       {onSale ? (
                         <p className="flex items-center gap-1.5 text-xs">
-                          <span className="text-red-600 dark:text-red-400">
+                          <span className="sf-sale-price text-red-600 dark:text-red-400">
                             {formatPrice(product.salePriceCents!)}
                           </span>
                           <span className="text-neutral-400 line-through dark:text-neutral-600">

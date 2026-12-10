@@ -31,8 +31,199 @@ body {
    still take precedence and are handled with their own dark: variants where
    used, this is just the inherited fallback). */
 .dark body {
-  background-color: #0a0a0a;
-  color: #f5f5f5;
+  background-color: var(--sf-bg);
+  color: var(--sf-text);
+}
+
+/* ------------------------------------------------------------------
+   Storefront theme tokens.
+
+   `default` is the regular dark Spades look (values below are exactly
+   what the site already used). `christmas` overrides them while the
+   seasonal theme is live — see src/lib/theme/seasonal.ts for how
+   <html data-season> gets set (inline head script, schedule from the
+   admin Theme page, works from the CDN cache).
+
+   The Christmas colors apply only on top of dark mode (the Spades
+   default) and never on checkout (<html data-no-palette>): checkout has
+   red error/discount text that can't sit on green. A visitor who chose
+   light mode keeps it; the announcement bar, ornament and gift touches
+   still show for them.
+
+   Contrast (WCAG AA, checked): text #F5EFE6 on bg 13.4:1, on surface
+   11.0:1; muted #B9C7BD on bg 8.7:1, on surface 7.2:1; neutral-500/600
+   stand-ins ≥5.5:1 on surface; white on red #C8102E 5.9:1 (hover
+   #A50D26 7.8:1); red on cream chip 5.2:1; gold #D4AF37 on bg 7.3:1;
+   error-text rose #FFD0D0 on surface 9.1:1. Red text never sits
+   directly on green (2.6:1 — fails): sale prices get a cream chip.
+   ------------------------------------------------------------------ */
+.dark {
+  --sf-bg: #0a0a0a;
+  --sf-surface: #171717;
+  --sf-text: #f5f5f5;
+  --sf-text-muted: #a3a3a3;
+  --sf-accent: var(--color-brand);
+  --sf-accent-hover: var(--color-brand-dark);
+  --sf-accent-2: #d4af37;
+  --sf-border: #262626;
+  --sf-badge-bg: #171717cc;
+  --sf-badge-text: #ffffff;
+  --sf-sale-bg: #dc2626;
+  --sf-sale-text: #ffffff;
+  --sf-button-bg: #ffffff;
+  --sf-button-text: #0a0a0a;
+  --sf-button-hover: var(--color-brand);
+  --sf-focus-ring: #ffffff;
+}
+
+html.dark[data-season='christmas']:not([data-no-palette]) {
+  --sf-bg: #0f2a1d;
+  --sf-surface: #143a28;
+  --sf-text: #f5efe6;
+  --sf-text-muted: #b9c7bd;
+  --sf-accent: #c8102e;
+  --sf-accent-hover: #a50d26;
+  --sf-accent-2: #d4af37;
+  --sf-border: #1d4a33;
+  --sf-badge-bg: #0f2a1dcc;
+  --sf-badge-text: #f5efe6;
+  --sf-sale-bg: #c8102e;
+  --sf-sale-text: #ffffff;
+  --sf-button-bg: #c8102e;
+  --sf-button-text: #ffffff;
+  --sf-button-hover: #a50d26;
+  --sf-focus-ring: #d4af37;
+
+  /* Re-point Tailwind's palette (every utility reads these variables) so
+     existing dark: classes pick up the theme without touching layouts. */
+  --color-brand: var(--sf-accent);
+  --color-brand-dark: var(--sf-accent-hover);
+  --color-white: var(--sf-text);
+  --color-neutral-50: #f8f4ec;
+  --color-neutral-100: #efeae0;
+  --color-neutral-200: #e6e3da;
+  --color-neutral-300: #d6dcd5;
+  --color-neutral-400: var(--sf-text-muted);
+  --color-neutral-500: #a9baae;
+  --color-neutral-600: #9db0a3;
+  --color-neutral-700: #2b5c42;
+  --color-neutral-800: var(--sf-border);
+  --color-neutral-900: var(--sf-surface);
+  --color-neutral-950: var(--sf-bg);
+  /* Dark-mode error/warning text: a pale rose instead of red on green. */
+  --color-red-300: #ffd0d0;
+  --color-red-400: #ffd0d0;
+  --color-red-500: #ffd0d0;
+}
+
+/* Buttons: red with white text, slightly darker red on hover. In dark
+   mode every primary button/active chip is `dark:bg-white`. */
+html.dark[data-season='christmas']:not([data-no-palette]) .dark\:bg-white {
+  background-color: var(--sf-button-bg);
+  color: var(--sf-button-text);
+}
+html.dark[data-season='christmas']:not([data-no-palette])
+  .dark\:bg-white:not(:disabled):hover,
+html.dark[data-season='christmas']:not([data-no-palette])
+  .dark\:hover\:bg-brand:not(:disabled):hover {
+  background-color: var(--sf-button-hover);
+  color: var(--sf-button-text);
+}
+html.dark[data-season='christmas']:not([data-no-palette])
+  .dark\:bg-white:disabled {
+  background-color: #2b5c42;
+  color: var(--sf-text-muted);
+}
+html.dark[data-season='christmas']:not([data-no-palette]) :focus-visible {
+  outline: 2px solid var(--sf-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Sale price: red on a cream chip (never red text on green); "% off" in
+   gold; Sale badge in the accent red. */
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-sale-price {
+  width: fit-content;
+  border-radius: 0.25rem;
+  background-color: var(--sf-text);
+  padding: 0 0.3em;
+  color: var(--sf-accent);
+  font-weight: 600;
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-sale-percent {
+  color: var(--sf-accent-2);
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-sale-badge {
+  background-color: var(--sf-sale-bg);
+  color: var(--sf-sale-text);
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-header-bar {
+  border-bottom-color: color-mix(in srgb, var(--sf-accent-2) 45%, transparent);
+}
+
+/* ---- Seasonal pieces: always server-rendered, shown only in season ---- */
+html:not([data-season='christmas']) .xmas-only {
+  display: none;
+}
+html[data-season='christmas'] .xmas-replaced {
+  display: none;
+}
+html[data-xmas-cutoff='passed'] .xmas-before-cutoff,
+html:not([data-xmas-cutoff='passed']) .xmas-after-cutoff {
+  display: none;
+}
+
+/* Falling snow on the home hero: CSS only, off unless the admin turns it
+   on (then the element is rendered at all), hidden on mobile and for
+   reduced motion. Compositor-only transform animation, absolutely
+   positioned — no layout shift, product photos untouched. */
+.xmas-snow {
+  display: none;
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  html[data-season='christmas'] .xmas-snow {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .xmas-snow::before,
+  .xmas-snow::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    will-change: transform;
+  }
+  .xmas-snow::before {
+    top: -240px;
+    height: calc(100% + 240px);
+    background-image:
+      radial-gradient(3px 3px at 30px 40px, #fffc 50%, transparent 51%),
+      radial-gradient(2px 2px at 110px 150px, #fffb 50%, transparent 51%),
+      radial-gradient(3px 3px at 190px 90px, #fffa 50%, transparent 51%);
+    background-size: 240px 240px;
+    animation: xmas-snowfall-a 16s linear infinite;
+  }
+  .xmas-snow::after {
+    top: -160px;
+    height: calc(100% + 160px);
+    background-image:
+      radial-gradient(2px 2px at 70px 20px, #fff9 50%, transparent 51%),
+      radial-gradient(2px 2px at 140px 110px, #fff8 50%, transparent 51%);
+    background-size: 160px 160px;
+    animation: xmas-snowfall-b 11s linear infinite;
+  }
+}
+@keyframes xmas-snowfall-a {
+  to {
+    transform: translateY(240px);
+  }
+}
+@keyframes xmas-snowfall-b {
+  to {
+    transform: translateY(160px);
+  }
 }
 
 /* Mobile bottom tab bar (ff_bottom_nav, MobileTabBar.tsx): keep the end of
