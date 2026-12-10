@@ -14,7 +14,9 @@ vi.mock('./registry', () => ({
   IMPLEMENTED_MARKETPLACES: ['shopee', 'tiktok_shop', 'lazada'],
 }))
 
-const FAR_FUTURE = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()
+const FAR_FUTURE = new Date(
+  Date.now() + 365 * 24 * 60 * 60 * 1000,
+).toISOString()
 
 interface FakeConnectionRow {
   id: string
@@ -35,6 +37,8 @@ interface FakeMappingRow {
   external_variant_id: string
   external_product_id: string | null
   variant_id: string
+  sync_status?: string | null
+  last_pushed_quantity?: number | null
 }
 
 /** Real Map-backed fake, tracking every query so batching can be asserted
@@ -49,7 +53,12 @@ function fakeAdmin(fixture: {
   mappingsUpdated: string[]
 }) {
   const syncLogs: Record<string, unknown>[] = []
-  const calls = { inventoryIn: 0, variantsIn: 0, connectionSelect: 0 }
+  const calls = {
+    inventoryIn: 0,
+    variantsIn: 0,
+    connectionSelect: 0,
+    mappingPages: 0,
+  }
 
   return {
     syncLogs,
@@ -72,7 +81,24 @@ function fakeAdmin(fixture: {
       if (table === 'marketplace_product_mappings') {
         return {
           select: () => ({
-            eq: async () => ({ data: fixture.mappings, error: null }),
+            // Awaited directly (price push) or paged via .order().range()
+            // (inventory push) — both shapes supported, and the paged one
+            // honours the range so >1000-row paging is really exercised.
+            eq: () => {
+              const all = { data: fixture.mappings, error: null }
+              return {
+                then: (resolve: (v: typeof all) => unknown) => resolve(all),
+                order: () => ({
+                  range: async (from: number, to: number) => {
+                    calls.mappingPages++
+                    return {
+                      data: fixture.mappings.slice(from, to + 1),
+                      error: null,
+                    }
+                  },
+                }),
+              }
+            },
           }),
           update: (payload: Record<string, unknown>) => ({
             eq: async (_col: string, id: string) => {
@@ -350,7 +376,9 @@ describe('pushInventoryForAllProducts — success logging suppressed, failures p
       mappingsUpdated: [],
     })
     mockGetSupabaseAdminClient.mockReturnValue(admin)
-    mockGetAdapter.mockReturnValue({ pushInventory: vi.fn(async () => undefined) })
+    mockGetAdapter.mockReturnValue({
+      pushInventory: vi.fn(async () => undefined),
+    })
 
     await pushInventoryForAllProducts('shopee' as never)
 
@@ -430,7 +458,9 @@ describe('pushInventoryForAllProducts — success logging suppressed, failures p
     }
     const syncLogs: Record<string, unknown>[] = []
     mockGetSupabaseAdminClient.mockReturnValue(admin)
-    mockGetAdapter.mockReturnValue({ pushInventory: vi.fn(async () => undefined) })
+    mockGetAdapter.mockReturnValue({
+      pushInventory: vi.fn(async () => undefined),
+    })
 
     await pushInventoryForVariant('v1')
 
@@ -557,7 +587,10 @@ describe('pushPriceForAllProducts — batched variant reads', () => {
         external_variant_id: `ext-v${i}`,
       }),
     )
-    const variantsById: Record<string, { price_cents: number; product_id: string }> = {}
+    const variantsById: Record<
+      string,
+      { price_cents: number; product_id: string }
+    > = {}
     mappings.forEach((_, i) => {
       variantsById[`v${i}`] = { price_cents: 1000, product_id: `p${i}` }
     })
@@ -593,7 +626,9 @@ describe('pushPriceForAllProducts — batched variant reads', () => {
       mappingsUpdated: [],
     })
     mockGetSupabaseAdminClient.mockReturnValue(admin)
-    mockGetAdapter.mockReturnValue({ updatePrice: vi.fn(async () => undefined) })
+    mockGetAdapter.mockReturnValue({
+      updatePrice: vi.fn(async () => undefined),
+    })
 
     await pushPriceForAllProducts('shopee' as never)
 
@@ -635,7 +670,11 @@ describe('pushPriceForAllProducts — batched variant reads', () => {
         if (table === 'marketplace_connections') {
           return {
             select: () => ({
-              eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: connection, error: null }) }) }),
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({ data: connection, error: null }),
+                }),
+              }),
             }),
           }
         }
@@ -664,7 +703,11 @@ describe('pushPriceForAllProducts — batched variant reads', () => {
           }
         }
         if (table === 'discounts') {
-          return { select: () => ({ eq: () => ({ eq: async () => ({ data: [], error: null }) }) }) }
+          return {
+            select: () => ({
+              eq: () => ({ eq: async () => ({ data: [], error: null }) }),
+            }),
+          }
         }
         if (table === 'sync_logs') {
           return {
@@ -678,7 +721,9 @@ describe('pushPriceForAllProducts — batched variant reads', () => {
       },
     }
     mockGetSupabaseAdminClient.mockReturnValue(admin)
-    mockGetAdapter.mockReturnValue({ updatePrice: vi.fn(async () => undefined) })
+    mockGetAdapter.mockReturnValue({
+      updatePrice: vi.fn(async () => undefined),
+    })
 
     await pushPriceForProducts('shopee' as never, ['p1'])
 
@@ -758,7 +803,9 @@ describe('getExistingExternalOrderIds — batched existing-order lookup', () => 
       fakeOrdersAdmin({ existingIds: [], queryCount, throwOnQuery: true }),
     )
 
-    const result = await getExistingExternalOrderIds('shopee' as never, ['SN-1'])
+    const result = await getExistingExternalOrderIds('shopee' as never, [
+      'SN-1',
+    ])
 
     expect(result).toEqual(new Set())
   })
@@ -769,7 +816,9 @@ describe('getExistingExternalOrderIds — batched existing-order lookup', () => 
       throw new Error('no admin client available')
     })
 
-    const result = await getExistingExternalOrderIds('shopee' as never, ['SN-1'])
+    const result = await getExistingExternalOrderIds('shopee' as never, [
+      'SN-1',
+    ])
 
     expect(result).toEqual(new Set())
   })
@@ -801,7 +850,9 @@ describe('pullOrdersForMarketplace — wires the batched existence lookup into t
           return {
             select: () => ({
               eq: () => ({
-                eq: () => ({ maybeSingle: async () => ({ data: connection, error: null }) }),
+                eq: () => ({
+                  maybeSingle: async () => ({ data: connection, error: null }),
+                }),
               }),
             }),
           }
@@ -812,7 +863,10 @@ describe('pullOrdersForMarketplace — wires the batched existence lookup into t
               eq: () => ({
                 in: async () => {
                   queryCount.count++
-                  return { data: [{ external_order_id: 'SN-EXISTING' }], error: null }
+                  return {
+                    data: [{ external_order_id: 'SN-EXISTING' }],
+                    error: null,
+                  }
                 },
               }),
             }),
@@ -827,13 +881,21 @@ describe('pullOrdersForMarketplace — wires the batched existence lookup into t
     mockGetSupabaseAdminClient.mockReturnValue(admin)
 
     let receivedOptions:
-      | { filterExistingExternalOrderIds?: (ids: string[]) => Promise<Set<string>> }
+      | {
+          filterExistingExternalOrderIds?: (
+            ids: string[],
+          ) => Promise<Set<string>>
+        }
       | undefined
     mockGetAdapter.mockReturnValue({
       pullOrders: async (
         _conn: unknown,
         _since: unknown,
-        options?: { filterExistingExternalOrderIds?: (ids: string[]) => Promise<Set<string>> },
+        options?: {
+          filterExistingExternalOrderIds?: (
+            ids: string[],
+          ) => Promise<Set<string>>
+        },
       ) => {
         receivedOptions = options
         return []
@@ -842,7 +904,9 @@ describe('pullOrdersForMarketplace — wires the batched existence lookup into t
 
     await pullOrdersForMarketplace('shopee' as never, new Date(0))
 
-    expect(receivedOptions?.filterExistingExternalOrderIds).toBeTypeOf('function')
+    expect(receivedOptions?.filterExistingExternalOrderIds).toBeTypeOf(
+      'function',
+    )
     const resolved = await receivedOptions?.filterExistingExternalOrderIds?.([
       'SN-EXISTING',
       'SN-NEW',
@@ -880,7 +944,10 @@ describe('pullOrdersForMarketplace — batches the existing-order lookup', () =>
             select: () => ({
               eq: () => ({
                 eq: () => ({
-                  maybeSingle: async () => ({ data: FAKE_CONNECTION, error: null }),
+                  maybeSingle: async () => ({
+                    data: FAKE_CONNECTION,
+                    error: null,
+                  }),
                 }),
               }),
             }),
@@ -938,7 +1005,10 @@ describe('pullOrdersForMarketplace — batches the existing-order lookup', () =>
       }),
     })
 
-    const result = await pullOrdersForMarketplace('shopee' as never, new Date(0))
+    const result = await pullOrdersForMarketplace(
+      'shopee' as never,
+      new Date(0),
+    )
 
     expect(ordersQueryCount.count).toBe(1)
     expect(result).toEqual({ scanned: 3, imported: 0, failed: 0 })
@@ -951,9 +1021,14 @@ describe('pullReturnsForMarketplace — batches the per-return lookups', () => {
     mockGetAdapter.mockReset()
   })
 
-  it('resolves every return\'s order, order_items, and existing-return check via one batched query each, not one per return', async () => {
+  it("resolves every return's order, order_items, and existing-return check via one batched query each, not one per return", async () => {
     const { pullReturnsForMarketplace } = await freshModule()
-    const queryCounts = { orders: 0, orderItems: 0, returnsSelect: 0, returnsInsert: 0 }
+    const queryCounts = {
+      orders: 0,
+      orderItems: 0,
+      returnsSelect: 0,
+      returnsInsert: 0,
+    }
     const admin = {
       from(table: string) {
         if (table === 'marketplace_connections') {
@@ -961,7 +1036,10 @@ describe('pullReturnsForMarketplace — batches the per-return lookups', () => {
             select: () => ({
               eq: () => ({
                 eq: () => ({
-                  maybeSingle: async () => ({ data: FAKE_CONNECTION, error: null }),
+                  maybeSingle: async () => ({
+                    data: FAKE_CONNECTION,
+                    error: null,
+                  }),
                 }),
               }),
             }),
@@ -1059,7 +1137,10 @@ describe('pullReturnsForMarketplace — batches the per-return lookups', () => {
       ],
     })
 
-    const result = await pullReturnsForMarketplace('shopee' as never, new Date(0))
+    const result = await pullReturnsForMarketplace(
+      'shopee' as never,
+      new Date(0),
+    )
 
     expect(queryCounts.orders).toBe(1)
     expect(queryCounts.orderItems).toBe(1)
@@ -1206,5 +1287,140 @@ describe('reconcilePlatformFees', () => {
         },
       },
     ])
+  })
+})
+
+describe('inventory push — paging, changed-only, zeros first, log once', () => {
+  beforeEach(() => {
+    mockGetSupabaseAdminClient.mockReset()
+    mockGetAdapter.mockReset()
+  })
+
+  function setup(
+    mappings: FakeMappingRow[],
+    inventoryByVariantId: Record<string, number>,
+    pushInventory: (...args: unknown[]) => Promise<void> = async () =>
+      undefined,
+  ) {
+    const mappingUpdates: Record<string, unknown>[] = []
+    const mappingsUpdated: string[] = []
+    const admin = fakeAdmin({
+      connection: fakeConnection(),
+      mappings,
+      inventoryByVariantId,
+      variantsById: {},
+      mappingUpdates,
+      mappingsUpdated,
+    })
+    const push = vi.fn(pushInventory)
+    mockGetSupabaseAdminClient.mockReturnValue(admin)
+    mockGetAdapter.mockReturnValue({ pushInventory: push })
+    return { admin, push, mappingUpdates, mappingsUpdated }
+  }
+
+  it('pushes every mapping past the 1,000-row cap', async () => {
+    const { pushInventoryForAllProducts } = await freshModule()
+    const mappings = Array.from({ length: 1102 }, (_, i) =>
+      fakeMapping({ id: `m${i}`, variant_id: `v${i}` }),
+    )
+    const { admin, push } = setup(mappings, {})
+
+    const result = await pushInventoryForAllProducts('shopee' as never)
+
+    expect(result.attempted).toBe(1102)
+    expect(push).toHaveBeenCalledTimes(1102)
+    expect(admin.calls.mappingPages).toBe(2)
+  })
+
+  it('changed-only push skips up-to-date and errored mappings, pushes the rest', async () => {
+    const { pushChangedInventory } = await freshModule()
+    const { push, mappingsUpdated } = setup(
+      [
+        // stock 10 -> marketplace 7, already pushed 7: skip
+        fakeMapping({ id: 'same', variant_id: 'v1', last_pushed_quantity: 7 }),
+        // stock 5 -> 2, last pushed 4: push
+        fakeMapping({
+          id: 'changed',
+          variant_id: 'v2',
+          last_pushed_quantity: 4,
+        }),
+        // in error: left for the full reconcile
+        fakeMapping({
+          id: 'broken',
+          variant_id: 'v3',
+          last_pushed_quantity: 9,
+          sync_status: 'error',
+        }),
+      ],
+      { v1: 10, v2: 5, v3: 1 },
+    )
+
+    const result = await pushChangedInventory('shopee' as never)
+
+    expect(result).toEqual({ checked: 3, pushed: 1, soldOut: 0 })
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push.mock.calls[0][3]).toBe(2)
+    expect(mappingsUpdated).toEqual(['changed'])
+  })
+
+  it('a low-stock variant (≤ 3 available) is pushed as 0, and sold-out pushes go first', async () => {
+    const { pushChangedInventory } = await freshModule()
+    const { push } = setup(
+      [
+        fakeMapping({ id: 'a', variant_id: 'v1', last_pushed_quantity: 1 }),
+        fakeMapping({ id: 'b', variant_id: 'v2', last_pushed_quantity: 0 }),
+        fakeMapping({ id: 'c', variant_id: 'v3', last_pushed_quantity: 5 }),
+      ],
+      { v1: 20, v2: 8, v3: 3 },
+    )
+
+    const result = await pushChangedInventory('shopee' as never)
+
+    expect(result.soldOut).toBe(1)
+    // v3 (3 available -> 0) is started before the others.
+    expect(push.mock.calls[0][2]).toBe('ext-variant-1')
+    expect(push.mock.calls.map((c) => c[3])).toEqual([0, 17, 5])
+  })
+
+  it('logs a failing mapping once per run (not per attempt), and not again while it stays in error', async () => {
+    const { pushInventoryForAllProducts } = await freshModule()
+    const failing = async () => {
+      throw new Error('system error')
+    }
+    const first = setup(
+      [fakeMapping({ id: 'm1', variant_id: 'v1' })],
+      { v1: 9 },
+      failing,
+    )
+    await pushInventoryForAllProducts('shopee' as never)
+    expect(
+      first.admin.syncLogs.filter((l) => l.status === 'failed'),
+    ).toHaveLength(1)
+
+    const { pushInventoryForAllProducts: again } = await freshModule()
+    const second = setup(
+      [fakeMapping({ id: 'm1', variant_id: 'v1', sync_status: 'error' })],
+      { v1: 9 },
+      failing,
+    )
+    await again('shopee' as never)
+    expect(second.admin.syncLogs).toHaveLength(0)
+    expect(second.mappingUpdates.some((u) => u.sync_status === 'error')).toBe(
+      true,
+    )
+  }, 10000)
+
+  it('a mapping recovering from error logs one success row', async () => {
+    const { pushInventoryForAllProducts } = await freshModule()
+    const { admin } = setup(
+      [fakeMapping({ id: 'm1', variant_id: 'v1', sync_status: 'error' })],
+      { v1: 9 },
+    )
+    await pushInventoryForAllProducts('shopee' as never)
+    expect(admin.syncLogs).toHaveLength(1)
+    expect(admin.syncLogs[0]).toMatchObject({
+      status: 'success',
+      detail: { mappingId: 'm1', recovered: true },
+    })
   })
 })

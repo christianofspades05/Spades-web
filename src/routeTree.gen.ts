@@ -112,6 +112,7 @@ import { Route as ApiCronSyncChannelsDailyRouteImport } from './routes/api/cron/
 import { Route as ApiCronSyncChannelsPullOrdersRouteImport } from './routes/api/cron/sync-channels-pull-orders'
 import { Route as ApiCronSyncExchangeRatesRouteImport } from './routes/api/cron/sync-exchange-rates'
 import { Route as ApiCronSyncGrossProfitToSheetRouteImport } from './routes/api/cron/sync-gross-profit-to-sheet'
+import { Route as ApiCronSyncInventoryRouteImport } from './routes/api/cron/sync-inventory'
 import { Route as ApiFeedProductsRouteImport } from './routes/api/feed/products'
 import { Route as ApiTrackCheckoutRouteImport } from './routes/api/track/checkout'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
@@ -659,6 +660,11 @@ const ApiCronSyncGrossProfitToSheetRoute =
     path: '/api/cron/sync-gross-profit-to-sheet',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiCronSyncInventoryRoute = ApiCronSyncInventoryRouteImport.update({
+  id: '/api/cron/sync-inventory',
+  path: '/api/cron/sync-inventory',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFeedProductsRoute = ApiFeedProductsRouteImport.update({
   id: '/api/feed/products',
   path: '/api/feed/products',
@@ -802,6 +808,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/sync-channels-pull-orders': typeof ApiCronSyncChannelsPullOrdersRoute
   '/api/cron/sync-exchange-rates': typeof ApiCronSyncExchangeRatesRoute
   '/api/cron/sync-gross-profit-to-sheet': typeof ApiCronSyncGrossProfitToSheetRoute
+  '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
@@ -916,6 +923,7 @@ export interface FileRoutesByTo {
   '/api/cron/sync-channels-pull-orders': typeof ApiCronSyncChannelsPullOrdersRoute
   '/api/cron/sync-exchange-rates': typeof ApiCronSyncExchangeRatesRoute
   '/api/cron/sync-gross-profit-to-sheet': typeof ApiCronSyncGrossProfitToSheetRoute
+  '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
@@ -1034,6 +1042,7 @@ export interface FileRoutesById {
   '/api/cron/sync-channels-pull-orders': typeof ApiCronSyncChannelsPullOrdersRoute
   '/api/cron/sync-exchange-rates': typeof ApiCronSyncExchangeRatesRoute
   '/api/cron/sync-gross-profit-to-sheet': typeof ApiCronSyncGrossProfitToSheetRoute
+  '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
@@ -1153,6 +1162,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-channels-pull-orders'
     | '/api/cron/sync-exchange-rates'
     | '/api/cron/sync-gross-profit-to-sheet'
+    | '/api/cron/sync-inventory'
     | '/api/feed/products'
     | '/api/track/checkout'
     | '/api/webhooks/paypal'
@@ -1267,6 +1277,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-channels-pull-orders'
     | '/api/cron/sync-exchange-rates'
     | '/api/cron/sync-gross-profit-to-sheet'
+    | '/api/cron/sync-inventory'
     | '/api/feed/products'
     | '/api/track/checkout'
     | '/api/webhooks/paypal'
@@ -1384,6 +1395,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-channels-pull-orders'
     | '/api/cron/sync-exchange-rates'
     | '/api/cron/sync-gross-profit-to-sheet'
+    | '/api/cron/sync-inventory'
     | '/api/feed/products'
     | '/api/track/checkout'
     | '/api/webhooks/paypal'
@@ -1459,6 +1471,7 @@ export interface RootRouteChildren {
   ApiCronSyncChannelsPullOrdersRoute: typeof ApiCronSyncChannelsPullOrdersRoute
   ApiCronSyncExchangeRatesRoute: typeof ApiCronSyncExchangeRatesRoute
   ApiCronSyncGrossProfitToSheetRoute: typeof ApiCronSyncGrossProfitToSheetRoute
+  ApiCronSyncInventoryRoute: typeof ApiCronSyncInventoryRoute
   ApiFeedProductsRoute: typeof ApiFeedProductsRoute
   ApiTrackCheckoutRoute: typeof ApiTrackCheckoutRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
@@ -2196,6 +2209,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronSyncGrossProfitToSheetRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/sync-inventory': {
+      id: '/api/cron/sync-inventory'
+      path: '/api/cron/sync-inventory'
+      fullPath: '/api/cron/sync-inventory'
+      preLoaderRoute: typeof ApiCronSyncInventoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/feed/products': {
       id: '/api/feed/products'
       path: '/api/feed/products'
@@ -2481,6 +2501,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronSyncChannelsPullOrdersRoute: ApiCronSyncChannelsPullOrdersRoute,
   ApiCronSyncExchangeRatesRoute: ApiCronSyncExchangeRatesRoute,
   ApiCronSyncGrossProfitToSheetRoute: ApiCronSyncGrossProfitToSheetRoute,
+  ApiCronSyncInventoryRoute: ApiCronSyncInventoryRoute,
   ApiFeedProductsRoute: ApiFeedProductsRoute,
   ApiTrackCheckoutRoute: ApiTrackCheckoutRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,

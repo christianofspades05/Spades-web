@@ -7,6 +7,7 @@
  */
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { getErrorMessage } from '#/lib/utils/errors'
+import { chunkArray, fetchAllRows } from '#/lib/utils/paginate'
 import {
   getActiveAutomaticDiscountsFresh,
   resolveSalePrices,
@@ -155,6 +156,17 @@ interface MappingRow {
   marketplace_connection_id: string
   external_variant_id: string
   external_product_id: string | null
+  // Optional so older callers that don't select them still type-check.
+  // sync_status lets a push that keeps failing log once (when it first
+  // breaks) instead of on every scheduled retry — see pushOneMapping.
+  sync_status?: string | null
+  last_pushed_quantity?: number | null
+}
+
+/** What a marketplace should show for a given website-available count.
+ *  Exported so the cron/tests compute the same number pushOneMapping pushes. */
+export function marketplaceQuantityFor(rawQuantity: number): number {
+  return applyStockBuffer(rawQuantity)
 }
 
 async function pushOneMapping(
@@ -179,14 +191,23 @@ async function pushOneMapping(
   // the variant — a mapping created before that id was tracked (or one
   // that still needs reconnecting) can't be pushed at all. Fail clearly
   // instead of calling the API with a broken path.
+  const alreadyFailing = mapping.sync_status === 'error'
+  // A staff "Sync now" click (force) always logs, so they see the result.
+  const logFailure = !alreadyFailing || Boolean(options?.force)
+
   if (!mapping.external_product_id) {
-    await logSync(
-      connection.marketplace,
-      'push_inventory',
-      'failed',
-      { mappingId: mapping.id },
-      'No TikTok product id on file for this mapping — reconnect this product (Connect existing, or Auto-connect by title/SKU) to fix inventory sync.',
-    )
+    // Logged once, when the mapping first goes into error — a mapping with
+    // no product id fails the same way on every scheduled run, and logging
+    // it each time buried real failures under the same 81 rows a day.
+    if (logFailure) {
+      await logSync(
+        connection.marketplace,
+        'push_inventory',
+        'failed',
+        { mappingId: mapping.id },
+        'No TikTok product id on file for this mapping — reconnect this product (Connect existing, or Auto-connect by title/SKU) to fix inventory sync.',
+      )
+    }
     await admin
       .from('marketplace_product_mappings')
       .update({ sync_status: 'error' })
@@ -195,6 +216,7 @@ async function pushOneMapping(
   }
 
   const adapter = getAdapter(connection.marketplace)
+  let lastError = ''
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
@@ -220,28 +242,38 @@ async function pushOneMapping(
       // (a real-time sale via pushInventoryForVariant, or an admin "sync
       // now"/"force" click) still gets one, unchanged — logSuccess
       // defaults to true.
-      if (options?.logSuccess ?? true) {
+      // A mapping recovering from an error always gets a success row (even
+      // in a bulk run), so sync_logs shows when a failure was resolved.
+      if ((options?.logSuccess ?? true) || alreadyFailing) {
         await logSync(connection.marketplace, 'push_inventory', 'success', {
           mappingId: mapping.id,
           quantity,
           attempt,
+          ...(alreadyFailing ? { recovered: true } : {}),
         })
       }
       return
     } catch (err) {
-      await logSync(
-        connection.marketplace,
-        'push_inventory',
-        'failed',
-        { mappingId: mapping.id, quantity, attempt },
-        getErrorMessage(err),
-      )
+      lastError = getErrorMessage(err)
       if (attempt < MAX_ATTEMPTS) {
         await sleep(BASE_RETRY_DELAY_MS * 2 ** (attempt - 1))
       }
     }
   }
 
+  // One row per failing mapping, after every retry is used up — not one per
+  // attempt (which tripled the count), and not again on later scheduled
+  // runs while it stays broken. The mapping's sync_status='error' is the
+  // standing record until a push succeeds (which logs `recovered: true`).
+  if (logFailure) {
+    await logSync(
+      connection.marketplace,
+      'push_inventory',
+      'failed',
+      { mappingId: mapping.id, quantity, attempts: MAX_ATTEMPTS },
+      lastError,
+    )
+  }
   await admin
     .from('marketplace_product_mappings')
     .update({ sync_status: 'error' })
@@ -273,7 +305,7 @@ export async function pushInventoryForVariant(
   const { data: mappings, error: mappingsError } = await admin
     .from('marketplace_product_mappings')
     .select(
-      'id, marketplace_connection_id, external_variant_id, external_product_id',
+      'id, marketplace_connection_id, external_variant_id, external_product_id, sync_status',
     )
     .eq('variant_id', variantId)
   if (mappingsError) throw mappingsError
@@ -296,73 +328,146 @@ export async function pushInventoryForVariant(
   }
 }
 
+interface InventoryPushItem {
+  mapping: MappingRow & { variant_id: string }
+  rawQuantity: number
+  targetQuantity: number
+}
+
 /**
- * Re-pushes every mapping for a marketplace — used by the reconcile cron
- * (respects inventory_sync_enabled, the normal opt-in gate) and the admin
- * "Sync all products" button (force:true — a deliberate manual click,
- * same reasoning as syncProductNow's single-item force).
+ * Every mapping for one connection, paired with its variant's current
+ * available stock and the quantity the marketplace should show. Mappings
+ * are paged (.range) — an unpaged select silently stops at PostgREST's
+ * 1,000-row cap, which is exactly how ~100 mappings per channel went
+ * un-pushed for weeks once Shopee/TikTok passed 1,000 mappings each.
  */
-export async function pushInventoryForAllProducts(
-  marketplace: MarketplaceName,
-  options?: { force?: boolean },
-): Promise<{ attempted: number }> {
+async function loadInventoryPushItems(
+  connection: MarketplaceConnection,
+): Promise<InventoryPushItem[]> {
   const admin = getSupabaseAdminClient()
-  const connection = await getActiveConnection(marketplace)
-  if (!connection) throw new MarketplaceNotConnectedError(marketplace)
+  const mappings = await fetchAllRows<MappingRow & { variant_id: string }>(
+    (offset) =>
+      admin
+        .from('marketplace_product_mappings')
+        .select(
+          'id, marketplace_connection_id, external_variant_id, external_product_id, variant_id, sync_status, last_pushed_quantity',
+        )
+        .eq('marketplace_connection_id', connection.id)
+        .order('id')
+        .range(offset, offset + 999),
+  )
 
-  const { data: mappings, error } = await admin
-    .from('marketplace_product_mappings')
-    .select(
-      'id, marketplace_connection_id, external_variant_id, external_product_id, variant_id',
-    )
-    .eq('marketplace_connection_id', connection.id)
-  if (error) throw error
-
-  // Batched ahead of the loop instead of one inventory SELECT per mapping —
-  // at today's catalog size (1,929 mappings) that was 1,929 individual
-  // round trips for data this single .in() sweep (chunked, same reasoning
-  // as pushPriceForProducts' CHUNK_SIZE below) gets in a handful. Same
-  // .eq('variant_id', ...).maybeSingle() semantics per mapping are
-  // preserved exactly: a variant_id absent from `inventory` still resolves
-  // to 0 via the same `?? 0` fallback, and a duplicate variant_id across
-  // mappings just reads the same map entry twice, identical to two
-  // separate live SELECTs returning the same row.
-  const CHUNK_SIZE = 200
+  // Batched ahead of the loop instead of one inventory SELECT per mapping,
+  // chunked so the .in() list never gets long enough to be rejected (see
+  // the postgrest-large-in-filter note). A variant with no inventory row
+  // counts as 0, same as pushInventoryForVariant's `?? 0`.
   const uniqueVariantIds = Array.from(
     new Set(mappings.map((m) => m.variant_id)),
   )
   const inventoryByVariantId = new Map<string, number>()
-  for (let i = 0; i < uniqueVariantIds.length; i += CHUNK_SIZE) {
+  for (const ids of chunkArray(uniqueVariantIds, 200)) {
     const { data: batch, error: inventoryError } = await admin
       .from('inventory')
       .select('variant_id, quantity_available')
-      .in('variant_id', uniqueVariantIds.slice(i, i + CHUNK_SIZE))
+      .in('variant_id', ids)
     if (inventoryError) throw inventoryError
     for (const row of batch) {
       inventoryByVariantId.set(row.variant_id, row.quantity_available)
     }
   }
 
+  return mappings.map((mapping) => {
+    const rawQuantity = inventoryByVariantId.get(mapping.variant_id) ?? 0
+    return {
+      mapping,
+      rawQuantity,
+      targetQuantity: marketplaceQuantityFor(rawQuantity),
+    }
+  })
+}
+
+/** Sold-out first: a variant that just hit 0 is the one that can oversell,
+ *  so its 0 goes out before any other change in the same run. */
+function zerosFirst(items: InventoryPushItem[]): InventoryPushItem[] {
+  return [...items].sort(
+    (a, b) => Number(a.targetQuantity !== 0) - Number(b.targetQuantity !== 0),
+  )
+}
+
+async function pushInventoryItems(
+  connection: MarketplaceConnection,
+  items: InventoryPushItem[],
+  options?: { force?: boolean },
+): Promise<void> {
   // Concurrent, not one mapping at a time — sequential pushes over a
-  // catalog this size (hundreds of mappings, each a real marketplace API
-  // call + a DB write) run well past a serverless function's time limit
-  // and the whole request gets killed mid-run, the same class of problem
-  // mapWithConcurrency already exists to fix for autoConnectProductsBySku's
-  // remote-detail fetches.
+  // catalog this size run well past a serverless function's time limit.
+  // mapWithConcurrency hands items out in order, so zerosFirst's ordering
+  // is preserved in when each push starts.
   await mapWithConcurrency(
-    mappings,
+    zerosFirst(items),
     DETAIL_FETCH_CONCURRENCY,
-    async (mapping) => {
-      await pushOneMapping(
-        connection,
-        mapping,
-        inventoryByVariantId.get(mapping.variant_id) ?? 0,
-        { ...options, logSuccess: false },
-      )
+    async (item) => {
+      await pushOneMapping(connection, item.mapping, item.rawQuantity, {
+        ...options,
+        logSuccess: false,
+      })
     },
   )
+}
 
-  return { attempted: mappings.length }
+/**
+ * Re-pushes every mapping for a marketplace — used by the daily cron and the
+ * frequent "full" reconcile (respects inventory_sync_enabled, the normal
+ * opt-in gate) and the admin "Sync all products" button (force:true — a
+ * deliberate manual click, same reasoning as syncProductNow's single-item
+ * force). Includes mappings already in error, so they get retried here.
+ */
+export async function pushInventoryForAllProducts(
+  marketplace: MarketplaceName,
+  options?: { force?: boolean },
+): Promise<{ attempted: number }> {
+  const connection = await getActiveConnection(marketplace)
+  if (!connection) throw new MarketplaceNotConnectedError(marketplace)
+
+  const items = await loadInventoryPushItems(connection)
+  await pushInventoryItems(connection, items, options)
+  return { attempted: items.length }
+}
+
+/**
+ * Pushes only mappings whose marketplace quantity is out of date — what
+ * should be showing now differs from what was last pushed. Run every
+ * minute or so (and right after each order pull), this is how a sale on
+ * any channel (website checkout, a TikTok/Shopee order import, a cancel or
+ * a staff edit) reaches the other channels quickly, without every
+ * stock-changing code path having to remember to push. Cheap when nothing
+ * changed: a few DB reads and zero marketplace calls.
+ *
+ * Mappings already in error are skipped here and left to the full
+ * reconcile (pushInventoryForAllProducts) — that's the backoff, so a
+ * broken mapping is retried every reconcile, not every minute.
+ */
+export async function pushChangedInventory(
+  marketplace: MarketplaceName,
+): Promise<{ checked: number; pushed: number; soldOut: number }> {
+  const connection = await getActiveConnection(marketplace)
+  if (!connection) throw new MarketplaceNotConnectedError(marketplace)
+  if (!connection.inventory_sync_enabled) {
+    return { checked: 0, pushed: 0, soldOut: 0 }
+  }
+
+  const items = await loadInventoryPushItems(connection)
+  const stale = items.filter(
+    (item) =>
+      item.mapping.sync_status !== 'error' &&
+      item.mapping.last_pushed_quantity !== item.targetQuantity,
+  )
+  await pushInventoryItems(connection, stale)
+  return {
+    checked: items.length,
+    pushed: stale.length,
+    soldOut: stale.filter((i) => i.targetQuantity === 0).length,
+  }
 }
 
 // ---------------------------------------------------------------------------

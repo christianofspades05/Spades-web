@@ -50,8 +50,11 @@ export const Route = createFileRoute('/api/cron/sync-channels-pull-orders')({
         }
 
         const { getSupabaseAdminClient } = await import('#/lib/supabase/admin')
-        const { pullOrdersForMarketplace, pullReturnsForMarketplace } =
-          await import('#/server/integrations/marketplaces/sync-engine')
+        const {
+          pullOrdersForMarketplace,
+          pullReturnsForMarketplace,
+          pushChangedInventory,
+        } = await import('#/server/integrations/marketplaces/sync-engine')
 
         const admin = getSupabaseAdminClient()
         const { data: connections, error } = await admin
@@ -87,7 +90,33 @@ export const Route = createFileRoute('/api/cron/sync-channels-pull-orders')({
         )
         const results = Object.fromEntries(entries)
 
-        return Response.json({ since: since.toISOString(), results })
+        // Orders just imported above committed stock; push the new numbers
+        // to every channel now rather than waiting for the next
+        // sync-inventory run. Separate pass, after *all* pulls, so a TikTok
+        // sale reaches Shopee (and vice versa). Never fails the pull.
+        const inventory = Object.fromEntries(
+          await Promise.all(
+            connections
+              .filter((c): c is { marketplace: SyncableMarketplace } =>
+                isSyncable(c.marketplace),
+              )
+              .map(async ({ marketplace }) => {
+                try {
+                  return [
+                    marketplace,
+                    await pushChangedInventory(marketplace),
+                  ] as const
+                } catch (err) {
+                  return [
+                    marketplace,
+                    { error: err instanceof Error ? err.message : String(err) },
+                  ] as const
+                }
+              }),
+          ),
+        )
+
+        return Response.json({ since: since.toISOString(), results, inventory })
       },
     },
   },
