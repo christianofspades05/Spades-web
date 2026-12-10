@@ -12,7 +12,13 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 const STORAGE_KEY = 'theme'
 
 function applyThemeClass(theme: Theme) {
-  document.documentElement.classList.toggle('dark', theme === 'dark')
+  const d = document.documentElement
+  // While the Christmas season is live the storefront is always dark (see
+  // lib/theme/seasonal.ts); the stored choice applies again afterwards.
+  d.classList.toggle(
+    'dark',
+    theme === 'dark' || d.getAttribute('data-season') === 'christmas',
+  )
 }
 
 /**

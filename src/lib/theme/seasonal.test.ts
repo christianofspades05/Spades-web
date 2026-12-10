@@ -114,6 +114,7 @@ function htmlState() {
     season: d.getAttribute('data-season'),
     cutoff: d.getAttribute('data-xmas-cutoff'),
     noPalette: d.hasAttribute('data-no-palette'),
+    dark: d.classList.contains('dark'),
     theme: window.__seasonTheme,
   }
 }
@@ -123,6 +124,7 @@ function reset(url = '/') {
   d.removeAttribute('data-season')
   d.removeAttribute('data-xmas-cutoff')
   d.removeAttribute('data-no-palette')
+  d.classList.remove('dark')
   window.__seasonTheme = undefined
   sessionStorage.clear()
   window.history.replaceState(null, '', url)
@@ -187,8 +189,27 @@ describe('boot script and applySeasonalAttributes agree', () => {
       season: 'christmas',
       cutoff: 'passed',
       noPalette: false,
+      dark: true,
       theme: 'christmas',
     })
+  })
+
+  it('in season even light-mode visitors get the dark Christmas look', () => {
+    vi.useFakeTimers({ now: START + 1000, toFake: ['Date'] })
+    reset('/')
+    runBootScript(config())
+    expect(htmlState().dark).toBe(true)
+    reset('/')
+    applySeasonalAttributes(config(), { enabled: true, nowMs: START + 1000 })
+    expect(htmlState().dark).toBe(true)
+  })
+
+  it("out of season the visitor's own light/dark choice is left alone", () => {
+    vi.useFakeTimers({ now: END + 1000, toFake: ['Date'] })
+    reset('/')
+    runBootScript(config())
+    applySeasonalAttributes(config(), { enabled: true, nowMs: END + 1000 })
+    expect(htmlState().dark).toBe(false)
   })
 
   it('preview persists for the tab and ?theme_preview=off clears it', () => {

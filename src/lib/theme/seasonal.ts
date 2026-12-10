@@ -109,7 +109,7 @@ export function buildSeasonalBootScript(
   config: SeasonalThemeConfig | null,
 ): string {
   const cfg = JSON.stringify(bootPayload(config))
-  return `(function(){try{var d=document.documentElement,c=${cfg},n=Date.now(),p=null;try{var q=new URLSearchParams(location.search).get('${THEME_PREVIEW_PARAM}');if(q==='off'){sessionStorage.removeItem('${THEME_PREVIEW_STORAGE_KEY}')}else if(q==='christmas'||q==='default'){sessionStorage.setItem('${THEME_PREVIEW_STORAGE_KEY}',q)}p=sessionStorage.getItem('${THEME_PREVIEW_STORAGE_KEY}')}catch(x){}var on=false;if(p==='christmas'){on=true}else if(p!=='default'&&c){if(c.m==='christmas'){on=true}else if(c.m==='scheduled'&&c.s!=null&&c.e!=null){on=n>=c.s&&n<=c.e}}var t=on?'christmas':'default';window.__seasonTheme=t;if(on){d.setAttribute('data-season','christmas')}else{d.removeAttribute('data-season')}if(on&&c&&c.c!=null&&n>c.c){d.setAttribute('data-xmas-cutoff','passed')}else{d.removeAttribute('data-xmas-cutoff')}var pa=location.pathname;if(pa==='/checkout'||pa.indexOf('/checkout/')===0){d.setAttribute('data-no-palette','')}else{d.removeAttribute('data-no-palette')}}catch(e){}})();`
+  return `(function(){try{var d=document.documentElement,c=${cfg},n=Date.now(),p=null;try{var q=new URLSearchParams(location.search).get('${THEME_PREVIEW_PARAM}');if(q==='off'){sessionStorage.removeItem('${THEME_PREVIEW_STORAGE_KEY}')}else if(q==='christmas'||q==='default'){sessionStorage.setItem('${THEME_PREVIEW_STORAGE_KEY}',q)}p=sessionStorage.getItem('${THEME_PREVIEW_STORAGE_KEY}')}catch(x){}var on=false;if(p==='christmas'){on=true}else if(p!=='default'&&c){if(c.m==='christmas'){on=true}else if(c.m==='scheduled'&&c.s!=null&&c.e!=null){on=n>=c.s&&n<=c.e}}var t=on?'christmas':'default';window.__seasonTheme=t;if(on){d.setAttribute('data-season','christmas');d.classList.add('dark')}else{d.removeAttribute('data-season')}if(on&&c&&c.c!=null&&n>c.c){d.setAttribute('data-xmas-cutoff','passed')}else{d.removeAttribute('data-xmas-cutoff')}var pa=location.pathname;if(pa==='/checkout'||pa.indexOf('/checkout/')===0){d.setAttribute('data-no-palette','')}else{d.removeAttribute('data-no-palette')}}catch(e){}})();`
 }
 
 declare global {
@@ -150,8 +150,12 @@ export function applySeasonalAttributes(
     : (preview ?? resolveActiveTheme(config, nowMs))
   window.__seasonTheme = theme
   const on = theme === 'christmas'
-  if (on) d.setAttribute('data-season', 'christmas')
-  else d.removeAttribute('data-season')
+  // In season everyone gets the dark Christmas look, even visitors who chose
+  // light mode (their choice stays saved and returns after the season).
+  if (on) {
+    d.setAttribute('data-season', 'christmas')
+    d.classList.add('dark')
+  } else d.removeAttribute('data-season')
   if (on && config?.cutoffMs != null && nowMs > config.cutoffMs)
     d.setAttribute('data-xmas-cutoff', 'passed')
   else d.removeAttribute('data-xmas-cutoff')
