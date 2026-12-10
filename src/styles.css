@@ -160,6 +160,59 @@ html.dark[data-season='christmas']:not([data-no-palette]) .sf-header-bar {
   border-bottom-color: color-mix(in srgb, var(--sf-accent-2) 45%, transparent);
 }
 
+/* Mobile bottom tab bar in red; labels white/pinkish-white (≥4.5:1 on
+   #C8102E), cart badge flips to a cream chip so it still stands out. */
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-tabbar {
+  background-color: color-mix(in srgb, var(--sf-accent) 96%, transparent);
+  --tw-ring-color: color-mix(in srgb, var(--sf-accent-2) 45%, transparent);
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-tabbar a,
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-tabbar button {
+  color: #ffe3e3;
+}
+html.dark[data-season='christmas']:not([data-no-palette])
+  .sf-tabbar
+  .sf-tab-active {
+  color: #ffffff;
+  font-weight: 700;
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-tabbar-badge {
+  background-color: var(--sf-text);
+  color: var(--sf-accent);
+}
+
+/* Collection titles: red label, white text (red text on pine would be
+   2.6:1), gold snowflakes either side (see SeasonalTitle). */
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-xmas-title {
+  border-radius: 0.375rem;
+  background-color: var(--sf-accent);
+  padding: 0.3em 0.75em;
+  color: #ffffff;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-title-flake {
+  color: var(--sf-accent-2);
+}
+
+/* Gift cards: red card (white text 5.9:1 on the lightest red), gold edge. */
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-giftcard {
+  background-image: linear-gradient(
+    to bottom right,
+    #c8102e,
+    #a50d26 55%,
+    #6e0818
+  );
+  color: #ffffff;
+}
+html.dark[data-season='christmas']:not([data-no-palette])
+  .sf-giftcard:not([class*='ring-2']) {
+  border-color: color-mix(in srgb, var(--sf-accent-2) 55%, transparent);
+}
+html.dark[data-season='christmas']:not([data-no-palette]) .sf-giftcard-label {
+  color: #ffe3e3;
+}
+
 /* ---- Seasonal pieces: always server-rendered, shown only in season ---- */
 html:not([data-season='christmas']) .xmas-only {
   display: none;

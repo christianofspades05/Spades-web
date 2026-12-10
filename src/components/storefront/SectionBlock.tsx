@@ -3,6 +3,7 @@ import { buttonPrimaryClassName } from '#/components/storefront/ui'
 import { useLanguage } from '#/lib/i18n/LanguageContext'
 import { optimizedImageUrl } from '#/lib/utils/image-optimize'
 import type { RenderedStorefrontSection } from '#/server/storefront/sections'
+import { SeasonalTitle } from '#/components/storefront/Snowflake'
 
 // 1920 is the widest entry in vercel.json's images.sizes — appropriate for
 // a full-bleed hero/CMS banner, which (unlike a product card) has no fixed
@@ -117,7 +118,7 @@ export function SectionBlock({
         <section className="mx-auto max-w-6xl px-6 py-14 sm:py-20">
           {gridTitle && (
             <h2 className="mb-8 text-center text-sm font-bold uppercase tracking-[0.2em] text-neutral-950 dark:text-white">
-              {gridTitle}
+              <SeasonalTitle>{gridTitle}</SeasonalTitle>
             </h2>
           )}
           <ProductGrid
@@ -127,9 +128,7 @@ export function SectionBlock({
           />
           <div className="mt-10 flex justify-center">
             <a
-              href={
-                section.linkUrl || `/collections/${section.collectionSlug}`
-              }
+              href={section.linkUrl || `/collections/${section.collectionSlug}`}
               className={buttonPrimaryClassName}
             >
               {t.collections.viewAll}

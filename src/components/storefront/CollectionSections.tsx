@@ -5,6 +5,7 @@ import { MAX_PRODUCTS_SHOWN } from '#/server/collections/sections'
 import type { StorefrontCollectionSection } from '#/server/collections/sections'
 import { collectionTitleForSlug } from '#/lib/collections/display'
 import { useLanguage } from '#/lib/i18n/LanguageContext'
+import { SeasonalTitle } from '#/components/storefront/Snowflake'
 
 const PRODUCTS_PER_ROW = 5
 
@@ -22,7 +23,9 @@ export function CollectionSections({ sections }: CollectionSectionsProps) {
           <section key={section.slug}>
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-lg font-bold uppercase tracking-wide">
-                {collectionTitleForSlug(section.slug, t)}
+                <SeasonalTitle>
+                  {collectionTitleForSlug(section.slug, t)}
+                </SeasonalTitle>
               </h2>
             </div>
             <ProductGrid

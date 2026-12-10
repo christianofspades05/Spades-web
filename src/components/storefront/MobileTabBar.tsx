@@ -102,7 +102,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
   const itemClass = (tab: Tab) =>
     `flex flex-1 flex-col items-center justify-center font-medium transition-all duration-200 motion-reduce:transition-none ${
       scrolling ? 'gap-0 py-1.5' : 'gap-0.5 py-2'
-    } text-[10px] ${current === tab ? 'text-white' : 'text-neutral-400'}`
+    } text-[10px] ${current === tab ? 'sf-tab-active text-white' : 'text-neutral-400'}`
   const labelClass = `overflow-hidden leading-none transition-all duration-200 motion-reduce:transition-none ${
     scrolling ? 'max-h-0 opacity-0' : 'max-h-4 opacity-100'
   }`
@@ -111,7 +111,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
     <>
       <nav
         aria-label="Main"
-        className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full bg-neutral-950/95 shadow-lg ring-1 ring-white/10 backdrop-blur transition-all duration-200 motion-reduce:transition-none md:hidden ${
+        className={`sf-tabbar fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full bg-neutral-950/95 shadow-lg ring-1 ring-white/10 backdrop-blur transition-all duration-200 motion-reduce:transition-none md:hidden ${
           scrolling ? 'inset-x-16 px-1' : 'inset-x-3 px-2'
         }`}
       >
@@ -162,7 +162,7 @@ export function MobileTabBar({ brand }: { brand: Brand }) {
               <span className="relative">
                 <ShoppingBag className="size-5" aria-hidden="true" />
                 {itemCount > 0 && (
-                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-white">
+                  <span className="sf-tabbar-badge absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold text-white">
                     {itemCount}
                   </span>
                 )}

@@ -10,7 +10,7 @@ export function GiftCardArt({
 }) {
   return (
     <div
-      className={`relative flex aspect-[1.6] w-full flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-br from-neutral-800 via-neutral-900 to-black p-4 text-white shadow-lg transition sm:p-5 ${
+      className={`sf-giftcard relative flex aspect-[1.6] w-full flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-br from-neutral-800 via-neutral-900 to-black p-4 text-white shadow-lg transition sm:p-5 ${
         selected
           ? 'border-white ring-2 ring-white'
           : 'border-neutral-700 group-hover:border-neutral-400'
@@ -29,7 +29,7 @@ export function GiftCardArt({
         </span>
       </div>
       <div>
-        <p className="text-[10px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">
+        <p className="sf-giftcard-label text-[10px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">
           Gift card
         </p>
         <p className="text-xl font-bold tabular-nums sm:text-2xl">

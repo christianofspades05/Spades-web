@@ -13,6 +13,7 @@ import type { StorefrontScope } from '#/server/storefront/domain'
 import type { StorefrontBannerMessage } from '#/server/storefront/banner'
 import { formatCutoffLabel, splitOnDatePlaceholder } from '#/lib/theme/seasonal'
 import type { SeasonalThemeConfig } from '#/lib/theme/seasonal'
+import { Snowflake } from '#/components/storefront/Snowflake'
 
 interface HeaderProps {
   scope: StorefrontScope
@@ -273,16 +274,6 @@ function SeasonalAnnouncementText({
  *  season is live. Absolutely positioned (no layout shift), decorative. */
 function SnowflakeOrnament() {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="xmas-only pointer-events-none absolute -top-2 right-0 h-3 w-3 text-[#b8901f] dark:text-[#d4af37] lg:-top-2 lg:-right-2.5 lg:h-4 lg:w-4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    >
-      <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5" />
-    </svg>
+    <Snowflake className="xmas-only pointer-events-none absolute -top-2 right-0 h-3 w-3 text-[#b8901f] dark:text-[#d4af37] lg:-top-2 lg:-right-2.5 lg:h-4 lg:w-4" />
   )
 }

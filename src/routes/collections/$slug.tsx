@@ -9,6 +9,7 @@ import { useLanguage } from '#/lib/i18n/LanguageContext'
 import { ProductGrid } from '#/components/storefront/ProductGrid'
 import { MySizeBar } from '#/components/storefront/MySizeBar'
 import { STOREFRONT_CACHE_HEADERS } from '#/lib/utils/cache-control'
+import { SeasonalTitle } from '#/components/storefront/Snowflake'
 
 const PRODUCTS_PER_ROW = 5
 /** listActiveProducts caps limit at 100 (see listActiveProductsSchema). */
@@ -54,7 +55,7 @@ function CollectionDetailPage() {
       <div className="mx-auto max-w-6xl px-6 py-14 sm:py-20">
         <div className="mb-10 flex items-center justify-between">
           <h1 className="text-3xl font-black uppercase tracking-tight">
-            {collectionTitleForSlug(slug, t)}
+            <SeasonalTitle>{collectionTitleForSlug(slug, t)}</SeasonalTitle>
           </h1>
           {!isScoped && (
             <Link
