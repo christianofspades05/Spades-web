@@ -215,6 +215,7 @@ export const listEventRegistrations = createServerFn({ method: 'GET' })
       eventId: z.string().uuid(),
       page: z.number().int().min(1).default(1),
       q: z.string().trim().min(1).max(200).optional(),
+      status: z.enum(['pending', 'confirmed', 'released']).optional(),
     }),
   )
   .handler(async ({ data }): Promise<EventRegistrationRow[]> => {
@@ -225,6 +226,7 @@ export const listEventRegistrations = createServerFn({ method: 'GET' })
       .from('event_registrations')
       .select('*')
       .eq('event_id', data.eventId)
+    if (data.status) query = query.eq('status', data.status)
     if (data.q) query = query.ilike('full_name', `%${data.q}%`)
     const { data: rows, error } = await query
       .order('created_at', { ascending: false })

@@ -49,6 +49,10 @@ export const Route = createFileRoute('/admin/community/$eventId')({
   validateSearch: z.object({
     regPage: z.number().int().min(1).catch(1),
     q: z.string().optional(),
+    status: z
+      .enum(['pending', 'confirmed', 'released'])
+      .optional()
+      .catch(undefined),
   }),
   loaderDeps: ({ search }) => search,
   loader: async ({ params, deps }) => {
@@ -60,10 +64,15 @@ export const Route = createFileRoute('/admin/community/$eventId')({
       { total: giveawayEntries },
     ] = await Promise.all([
       listEventRegistrations({
-        data: { eventId: params.eventId, page: deps.regPage, q: deps.q },
+        data: {
+          eventId: params.eventId,
+          page: deps.regPage,
+          q: deps.q,
+          status: deps.status,
+        },
       }),
       getEventRegistrationsCount({
-        data: { eventId: params.eventId, q: deps.q },
+        data: { eventId: params.eventId, q: deps.q, status: deps.status },
       }),
       // A giveaway keeps no counter on the (publicly readable) event row,
       // so its entry count comes from the registrations themselves.
@@ -242,6 +251,27 @@ function EditEventPage() {
               Search
             </button>
           </form>
+          <select
+            value={search.status ?? ''}
+            onChange={(e) => {
+              const value = e.target.value as
+                '' | 'pending' | 'confirmed' | 'released'
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  status: value || undefined,
+                  regPage: 1,
+                }),
+              })
+            }}
+            className={`${inputClassName} w-auto`}
+            aria-label="Filter by status"
+          >
+            <option value="">All statuses</option>
+            <option value="confirmed">Confirmed only</option>
+            <option value="pending">Pending only</option>
+            <option value="released">Released only</option>
+          </select>
           {/* Reminders ("today's the day", venue) and day-of attendance
               are for in-person events only. */}
           {event.event_type !== 'giveaway' && (
