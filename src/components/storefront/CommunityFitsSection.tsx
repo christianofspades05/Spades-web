@@ -118,7 +118,7 @@ export function CommunityFitsSection({
   return (
     <section
       aria-labelledby="community-fits-heading"
-      className="bg-black py-14 text-white sm:py-20"
+      className="sf-fits bg-black py-14 text-white sm:py-20"
     >
       <h2
         id="community-fits-heading"
