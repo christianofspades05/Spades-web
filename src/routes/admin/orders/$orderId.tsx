@@ -358,6 +358,26 @@ function OrderDetailPage() {
                 : `${SOURCE_LABELS[order.source]} says: "${order.cancellation_detail}"`}
             </span>
           )}
+          {order.order_items.some(
+            (item) =>
+              item.returned_quantity !== null &&
+              item.returned_quantity < item.quantity,
+          ) && (
+            <span className="mt-1 block font-normal text-red-700">
+              Not returned by the courier:{' '}
+              {order.order_items
+                .filter(
+                  (item) =>
+                    item.returned_quantity !== null &&
+                    item.returned_quantity < item.quantity,
+                )
+                .map(
+                  (item) =>
+                    `${item.product_name_snapshot}${item.variant_label_snapshot ? ` (${item.variant_label_snapshot})` : ''} ×${item.quantity - (item.returned_quantity ?? 0)}`,
+                )
+                .join(', ')}
+            </span>
+          )}
         </div>
       )}
 

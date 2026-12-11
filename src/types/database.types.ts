@@ -1034,6 +1034,9 @@ export interface Database {
             external_variant_id: string | null
             is_pre_order: boolean
             pre_order_stock_arrived_at: string | null
+            /** Units the courier actually brought back on a failed
+             *  delivery (0154); null = never checked. */
+            returned_quantity: number | null
             created_at: string
           }
           Insert: Partial<

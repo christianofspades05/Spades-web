@@ -2022,13 +2022,32 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
         .in('id', data.orderIds)
       if (readError) throw readError
 
-      const { data: allItems, error: itemsError } = data.restock
-        ? await admin
-            .from('order_items')
-            .select('order_id, variant_id, quantity, is_pre_order')
-            .in('order_id', data.orderIds)
-        : { data: [], error: null }
+      // Failed delivery: staff ticked which items the courier actually
+      // brought back. Anything not returned was lost in transit, so it is
+      // recorded on the line and never restocked.
+      const returnedByItem = new Map<string, number>()
+      if (data.reason === 'failed_delivery') {
+        for (const r of data.returnedItems ?? []) {
+          returnedByItem.set(r.orderItemId, r.returnedQuantity)
+        }
+      }
+
+      const { data: fetchedItems, error: itemsError } =
+        data.restock || returnedByItem.size > 0
+          ? await admin
+              .from('order_items')
+              .select(
+                'id, order_id, variant_id, quantity, is_pre_order, product_name_snapshot, variant_label_snapshot',
+              )
+              .in('order_id', data.orderIds)
+          : { data: [], error: null }
       if (itemsError) throw itemsError
+      const allItems = fetchedItems.map((item) => {
+        const returned = returnedByItem.get(item.id)
+        return returned === undefined
+          ? { ...item, returnedQuantity: null }
+          : { ...item, returnedQuantity: Math.min(returned, item.quantity) }
+      })
       const itemsByOrder = new Map<string, typeof allItems>()
       for (const item of allItems) {
         const list = itemsByOrder.get(item.order_id) ?? []
@@ -2046,15 +2065,43 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
             return false
           }
 
+          const orderItems = itemsByOrder.get(order.id) ?? []
           if (data.restock) {
             await restockCancelledOrder(
               admin,
               order.id,
               currentStatus,
               order.pre_order_ready_at,
-              itemsByOrder.get(order.id) ?? [],
+              orderItems
+                .map((item) => ({
+                  ...item,
+                  quantity: item.returnedQuantity ?? item.quantity,
+                }))
+                .filter((item) => item.quantity > 0),
             )
           }
+
+          const checkedItems = orderItems.filter(
+            (item) => item.returnedQuantity !== null,
+          )
+          await Promise.all(
+            checkedItems.map(async (item) => {
+              const { error: lineError } = await admin
+                .from('order_items')
+                .update({ returned_quantity: item.returnedQuantity })
+                .eq('id', item.id)
+              if (lineError) throw lineError
+            }),
+          )
+          const notReturned = checkedItems
+            .filter((item) => (item.returnedQuantity ?? 0) < item.quantity)
+            .map((item) => ({
+              orderItemId: item.id,
+              product: item.variant_label_snapshot
+                ? `${item.product_name_snapshot} (${item.variant_label_snapshot})`
+                : item.product_name_snapshot,
+              missing: item.quantity - (item.returnedQuantity ?? 0),
+            }))
 
           const { data: updated, error: updateError } = await admin
             .from('orders')
@@ -2074,6 +2121,7 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
             restocked: data.restock,
             reason: data.reason,
             bulk: true,
+            ...(notReturned.length > 0 ? { notReturned } : {}),
           })
           if (data.reason === 'failed_delivery') {
             sendFailedDeliveryEmail(admin, updated)

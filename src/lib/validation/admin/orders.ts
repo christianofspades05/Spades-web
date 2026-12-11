@@ -64,6 +64,18 @@ export const bulkCancelOrdersSchema = z.object({
   orderIds: z.array(z.string().uuid()).min(1),
   restock: z.boolean(),
   reason: z.enum(CANCELLATION_REASONS),
+  /** Only with reason 'failed_delivery': how many units of each order line
+   *  staff confirmed came back from the courier. Lines not listed are
+   *  treated as fully returned (e.g. a selected order not on screen). */
+  returnedItems: z
+    .array(
+      z.object({
+        orderItemId: z.string().uuid(),
+        returnedQuantity: z.number().int().min(0).max(999),
+      }),
+    )
+    .max(2000)
+    .optional(),
 })
 
 const orderItemEditSchema = z.object({

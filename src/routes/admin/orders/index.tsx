@@ -244,6 +244,9 @@ function OrdersPage() {
   const [bulkReason, setBulkReason] = useState<CancellationReason | ''>('')
   const [bulkCancelling, setBulkCancelling] = useState(false)
   const [bulkError, setBulkError] = useState<string | null>(null)
+  // Failed delivery: units of each order line staff confirmed the courier
+  // brought back (unticked = 0, i.e. lost in transit).
+  const [returnedQty, setReturnedQty] = useState<Record<string, number>>({})
   const [rechecking, setRechecking] = useState(false)
   const [recheckResult, setRecheckResult] = useState<string | null>(null)
 
@@ -313,9 +316,20 @@ function OrdersPage() {
       setBulkError('Please select a reason for cancelling.')
       return
     }
+    const isFailedDelivery = bulkReason === 'failed_delivery'
+    const checklistItems = isFailedDelivery
+      ? selectedOrdersOnPage.flatMap((o) => o.order_items)
+      : []
+    const missingUnits = checklistItems.reduce(
+      (sum, item) => sum + item.quantity - (returnedQty[item.id] ?? 0),
+      0,
+    )
     if (
       !confirm(
-        `Cancel ${selected.size} order${selected.size === 1 ? '' : 's'}? This can't be undone.`,
+        `Cancel ${selected.size} order${selected.size === 1 ? '' : 's'}? This can't be undone.` +
+          (missingUnits > 0
+            ? `\n\n${missingUnits} item${missingUnits === 1 ? ' was' : 's were'} NOT returned by the courier. ${missingUnits === 1 ? 'It' : 'They'} won't be restocked and will be recorded as missing.`
+            : ''),
       )
     ) {
       return
@@ -328,6 +342,14 @@ function OrdersPage() {
           orderIds: Array.from(selected),
           restock: bulkRestock,
           reason: bulkReason,
+          ...(isFailedDelivery
+            ? {
+                returnedItems: checklistItems.map((item) => ({
+                  orderItemId: item.id,
+                  returnedQuantity: returnedQty[item.id] ?? 0,
+                })),
+              }
+            : {}),
         },
       })
       if (result.skipped > 0) {
@@ -336,6 +358,7 @@ function OrdersPage() {
         )
       }
       setSelected(new Set())
+      setReturnedQty({})
       router.invalidate()
     } catch (err) {
       setBulkError(getErrorMessage(err))
@@ -343,6 +366,8 @@ function OrdersPage() {
       setBulkCancelling(false)
     }
   }
+
+  const selectedOrdersOnPage = orders.filter((o) => selected.has(o.id))
 
   const page = search.page
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -678,6 +703,16 @@ function OrdersPage() {
           </button>
           {bulkError && (
             <span className="text-sm text-red-600">{bulkError}</span>
+          )}
+          {bulkReason === 'failed_delivery' && (
+            <ReturnedItemsChecklist
+              orders={selectedOrdersOnPage}
+              offPageCount={selected.size - selectedOrdersOnPage.length}
+              returnedQty={returnedQty}
+              onChange={(itemId, qty) =>
+                setReturnedQty((prev) => ({ ...prev, [itemId]: qty }))
+              }
+            />
           )}
         </div>
       )}
@@ -1027,5 +1062,147 @@ function TrendTag({ value }: { value: number | null }) {
       {value > 0 ? '+' : ''}
       {value}%
     </span>
+  )
+}
+
+/** Failed delivery: staff tick each item the courier actually brought
+ *  back. 3PL couriers sometimes keep items on the return trip, so nothing
+ *  is assumed returned — unticked items are recorded as missing and are
+ *  not restocked. */
+function ReturnedItemsChecklist({
+  orders,
+  offPageCount,
+  returnedQty,
+  onChange,
+}: {
+  orders: OrderWithCustomer[]
+  offPageCount: number
+  returnedQty: Record<string, number>
+  onChange: (itemId: string, qty: number) => void
+}) {
+  const allItems = orders.flatMap((o) => o.order_items)
+  const missingUnits = allItems.reduce(
+    (sum, item) => sum + item.quantity - (returnedQty[item.id] ?? 0),
+    0,
+  )
+  return (
+    <div className="w-full rounded-lg border border-amber-200 bg-white p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-neutral-800">
+          Check the items the courier returned
+        </p>
+        <span
+          className={`text-xs font-medium ${missingUnits > 0 ? 'text-red-600' : 'text-green-700'}`}
+        >
+          {missingUnits > 0
+            ? `${missingUnits} item${missingUnits === 1 ? '' : 's'} not returned`
+            : 'All items returned'}
+        </span>
+      </div>
+      <p className="mb-3 text-xs text-neutral-500">
+        Unchecked items are recorded as missing and won&apos;t be restocked.
+      </p>
+      <div className="flex flex-col gap-3">
+        {orders.map((order) => {
+          const allReturned = order.order_items.every(
+            (item) => (returnedQty[item.id] ?? 0) >= item.quantity,
+          )
+          return (
+            <div key={order.id}>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-neutral-600">
+                  {order.order_number}
+                </span>
+                <button
+                  type="button"
+                  className="text-xs text-neutral-500 underline hover:text-neutral-800"
+                  onClick={() => {
+                    for (const item of order.order_items) {
+                      onChange(item.id, allReturned ? 0 : item.quantity)
+                    }
+                  }}
+                >
+                  {allReturned ? 'Uncheck all' : 'All returned'}
+                </button>
+              </div>
+              <ul className="flex flex-col divide-y divide-neutral-100 rounded-md border border-neutral-100">
+                {order.order_items.map((item) => {
+                  const returned = returnedQty[item.id] ?? 0
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex items-center gap-2.5 px-2 py-1.5 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Returned: ${item.product_name_snapshot}`}
+                        checked={returned > 0}
+                        onChange={(e) =>
+                          onChange(
+                            item.id,
+                            e.target.checked ? item.quantity : 0,
+                          )
+                        }
+                      />
+                      {item.image_url ? (
+                        <img
+                          src={item.image_url}
+                          alt=""
+                          className="h-9 w-9 shrink-0 rounded-md border border-neutral-200 object-cover"
+                        />
+                      ) : (
+                        <div className="h-9 w-9 shrink-0 rounded-md border border-neutral-200 bg-neutral-50" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-neutral-900">
+                          {item.product_name_snapshot}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          {item.variant_label_snapshot ?? '—'}
+                        </p>
+                      </div>
+                      {item.quantity > 1 ? (
+                        <label className="flex items-center gap-1 text-xs text-neutral-600">
+                          <select
+                            value={returned}
+                            onChange={(e) =>
+                              onChange(item.id, Number(e.target.value))
+                            }
+                            className="rounded border border-neutral-300 px-1 py-0.5"
+                          >
+                            {Array.from(
+                              { length: item.quantity + 1 },
+                              (_, n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                          of {item.quantity} returned
+                        </label>
+                      ) : (
+                        <span
+                          className={`text-xs ${returned > 0 ? 'text-green-700' : 'text-red-600'}`}
+                        >
+                          {returned > 0 ? 'Returned' : 'Missing'}
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        })}
+      </div>
+      {offPageCount > 0 && (
+        <p className="mt-2 text-xs text-amber-700">
+          {offPageCount} selected order{offPageCount === 1 ? ' is' : 's are'} on
+          another page; {offPageCount === 1 ? 'its' : 'their'} items will be
+          treated as fully returned.
+        </p>
+      )}
+    </div>
   )
 }
