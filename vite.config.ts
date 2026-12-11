@@ -6,8 +6,44 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+// Every file the browser downloads is a billed Vercel CDN request. Route-
+// level code splitting left the storefront loading ~66 separate JS files per
+// first visit (58 of them under 2 KB), i.e. two thirds of all CDN requests.
+// These groups merge our own code into two chunks (browser build only; the
+// server build is untouched):
+// - admin: admin page bodies + admin components, only loaded inside /admin.
+//   Admin route *definitions* (no `tsr-split` query) and the server-function
+//   stubs their loaders import stay out, because the route tree imports
+//   those on every page and would drag the whole admin chunk along. Same for
+//   the admin Card/ui helpers, which the creator portal also uses.
+// - app: the rest of our own code (storefront pages + shared helpers).
+// Dependencies aren't pulled in recursively (that dragged React into the
+// admin chunk and made the storefront load it), so strictExecutionOrder
+// keeps module execution order correct across the merged chunks.
+const ADMIN_MODULE =
+  /[\\/]src[\\/](?:routes[\\/]admin[^?]*\?.*tsr-split|components[\\/]admin[\\/](?!Card\.|ui\.))/
+const OWN_MODULE = /[\\/]src[\\/]/
+
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            strictExecutionOrder: true,
+            codeSplitting: {
+              includeDependenciesRecursively: false,
+              groups: [
+                { name: 'admin', test: ADMIN_MODULE, priority: 2 },
+                { name: 'app', test: OWN_MODULE, priority: 1 },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   plugins: [
     tailwindcss(),
     tanstackStart(),
