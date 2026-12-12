@@ -156,6 +156,10 @@ export function ProductCard({ product }: ProductCardProps) {
   const sizeSummary = outOfStock
     ? null
     : summarizeCardSizes(parseListingSizes(product.sizes))
+  const showRating =
+    product.ratingCount != null &&
+    product.ratingAvg != null &&
+    product.ratingCount >= CARD_RATING_MIN_REVIEWS
   const percentOff = onSale
     ? Math.round((1 - product.salePriceCents! / product.min_price_cents) * 100)
     : 0
@@ -169,10 +173,10 @@ export function ProductCard({ product }: ProductCardProps) {
     // queries) for products nobody selected. Every other link on the site
     // (nav, footer, a handful of related-product cards) stays low-density
     // enough that intent preloading is still worth it there.
-    // `contents` on the wrapper and link: the image, title, price, rating
-    // and sizes become the five rows of the grid cell (ProductGrid's <li>
+    // `contents` on the wrapper and link: the image, title, price and sizes
+    // become the four rows of the grid cell (ProductGrid's <li>
     // is a subgrid), so each row lines up across a whole row of cards no
-    // matter how long a title is or whether a product has reviews.
+    // matter how long a title is. Review stars sit on the photo.
     <div className="group contents">
       <Link
         to="/products/$slug"
@@ -194,6 +198,21 @@ export function ProductCard({ product }: ProductCardProps) {
                 Out of stock
               </span>
             )
+          )}
+          {showRating && (
+            <span
+              className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs text-neutral-700 shadow-sm"
+              aria-label={`Rated ${product.ratingAvg!.toFixed(1)} out of 5 from ${product.ratingCount} reviews`}
+            >
+              <Star
+                aria-hidden="true"
+                className="h-3 w-3 fill-yellow-400 text-yellow-400"
+              />
+              <span className="font-semibold text-neutral-900">
+                {product.ratingAvg!.toFixed(1)}
+              </span>
+              <span>({product.ratingCount})</span>
+            </span>
           )}
           {!outOfStock && onSale && (
             <span className="sf-sale-badge absolute left-3 top-3 rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
@@ -220,26 +239,6 @@ export function ProductCard({ product }: ProductCardProps) {
           <p className="mt-0.5 self-start text-[color:var(--price-text-light,#737373)] text-sm dark:text-[color:var(--price-text-dark,#a3a3a3)]">
             {formatPrice(product.min_price_cents)}
           </p>
-        )}
-        {product.ratingCount != null &&
-        product.ratingAvg != null &&
-        product.ratingCount >= CARD_RATING_MIN_REVIEWS ? (
-          <p
-            className="mt-0.5 flex items-center gap-1 self-start text-xs text-neutral-600 dark:text-neutral-400"
-            aria-label={`Rated ${product.ratingAvg.toFixed(1)} out of 5 from ${product.ratingCount} reviews`}
-          >
-            <Star
-              aria-hidden="true"
-              className="h-3 w-3 fill-yellow-400 text-yellow-400"
-            />
-            <span className="font-medium text-neutral-800 dark:text-neutral-200">
-              {product.ratingAvg.toFixed(1)}
-            </span>
-            <span>({product.ratingCount})</span>
-          </p>
-        ) : (
-          // Keeps the rating row so sizes line up with rated cards.
-          <div aria-hidden="true" />
         )}
       </Link>
       {sizeSummary ? (

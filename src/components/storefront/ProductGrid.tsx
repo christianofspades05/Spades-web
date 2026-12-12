@@ -37,18 +37,18 @@ export function ProductGrid({
   return (
     <>
       <ul
-        className={`grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 sm:gap-x-8 ${LG_COLUMNS_CLASS_NAME[columns]}`}
+        className={`grid grid-cols-2 gap-x-6 sm:grid-cols-3 sm:gap-x-8 ${LG_COLUMNS_CLASS_NAME[columns]}`}
       >
         {products.map((product) => {
           const sizes = parseListingSizes(product.sizes)
           return (
             <li
               key={product.id}
-              // Subgrid: the card's image / title / price / rating / sizes
-              // share row heights with the other cards in the same row, so
-              // they line up. gap-y-0 keeps the list's gap-y-10 between
-              // cards only.
-              className="row-span-5 grid grid-rows-subgrid gap-y-0"
+              // Subgrid: the card's image / title / price / sizes share row
+              // heights with the other cards in the same row, so they line
+              // up. The list has no row gap (a parent gap leaks into every
+              // subgrid row); pb-10 spaces the cards instead.
+              className="row-span-4 grid grid-rows-subgrid gap-y-0 pb-10"
               // My size filter (card-sizes test, B): hidden by CSS when the
               // saved size isn't in stock. Sizeless products are never hidden.
               data-card-sizes={
