@@ -248,12 +248,14 @@ export function ProductCard({ product }: ProductCardProps) {
   )
 }
 
+// Pills share the row equally (flex-1) so all six sizes always fit on one
+// line, even on narrow phone cards; max-w keeps a 2-size row from
+// stretching into wide bars.
 const pillClassName =
-  'sf-size-pill inline-flex min-w-7 items-center justify-center rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium'
+  'sf-size-pill inline-flex h-5 max-w-11 min-w-0 flex-1 basis-0 items-center justify-center rounded-full border px-0.5 text-[9px] leading-none tracking-tight sm:text-[10px] font-medium whitespace-nowrap'
 
-/** Every size as a pill under the price. Sold-out sizes are crossed out
- *  and not clickable; the shopper's saved "My size" is filled red by CSS
- *  (html[data-my-size], see styles.css). Always server-rendered and shown
+/** Every size as a pill under the price, on one line. Sold-out sizes are
+ *  crossed out and not clickable. Always server-rendered and shown
  *  by CSS when <html data-ab-cs="B"> (lib/experiments/card-sizes.ts), so
  *  cached HTML is the same for everyone and nothing shifts on load. */
 function CardSizes({
@@ -280,7 +282,7 @@ function CardSizes({
 
   return (
     <div className="ab-cs-b mt-2 hidden text-xs text-neutral-600 dark:text-neutral-400">
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-nowrap items-center gap-0.5 overflow-hidden">
         {summary.sizes.map((s) =>
           s.available ? (
             <Link
@@ -290,16 +292,15 @@ function CardSizes({
               search={{ size: s.size }}
               preload={false}
               onClick={() => trackChip(s.size)}
-              data-size={s.size}
-              className={`${pillClassName} border-neutral-300 text-neutral-800 hover:border-neutral-900 dark:border-neutral-600 dark:text-neutral-200 dark:hover:border-white`}
+              className={`${pillClassName} ${
+                s.preorder
+                  ? 'border-amber-500 text-amber-700 dark:border-amber-400 dark:text-amber-300'
+                  : 'border-neutral-300 text-neutral-800 hover:border-neutral-900 dark:border-neutral-600 dark:text-neutral-200 dark:hover:border-white'
+              }`}
+              title={s.preorder ? 'Pre-order' : undefined}
               aria-label={`Size ${s.size}${s.preorder ? ', pre-order' : ''}`}
             >
               {s.size}
-              {s.preorder && (
-                <span className="ml-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
-                  PO
-                </span>
-              )}
             </Link>
           ) : (
             <span
