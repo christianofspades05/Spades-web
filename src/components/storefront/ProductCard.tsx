@@ -169,12 +169,16 @@ export function ProductCard({ product }: ProductCardProps) {
     // queries) for products nobody selected. Every other link on the site
     // (nav, footer, a handful of related-product cards) stays low-density
     // enough that intent preloading is still worth it there.
-    <div className="group">
+    // `contents` on the wrapper and link: the image, title, price, rating
+    // and sizes become the five rows of the grid cell (ProductGrid's <li>
+    // is a subgrid), so each row lines up across a whole row of cards no
+    // matter how long a title is or whether a product has reviews.
+    <div className="group contents">
       <Link
         to="/products/$slug"
         params={{ slug: product.slug }}
         preload={false}
-        className="block"
+        className="contents"
       >
         <div className="relative aspect-square overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-900">
           <ProductCardImages images={product.images} name={product.name} />
@@ -197,52 +201,55 @@ export function ProductCard({ product }: ProductCardProps) {
             </span>
           )}
         </div>
-        <div className="mt-3 space-y-0.5">
-          <p className="text-sm font-medium text-neutral-900 dark:text-white">
-            {product.name}
-          </p>
-          {onSale ? (
-            <p className="flex items-center gap-1.5 text-sm">
-              <span className="sf-sale-price text-red-600 dark:text-red-400">
-                {formatPrice(product.salePriceCents!)}
-              </span>
-              <span className="text-neutral-400 line-through dark:text-neutral-600">
-                {formatPrice(product.min_price_cents)}
-              </span>
-              <span className="sf-sale-percent text-xs font-semibold text-red-600 dark:text-red-400">
-                {percentOff}% off
-              </span>
-            </p>
-          ) : (
-            <p className="text-[color:var(--price-text-light,#737373)] text-sm dark:text-[color:var(--price-text-dark,#a3a3a3)]">
+        <p className="mt-3 text-sm font-medium text-neutral-900 dark:text-white">
+          {product.name}
+        </p>
+        {onSale ? (
+          <p className="mt-0.5 flex items-center gap-1.5 self-start text-sm">
+            <span className="sf-sale-price text-red-600 dark:text-red-400">
+              {formatPrice(product.salePriceCents!)}
+            </span>
+            <span className="text-neutral-400 line-through dark:text-neutral-600">
               {formatPrice(product.min_price_cents)}
-            </p>
-          )}
-          {product.ratingCount != null &&
-            product.ratingAvg != null &&
-            product.ratingCount >= CARD_RATING_MIN_REVIEWS && (
-              <p
-                className="flex items-center gap-1 text-xs text-neutral-600 dark:text-neutral-400"
-                aria-label={`Rated ${product.ratingAvg.toFixed(1)} out of 5 from ${product.ratingCount} reviews`}
-              >
-                <Star
-                  aria-hidden="true"
-                  className="h-3 w-3 fill-yellow-400 text-yellow-400"
-                />
-                <span className="font-medium text-neutral-800 dark:text-neutral-200">
-                  {product.ratingAvg.toFixed(1)}
-                </span>
-                <span>({product.ratingCount})</span>
-              </p>
-            )}
-        </div>
+            </span>
+            <span className="sf-sale-percent text-xs font-semibold text-red-600 dark:text-red-400">
+              {percentOff}% off
+            </span>
+          </p>
+        ) : (
+          <p className="mt-0.5 self-start text-[color:var(--price-text-light,#737373)] text-sm dark:text-[color:var(--price-text-dark,#a3a3a3)]">
+            {formatPrice(product.min_price_cents)}
+          </p>
+        )}
+        {product.ratingCount != null &&
+        product.ratingAvg != null &&
+        product.ratingCount >= CARD_RATING_MIN_REVIEWS ? (
+          <p
+            className="mt-0.5 flex items-center gap-1 self-start text-xs text-neutral-600 dark:text-neutral-400"
+            aria-label={`Rated ${product.ratingAvg.toFixed(1)} out of 5 from ${product.ratingCount} reviews`}
+          >
+            <Star
+              aria-hidden="true"
+              className="h-3 w-3 fill-yellow-400 text-yellow-400"
+            />
+            <span className="font-medium text-neutral-800 dark:text-neutral-200">
+              {product.ratingAvg.toFixed(1)}
+            </span>
+            <span>({product.ratingCount})</span>
+          </p>
+        ) : (
+          // Keeps the rating row so sizes line up with rated cards.
+          <div aria-hidden="true" />
+        )}
       </Link>
-      {sizeSummary && (
+      {sizeSummary ? (
         <CardSizes
           slug={product.slug}
           productId={product.id}
           summary={sizeSummary}
         />
+      ) : (
+        <div aria-hidden="true" />
       )}
     </div>
   )
@@ -281,7 +288,7 @@ function CardSizes({
   }
 
   return (
-    <div className="ab-cs-b mt-2 hidden text-xs text-neutral-600 dark:text-neutral-400">
+    <div className="ab-cs-b mt-2 hidden self-start text-xs text-neutral-600 dark:text-neutral-400">
       <div className="flex flex-nowrap items-center gap-0.5 overflow-hidden">
         {summary.sizes.map((s) =>
           s.available ? (

@@ -44,6 +44,11 @@ export function ProductGrid({
           return (
             <li
               key={product.id}
+              // Subgrid: the card's image / title / price / rating / sizes
+              // share row heights with the other cards in the same row, so
+              // they line up. gap-y-0 keeps the list's gap-y-10 between
+              // cards only.
+              className="row-span-5 grid grid-rows-subgrid gap-y-0"
               // My size filter (card-sizes test, B): hidden by CSS when the
               // saved size isn't in stock. Sizeless products are never hidden.
               data-card-sizes={
