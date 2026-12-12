@@ -84,10 +84,8 @@ export function sizesFromVariants(variants: VariantLike[]): ListingSize[] {
 }
 
 export interface CardSizeSummary {
-  /** Available sizes only, S -> 3XL. Never sold-out ones. */
-  available: ListingSize[]
-  /** Every size is available: show a compact range instead of chips. */
-  rangeLabel: string | null
+  /** Every size, S -> 3XL, as pills; sold-out ones are crossed out. */
+  sizes: ListingSize[]
   /** 1–2 sizes left out of more. */
   fewLeft: boolean
   /** At most one "Only N left in X" line. */
@@ -103,19 +101,13 @@ export function summarizeCardSizes(
   if (available.length === 0) return null
 
   const allAvailable = available.length === sizes.length
-  const rangeLabel =
-    allAvailable && sizes.length >= 3
-      ? `${available[0].size}–${available[available.length - 1].size}`
-      : null
-
   const lowest = available
     .filter((s) => s.low && s.left !== null && !s.preorder)
     .sort((a, b) => a.left! - b.left!)
     .at(0)
 
   return {
-    available,
-    rangeLabel,
+    sizes,
     fewLeft: !allAvailable && available.length <= 2,
     lowStock: lowest ? { size: lowest.size, left: lowest.left! } : null,
   }

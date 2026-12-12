@@ -295,6 +295,17 @@ html[data-ab-cs='B'] .ab-cs-b {
 html[data-ab-cs='B'] .ab-cs-a {
   display: none;
 }
+/* The shopper's saved "My size" pill, filled red on product cards. */
+html[data-my-size='S'] a.sf-size-pill[data-size='S'],
+html[data-my-size='M'] a.sf-size-pill[data-size='M'],
+html[data-my-size='L'] a.sf-size-pill[data-size='L'],
+html[data-my-size='XL'] a.sf-size-pill[data-size='XL'],
+html[data-my-size='2XL'] a.sf-size-pill[data-size='2XL'],
+html[data-my-size='3XL'] a.sf-size-pill[data-size='3XL'] {
+  border-color: var(--sf-sale-bg, #dc2626);
+  background-color: var(--sf-sale-bg, #dc2626);
+  color: var(--sf-sale-text, #fff);
+}
 html[data-ab-cs='B'][data-my-size='S']
   [data-card-sizes]:not([data-card-sizes~='S']) {
   display: none;

@@ -79,7 +79,7 @@ describe('parseListingSizes', () => {
 })
 
 describe('summarizeCardSizes', () => {
-  it('shows only in-stock sizes, never sold-out ones', () => {
+  it('lists every size, sold-out ones included (crossed out on the card)', () => {
     const summary = summarizeCardSizes([
       size('S', false),
       size('M', true),
@@ -87,8 +87,13 @@ describe('summarizeCardSizes', () => {
       size('XL', false),
       size('2XL', true),
     ])!
-    expect(summary.available.map((s) => s.size)).toEqual(['M', 'L', '2XL'])
-    expect(summary.rangeLabel).toBeNull()
+    expect(summary.sizes.map((s) => [s.size, s.available])).toEqual([
+      ['S', false],
+      ['M', true],
+      ['L', true],
+      ['XL', false],
+      ['2XL', true],
+    ])
     expect(summary.fewLeft).toBe(false)
   })
 
@@ -102,11 +107,11 @@ describe('summarizeCardSizes', () => {
     expect(summary.fewLeft).toBe(true)
   })
 
-  it('shows a compact range when every size is available', () => {
+  it('shows every size as a pill when all are available', () => {
     const summary = summarizeCardSizes(
       ['S', 'M', 'L', 'XL', '2XL', '3XL'].map((s) => size(s, true)),
     )!
-    expect(summary.rangeLabel).toBe('S–3XL')
+    expect(summary.sizes).toHaveLength(6)
     expect(summary.fewLeft).toBe(false)
   })
 

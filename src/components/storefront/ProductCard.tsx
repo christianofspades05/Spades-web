@@ -248,13 +248,14 @@ export function ProductCard({ product }: ProductCardProps) {
   )
 }
 
-const chipClassName =
-  'inline-flex items-center rounded px-1 py-0.5 hover:bg-neutral-100 hover:text-neutral-950 dark:hover:bg-neutral-800 dark:hover:text-white'
+const pillClassName =
+  'sf-size-pill inline-flex min-w-7 items-center justify-center rounded-full border px-2 py-0.5 text-[11px] leading-4 font-medium'
 
-/** Variant B of the card-sizes A/B test: in-stock sizes under the price.
- *  Always server-rendered, shown only by CSS when <html data-ab-cs="B">
- *  (see lib/experiments/card-sizes.ts), so cached HTML is the same for
- *  everyone and nothing shifts on load. Sold-out sizes are never shown. */
+/** Every size as a pill under the price. Sold-out sizes are crossed out
+ *  and not clickable; the shopper's saved "My size" is filled red by CSS
+ *  (html[data-my-size], see styles.css). Always server-rendered and shown
+ *  by CSS when <html data-ab-cs="B"> (lib/experiments/card-sizes.ts), so
+ *  cached HTML is the same for everyone and nothing shifts on load. */
 function CardSizes({
   slug,
   productId,
@@ -278,56 +279,41 @@ function CardSizes({
   }
 
   return (
-    <div className="ab-cs-b mt-1 hidden text-xs text-neutral-600 dark:text-neutral-400">
-      <div className="-ml-1 flex items-center gap-1 overflow-hidden whitespace-nowrap">
-        {summary.rangeLabel ? (
-          <Link
-            to="/products/$slug"
-            params={{ slug }}
-            preload={false}
-            className={chipClassName}
-            aria-label={`All sizes available: ${summary.rangeLabel}`}
-          >
-            {summary.rangeLabel}
-          </Link>
-        ) : (
-          summary.available.map((s, i) => (
-            <span key={s.size} className="inline-flex items-center gap-1">
-              {i > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="text-neutral-400 dark:text-neutral-600"
-                >
-                  ·
+    <div className="ab-cs-b mt-2 hidden text-xs text-neutral-600 dark:text-neutral-400">
+      <div className="flex flex-wrap items-center gap-1">
+        {summary.sizes.map((s) =>
+          s.available ? (
+            <Link
+              key={s.size}
+              to="/products/$slug"
+              params={{ slug }}
+              search={{ size: s.size }}
+              preload={false}
+              onClick={() => trackChip(s.size)}
+              data-size={s.size}
+              className={`${pillClassName} border-neutral-300 text-neutral-800 hover:border-neutral-900 dark:border-neutral-600 dark:text-neutral-200 dark:hover:border-white`}
+              aria-label={`Size ${s.size}${s.preorder ? ', pre-order' : ''}`}
+            >
+              {s.size}
+              {s.preorder && (
+                <span className="ml-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+                  PO
                 </span>
               )}
-              <Link
-                to="/products/$slug"
-                params={{ slug }}
-                search={{ size: s.size }}
-                preload={false}
-                onClick={() => trackChip(s.size)}
-                className={chipClassName}
-                aria-label={`Size ${s.size}${s.preorder ? ', pre-order' : ''}`}
-              >
-                {s.size}
-                {s.preorder && (
-                  <span className="ml-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
-                    PO
-                  </span>
-                )}
-              </Link>
+            </Link>
+          ) : (
+            <span
+              key={s.size}
+              className={`${pillClassName} border-neutral-200 text-neutral-400 line-through dark:border-neutral-800 dark:text-neutral-600`}
+              aria-label={`Size ${s.size}, sold out`}
+            >
+              {s.size}
             </span>
-          ))
-        )}
-        {summary.fewLeft && (
-          <span className="ml-1 shrink-0 text-[11px] text-amber-700 dark:text-amber-400">
-            Few sizes left
-          </span>
+          ),
         )}
       </div>
-      {summary.lowStock && !summary.fewLeft && (
-        <p className="text-[11px] text-neutral-500 dark:text-neutral-500">
+      {summary.lowStock && (
+        <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-500">
           Only {summary.lowStock.left} left in {summary.lowStock.size}
         </p>
       )}
