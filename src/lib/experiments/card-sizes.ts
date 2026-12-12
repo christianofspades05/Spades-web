@@ -3,7 +3,8 @@ import { MY_SIZE_OPTIONS, isMySize } from '#/lib/storefront/card-sizes'
 import type { MySize } from '#/lib/storefront/card-sizes'
 
 /**
- * A/B test: available sizes on product cards + "My size" filter
+ * Available sizes on product cards (was an A/B test, now on for everyone
+ * via CARD_SIZES_FOR_EVERYONE) + "My size" filter
  * (ff_card_sizes).
  *
  * - Started Dec 9, 2026 00:00 Manila, planned to run 14 days (to Dec 23).
@@ -19,6 +20,12 @@ import type { MySize } from '#/lib/storefront/card-sizes'
  * - Staff preview (only while not killed): ?ff=card_sizes (or ?ff=all) forces B on
  *   your own browser; ?ff=off clears it.
  */
+
+/** Dec 12, 2026: the owner chose to show sizes to everyone, ending the
+ *  50/50 split. While true (and not killed) every visitor gets B, no new
+ *  `ab_cs` cookies are set, and nothing is tagged with a group any more.
+ *  The kill switch still turns sizes off for everyone. */
+export const CARD_SIZES_FOR_EVERYONE = true
 
 export const CARD_SIZES_EXPERIMENT_KEY = 'card_sizes'
 export const AB_CARD_SIZES_COOKIE = 'ab_cs'
@@ -58,6 +65,7 @@ export function recordedAbVariant(
   cookieHeader: string | null | undefined,
   { killed, nowMs }: { killed: boolean; nowMs: number },
 ): AbVariant | null {
+  if (CARD_SIZES_FOR_EVERYONE) return null
   if (killed || nowMs < CARD_SIZES_LAUNCH_MS) return null
   const value = readCookie(cookieHeader, AB_CARD_SIZES_COOKIE)
   return isAbVariant(value) ? value : null
@@ -71,7 +79,7 @@ export function recordedAbVariant(
  */
 export function buildCardSizesBootScript(killed: boolean): string {
   const sizes = JSON.stringify(MY_SIZE_OPTIONS)
-  return `(function(){try{var d=document.documentElement,c=document.cookie,v='A';function g(n){var m=c.split('; ').filter(function(x){return x.indexOf(n+'=')===0})[0];return m?decodeURIComponent(m.slice(n.length+1)):null}var pv=(g('ff_preview')||'').split(',');if(${killed ? 'false' : 'true'}&&Date.now()>=${CARD_SIZES_LAUNCH_MS}){var a=g('${AB_CARD_SIZES_COOKIE}');if(a!=='A'&&a!=='B'){a=Math.random()<0.5?'A':'B';document.cookie='${AB_CARD_SIZES_COOKIE}='+a+'; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax'}v=a}if(${killed ? 'false' : 'true'}&&(pv.indexOf('all')>=0||pv.indexOf('card_sizes')>=0))v='B';window.__abCs=v;d.setAttribute('data-ab-cs',v);if(v==='B'){var s=localStorage.getItem('${MY_SIZE_STORAGE_KEY}');if(${sizes}.indexOf(s)>=0)d.setAttribute('data-my-size',s)}}catch(e){}})();`
+  return `(function(){try{var d=document.documentElement,c=document.cookie,v='A';function g(n){var m=c.split('; ').filter(function(x){return x.indexOf(n+'=')===0})[0];return m?decodeURIComponent(m.slice(n.length+1)):null}var pv=(g('ff_preview')||'').split(',');if(${killed ? 'false' : 'true'}&&${CARD_SIZES_FOR_EVERYONE ? 'true' : 'false'})v='B';else if(${killed ? 'false' : 'true'}&&Date.now()>=${CARD_SIZES_LAUNCH_MS}){var a=g('${AB_CARD_SIZES_COOKIE}');if(a!=='A'&&a!=='B'){a=Math.random()<0.5?'A':'B';document.cookie='${AB_CARD_SIZES_COOKIE}='+a+'; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; samesite=lax'}v=a}if(${killed ? 'false' : 'true'}&&(pv.indexOf('all')>=0||pv.indexOf('card_sizes')>=0))v='B';window.__abCs=v;d.setAttribute('data-ab-cs',v);if(v==='B'){var s=localStorage.getItem('${MY_SIZE_STORAGE_KEY}');if(${sizes}.indexOf(s)>=0)d.setAttribute('data-my-size',s)}}catch(e){}})();`
 }
 
 // The CSS that shows the B-only UI and applies the My size filter lives in

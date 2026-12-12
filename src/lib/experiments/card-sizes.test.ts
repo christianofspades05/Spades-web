@@ -11,17 +11,13 @@ const AFTER = CARD_SIZES_LAUNCH_MS + 1000
 const BEFORE = CARD_SIZES_LAUNCH_MS - 1000
 
 describe('recordedAbVariant', () => {
-  it('records the cookie group only while the test runs', () => {
+  it('records nothing now that everyone sees sizes', () => {
     const cookie = 'foo=1; ab_cs=B; bar=2'
     expect(readCookie(cookie, 'ab_cs')).toBe('B')
-    expect(recordedAbVariant(cookie, { killed: false, nowMs: AFTER })).toBe('B')
+    expect(
+      recordedAbVariant(cookie, { killed: false, nowMs: AFTER }),
+    ).toBeNull()
     expect(recordedAbVariant(cookie, { killed: true, nowMs: AFTER })).toBeNull()
-    expect(
-      recordedAbVariant(cookie, { killed: false, nowMs: BEFORE }),
-    ).toBeNull()
-    expect(
-      recordedAbVariant('ab_cs=C', { killed: false, nowMs: AFTER }),
-    ).toBeNull()
   })
 })
 
@@ -51,26 +47,17 @@ describe('buildCardSizesBootScript', () => {
     document.documentElement.removeAttribute('data-my-size')
   })
 
-  it('shows A to everyone before launch and assigns nobody', () => {
-    expect(runBoot(false, BEFORE)).toBe('A')
+  it('shows sizes (B) to everyone and sets no group cookie', () => {
+    for (let i = 0; i < 20; i++) {
+      clearCookies()
+      expect(runBoot(false, AFTER)).toBe('B')
+    }
     expect(readCookie(document.cookie, 'ab_cs')).toBeNull()
   })
 
-  it('assigns a sticky group after launch', () => {
-    const first = runBoot(false, AFTER)
-    expect(['A', 'B']).toContain(first)
-    expect(readCookie(document.cookie, 'ab_cs')).toBe(first)
-    for (let i = 0; i < 5; i++) expect(runBoot(false, AFTER)).toBe(first)
-  })
-
-  it('splits roughly 50/50', () => {
-    let b = 0
-    for (let i = 0; i < 2000; i++) {
-      clearCookies()
-      if (runBoot(false, AFTER) === 'B') b++
-    }
-    expect(b).toBeGreaterThan(850)
-    expect(b).toBeLessThan(1150)
+  it('shows sizes to old A-group visitors too', () => {
+    document.cookie = 'ab_cs=A; path=/'
+    expect(runBoot(false, AFTER)).toBe('B')
   })
 
   it('kill switch shows A even to B visitors', () => {
@@ -78,15 +65,13 @@ describe('buildCardSizesBootScript', () => {
     expect(runBoot(true, AFTER)).toBe('A')
   })
 
-  it('restores the saved My size for B only', () => {
+  it('restores the saved My size, but not while killed', () => {
     localStorage.setItem('spades_my_size', 'L')
-    document.cookie = 'ab_cs=B; path=/'
     runBoot(false, AFTER)
     expect(document.documentElement.getAttribute('data-my-size')).toBe('L')
 
     document.documentElement.removeAttribute('data-my-size')
-    document.cookie = 'ab_cs=A; path=/'
-    runBoot(false, AFTER)
+    runBoot(true, AFTER)
     expect(document.documentElement.getAttribute('data-my-size')).toBeNull()
   })
 
