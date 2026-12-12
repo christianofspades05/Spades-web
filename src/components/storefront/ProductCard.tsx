@@ -311,7 +311,7 @@ function CardSizes({
           ) : (
             <span
               key={s.size}
-              className={`${pillClassName} border-neutral-200 text-neutral-400 line-through decoration-red-500 decoration-[1.5px] dark:border-neutral-800 dark:text-neutral-600`}
+              className={`${pillClassName} border-neutral-200 text-neutral-400 line-through decoration-[#ef4444] decoration-[1.5px] dark:border-neutral-800 dark:text-neutral-600`}
               aria-label={`Size ${s.size}, sold out`}
             >
               {s.size}
