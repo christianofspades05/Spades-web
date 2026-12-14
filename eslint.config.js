@@ -15,6 +15,13 @@ export default [
     },
   },
   {
-    ignores: ['eslint.config.js', 'prettier.config.js'],
+    // Build output (vite build) isn't source and isn't in tsconfig.
+    ignores: [
+      'eslint.config.js',
+      'prettier.config.js',
+      '.output/**',
+      '.tanstack/**',
+      '.nitro/**',
+    ],
   },
 ]

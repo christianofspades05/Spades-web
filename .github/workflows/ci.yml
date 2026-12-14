@@ -1,0 +1,42 @@
+# Runs on every push to main and every pull request: installs with the same
+# lockfile Vercel uses (pnpm), runs the tests, checks that no new type/lint
+# errors were added (scripts/ci/check-baseline.mjs), and builds the site.
+# No secrets needed: tests and the build run without .env.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Tests
+        run: pnpm test
+
+      - name: No new type or lint errors
+        run: node scripts/ci/check-baseline.mjs
+
+      - name: Build
+        run: pnpm build
