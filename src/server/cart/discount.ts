@@ -198,6 +198,7 @@ async function appliedDiscountFor(
     | 'scope_ids'
     | 'excluded_collection_ids'
     | 'max_discounted_items'
+    | 'max_discount_cents'
     | 'excludes_free_shipping'
     | 'min_quantity'
   >,
@@ -223,6 +224,12 @@ async function appliedDiscountFor(
   } else if (discount.type === 'fixed_amount') {
     amountCents = Math.min(discount.value, eligibleSubtotalCents)
   }
+  // "10% off, up to ₱100": a percentage discount's total cut is capped.
+  const cappedPercentage =
+    discount.type === 'percentage' &&
+    discount.max_discount_cents != null &&
+    amountCents > discount.max_discount_cents
+  if (cappedPercentage) amountCents = discount.max_discount_cents!
   if (amountCents <= 0) return null
 
   // Per-unit for a percentage discount (exact — every unit drops by the
@@ -233,11 +240,22 @@ async function appliedDiscountFor(
     string,
     { discountedUnits: number; discountedAmountCents: number }
   >()
-  for (const unit of units) {
-    const unitAmountCents =
-      discount.type === 'percentage'
-        ? Math.round((unit.priceCents * discount.value) / 100)
+  // A capped percentage is allocated like a fixed amount (proportional to
+  // price), with the rounding remainder on the last unit so the per-item
+  // cuts add up to exactly the cap — the cart/order total is their sum.
+  let allocatedCents = 0
+  for (const [index, unit] of units.entries()) {
+    let unitAmountCents: number
+    if (discount.type === 'percentage' && !cappedPercentage) {
+      unitAmountCents = Math.round((unit.priceCents * discount.value) / 100)
+    } else if (cappedPercentage && index === units.length - 1) {
+      unitAmountCents = amountCents - allocatedCents
+    } else {
+      unitAmountCents = cappedPercentage
+        ? Math.floor((amountCents * unit.priceCents) / eligibleSubtotalCents)
         : Math.round((amountCents * unit.priceCents) / eligibleSubtotalCents)
+    }
+    allocatedCents += unitAmountCents
     const entry = perItem.get(unit.cartItemId) ?? {
       discountedUnits: 0,
       discountedAmountCents: 0,
@@ -297,6 +315,7 @@ async function combineAdditiveAndExclusiveDiscounts(
     | 'scope_ids'
     | 'excluded_collection_ids'
     | 'max_discounted_items'
+    | 'max_discount_cents'
     | 'excludes_free_shipping'
     | 'min_quantity'
   >[],
@@ -311,6 +330,7 @@ async function combineAdditiveAndExclusiveDiscounts(
     | 'scope_ids'
     | 'excluded_collection_ids'
     | 'max_discounted_items'
+    | 'max_discount_cents'
     | 'excludes_free_shipping'
     | 'min_quantity'
   >[],

@@ -50,6 +50,8 @@ const EVENT_TYPE_DESCRIPTIONS: Record<EmailAutomation['event_type'], string> = {
   abandoned_cart: 'Sent once a cart has been inactive for a while.',
   post_purchase_review: 'Sent some time after an order is delivered.',
   birthday: "Sent once a year, on the customer's birthday.",
+  second_purchase:
+    'Sent once to first-time buyers after their order is delivered: 7 days after ordering for Metro Manila/Luzon, 14 days for Visayas/Mindanao. Skipped if they already ordered again. Code lasts 7 days.',
 }
 
 const numberCellClassName = `${tableCellClassName} text-right whitespace-nowrap tabular-nums`
@@ -298,9 +300,11 @@ function EmailMarketingPage() {
                         ? 'Immediately'
                         : automation.event_type === 'birthday'
                           ? 'On birthday'
-                          : automation.delay_hours % 24 === 0
-                            ? `${automation.delay_hours / 24}d after`
-                            : `${automation.delay_hours}h after`}
+                          : automation.event_type === 'second_purchase'
+                            ? '7–14d after 1st order'
+                            : automation.delay_hours % 24 === 0
+                              ? `${automation.delay_hours / 24}d after`
+                              : `${automation.delay_hours}h after`}
                     </td>
                     <td
                       className={`${numberCellClassName} border-l border-neutral-100`}

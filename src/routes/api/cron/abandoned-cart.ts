@@ -262,7 +262,10 @@ export const Route = createFileRoute('/api/cron/abandoned-cart')({
               // rate happens to be loaded for this cart's currency — same
               // never-lie-about-the-amount fallback the storefront itself
               // uses (CurrencyContext.tsx, checkout/index.tsx).
-              const cartCurrency = effectiveCurrency(cart.currency, exchangeRates)
+              const cartCurrency = effectiveCurrency(
+                cart.currency,
+                exchangeRates,
+              )
               const variantsById = new Map(variants.map((v) => [v.id, v]))
               const lineItems = items.map((item) => {
                 const v = variantsById.get(item.variant_id)
@@ -306,7 +309,9 @@ export const Route = createFileRoute('/api/cron/abandoned-cart')({
                 if (cart.abandoned_cart_discount_id) {
                   const { data: existing, error: existingError } = await admin
                     .from('discounts')
-                    .select('id, code, type, value, ends_at')
+                    .select(
+                      'id, code, type, value, ends_at, max_discount_cents',
+                    )
                     .eq('id', cart.abandoned_cart_discount_id)
                     .maybeSingle()
                   if (existingError) throw existingError
@@ -316,6 +321,7 @@ export const Route = createFileRoute('/api/cron/abandoned-cart')({
                           ...existing,
                           code: existing.code,
                           endsAt: existing.ends_at,
+                          maxDiscountCents: existing.max_discount_cents,
                         }
                       : null
                 }

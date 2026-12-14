@@ -34,6 +34,7 @@ export type AutomaticDiscount = Pick<
   | 'scope_ids'
   | 'excluded_collection_ids'
   | 'max_discounted_items'
+  | 'max_discount_cents'
   | 'excludes_free_shipping'
   | 'stacks_with_sale'
   | 'min_quantity'
@@ -111,7 +112,7 @@ async function fetchActiveAutomaticDiscountRows(
   const { data, error } = await admin
     .from('discounts')
     .select(
-      'id, code, title, type, value, scope, scope_ids, excluded_collection_ids, max_discounted_items, excludes_free_shipping, stacks_with_sale, min_quantity, gift_collection_ids, starts_at, ends_at',
+      'id, code, title, type, value, scope, scope_ids, excluded_collection_ids, max_discounted_items, max_discount_cents, excludes_free_shipping, stacks_with_sale, min_quantity, gift_collection_ids, starts_at, ends_at',
     )
     .eq('kind', 'automatic')
     .eq('is_active', true)

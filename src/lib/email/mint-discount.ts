@@ -26,6 +26,8 @@ export interface MintedDiscount {
   type: DiscountType
   value: number
   endsAt: string | null
+  /** "Up to ₱X" cap on a percentage code, in cents; null = no cap. */
+  maxDiscountCents: number | null
 }
 
 function randomCodeSuffix(): string {
@@ -40,7 +42,9 @@ export async function mintPerRecipientDiscount(
 ): Promise<MintedDiscount | null> {
   const { data: template, error } = await admin
     .from('discounts')
-    .select('title, type, value, max_discounted_items, excludes_free_shipping')
+    .select(
+      'title, type, value, max_discounted_items, max_discount_cents, excludes_free_shipping',
+    )
     .eq('id', templateDiscountId)
     .maybeSingle()
   if (error) throw error
@@ -68,6 +72,7 @@ export async function mintPerRecipientDiscount(
       type: template.type,
       value: template.value,
       max_discounted_items: template.max_discounted_items,
+      max_discount_cents: template.max_discount_cents,
       excludes_free_shipping: template.excludes_free_shipping,
       // Whether this code stacks with an active store-wide sale is decided
       // by the sale's own setting, not the code's — see
@@ -78,7 +83,7 @@ export async function mintPerRecipientDiscount(
       email_automation_id: automationId,
       ends_at: endsAt,
     })
-    .select('id, code, type, value, ends_at')
+    .select('id, code, type, value, ends_at, max_discount_cents')
     .single()
   if (insertError) throw insertError
   // discounts.code is nullable at the schema level (an 'automatic' kind
@@ -88,5 +93,12 @@ export async function mintPerRecipientDiscount(
   if (!minted.code) {
     throw new Error('Minted discount was inserted without a code')
   }
-  return { ...minted, code: minted.code, endsAt: minted.ends_at }
+  return {
+    id: minted.id,
+    code: minted.code,
+    type: minted.type,
+    value: minted.value,
+    endsAt: minted.ends_at,
+    maxDiscountCents: minted.max_discount_cents,
+  }
 }

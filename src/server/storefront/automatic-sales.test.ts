@@ -16,6 +16,7 @@ interface FakeDiscountRow {
   scope_ids: string[]
   excluded_collection_ids: string[]
   max_discounted_items: number | null
+  max_discount_cents: number | null
   excludes_free_shipping: boolean
   stacks_with_sale: boolean
   min_quantity: number | null
@@ -92,6 +93,7 @@ function fakeDiscount(
     scope_ids: [],
     excluded_collection_ids: [],
     max_discounted_items: null,
+    max_discount_cents: null,
     excludes_free_shipping: false,
     stacks_with_sale: false,
     min_quantity: null,

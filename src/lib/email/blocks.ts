@@ -29,6 +29,8 @@ export interface EmailDiscountInfo {
    *  currently set this (see mint-discount.ts's expiresInDays option);
    *  every other automation's code has no expiry and this is null. */
   endsAt?: string | null
+  /** "Up to ₱X" cap on a percentage code, in cents. */
+  maxDiscountCents?: number | null
 }
 
 export interface EmailRenderContext {
@@ -60,7 +62,9 @@ function substitutePlaceholders(
 function discountLabel(discount: EmailDiscountInfo): string {
   const value =
     discount.type === 'percentage'
-      ? `${discount.value}% off`
+      ? discount.maxDiscountCents != null
+        ? `${discount.value}% off (up to ${formatCentsAsPHP(discount.maxDiscountCents)})`
+        : `${discount.value}% off`
       : discount.type === 'fixed_amount'
         ? `${formatCentsAsPHP(discount.value)} off`
         : 'Free shipping'

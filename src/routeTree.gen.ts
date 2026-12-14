@@ -109,6 +109,7 @@ import { Route as ApiCronAbandonedCartRouteImport } from './routes/api/cron/aban
 import { Route as ApiCronBirthdayRouteImport } from './routes/api/cron/birthday'
 import { Route as ApiCronExpireUnpaidOrdersRouteImport } from './routes/api/cron/expire-unpaid-orders'
 import { Route as ApiCronReviewRequestsRouteImport } from './routes/api/cron/review-requests'
+import { Route as ApiCronSecondPurchaseRouteImport } from './routes/api/cron/second-purchase'
 import { Route as ApiCronSyncChannelsDailyRouteImport } from './routes/api/cron/sync-channels-daily'
 import { Route as ApiCronSyncChannelsPullOrdersRouteImport } from './routes/api/cron/sync-channels-pull-orders'
 import { Route as ApiCronSyncExchangeRatesRouteImport } from './routes/api/cron/sync-exchange-rates'
@@ -642,6 +643,11 @@ const ApiCronReviewRequestsRoute = ApiCronReviewRequestsRouteImport.update({
   path: '/api/cron/review-requests',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronSecondPurchaseRoute = ApiCronSecondPurchaseRouteImport.update({
+  id: '/api/cron/second-purchase',
+  path: '/api/cron/second-purchase',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronSyncChannelsDailyRoute =
   ApiCronSyncChannelsDailyRouteImport.update({
     id: '/api/cron/sync-channels-daily',
@@ -811,6 +817,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/birthday': typeof ApiCronBirthdayRoute
   '/api/cron/expire-unpaid-orders': typeof ApiCronExpireUnpaidOrdersRoute
   '/api/cron/review-requests': typeof ApiCronReviewRequestsRoute
+  '/api/cron/second-purchase': typeof ApiCronSecondPurchaseRoute
   '/api/cron/sync-channels-daily': typeof ApiCronSyncChannelsDailyRoute
   '/api/cron/sync-channels-pull-orders': typeof ApiCronSyncChannelsPullOrdersRoute
   '/api/cron/sync-exchange-rates': typeof ApiCronSyncExchangeRatesRoute
@@ -927,6 +934,7 @@ export interface FileRoutesByTo {
   '/api/cron/birthday': typeof ApiCronBirthdayRoute
   '/api/cron/expire-unpaid-orders': typeof ApiCronExpireUnpaidOrdersRoute
   '/api/cron/review-requests': typeof ApiCronReviewRequestsRoute
+  '/api/cron/second-purchase': typeof ApiCronSecondPurchaseRoute
   '/api/cron/sync-channels-daily': typeof ApiCronSyncChannelsDailyRoute
   '/api/cron/sync-channels-pull-orders': typeof ApiCronSyncChannelsPullOrdersRoute
   '/api/cron/sync-exchange-rates': typeof ApiCronSyncExchangeRatesRoute
@@ -1047,6 +1055,7 @@ export interface FileRoutesById {
   '/api/cron/birthday': typeof ApiCronBirthdayRoute
   '/api/cron/expire-unpaid-orders': typeof ApiCronExpireUnpaidOrdersRoute
   '/api/cron/review-requests': typeof ApiCronReviewRequestsRoute
+  '/api/cron/second-purchase': typeof ApiCronSecondPurchaseRoute
   '/api/cron/sync-channels-daily': typeof ApiCronSyncChannelsDailyRoute
   '/api/cron/sync-channels-pull-orders': typeof ApiCronSyncChannelsPullOrdersRoute
   '/api/cron/sync-exchange-rates': typeof ApiCronSyncExchangeRatesRoute
@@ -1168,6 +1177,7 @@ export interface FileRouteTypes {
     | '/api/cron/birthday'
     | '/api/cron/expire-unpaid-orders'
     | '/api/cron/review-requests'
+    | '/api/cron/second-purchase'
     | '/api/cron/sync-channels-daily'
     | '/api/cron/sync-channels-pull-orders'
     | '/api/cron/sync-exchange-rates'
@@ -1284,6 +1294,7 @@ export interface FileRouteTypes {
     | '/api/cron/birthday'
     | '/api/cron/expire-unpaid-orders'
     | '/api/cron/review-requests'
+    | '/api/cron/second-purchase'
     | '/api/cron/sync-channels-daily'
     | '/api/cron/sync-channels-pull-orders'
     | '/api/cron/sync-exchange-rates'
@@ -1403,6 +1414,7 @@ export interface FileRouteTypes {
     | '/api/cron/birthday'
     | '/api/cron/expire-unpaid-orders'
     | '/api/cron/review-requests'
+    | '/api/cron/second-purchase'
     | '/api/cron/sync-channels-daily'
     | '/api/cron/sync-channels-pull-orders'
     | '/api/cron/sync-exchange-rates'
@@ -1479,6 +1491,7 @@ export interface RootRouteChildren {
   ApiCronBirthdayRoute: typeof ApiCronBirthdayRoute
   ApiCronExpireUnpaidOrdersRoute: typeof ApiCronExpireUnpaidOrdersRoute
   ApiCronReviewRequestsRoute: typeof ApiCronReviewRequestsRoute
+  ApiCronSecondPurchaseRoute: typeof ApiCronSecondPurchaseRoute
   ApiCronSyncChannelsDailyRoute: typeof ApiCronSyncChannelsDailyRoute
   ApiCronSyncChannelsPullOrdersRoute: typeof ApiCronSyncChannelsPullOrdersRoute
   ApiCronSyncExchangeRatesRoute: typeof ApiCronSyncExchangeRatesRoute
@@ -2200,6 +2213,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronReviewRequestsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/second-purchase': {
+      id: '/api/cron/second-purchase'
+      path: '/api/cron/second-purchase'
+      fullPath: '/api/cron/second-purchase'
+      preLoaderRoute: typeof ApiCronSecondPurchaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/sync-channels-daily': {
       id: '/api/cron/sync-channels-daily'
       path: '/api/cron/sync-channels-daily'
@@ -2518,6 +2538,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronBirthdayRoute: ApiCronBirthdayRoute,
   ApiCronExpireUnpaidOrdersRoute: ApiCronExpireUnpaidOrdersRoute,
   ApiCronReviewRequestsRoute: ApiCronReviewRequestsRoute,
+  ApiCronSecondPurchaseRoute: ApiCronSecondPurchaseRoute,
   ApiCronSyncChannelsDailyRoute: ApiCronSyncChannelsDailyRoute,
   ApiCronSyncChannelsPullOrdersRoute: ApiCronSyncChannelsPullOrdersRoute,
   ApiCronSyncExchangeRatesRoute: ApiCronSyncExchangeRatesRoute,

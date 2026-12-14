@@ -43,6 +43,7 @@ function discount(overrides: Partial<AutomaticDiscount>): AutomaticDiscount {
     scope_ids: [],
     excluded_collection_ids: [],
     max_discounted_items: null,
+    max_discount_cents: null,
     excludes_free_shipping: false,
     stacks_with_sale: false,
     min_quantity: null,
@@ -161,5 +162,38 @@ describe('storefront sale prices', () => {
       [{ id: 'p-a', priceCents: 100_000 }],
     )
     expect(prices.size).toBe(0)
+  })
+})
+
+describe('percentage discount capped at an amount', () => {
+  const capped = discount({
+    id: 'capped',
+    title: '10% off up to ₱100',
+    value: 10,
+    max_discount_cents: 10_000,
+  })
+
+  it('stops at the cap on a big order, and item cuts add up to it', async () => {
+    activeDiscounts.current = [capped]
+    // 10% of ₱3,000 would be ₱300 — capped to ₱100.
+    const result = await resolveAutomaticDiscountsForCart(admin, [
+      item('a', 2),
+      item('b', 1),
+    ])
+    expect(result?.amountCents).toBe(10_000)
+    const sum = result!.itemBreakdown.reduce(
+      (total, entry) => total + entry.discountedAmountCents,
+      0,
+    )
+    expect(sum).toBe(10_000)
+  })
+
+  it('gives the full percentage below the cap', async () => {
+    activeDiscounts.current = [capped]
+    const cheap = item('a', 1)
+    cheap.price_cents_snapshot = 50_000
+    // 10% of ₱500 = ₱50, under the ₱100 cap.
+    const result = await resolveAutomaticDiscountsForCart(admin, [cheap])
+    expect(result?.amountCents).toBe(5_000)
   })
 })

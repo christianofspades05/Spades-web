@@ -63,6 +63,7 @@ const SAMPLE_PLACEHOLDERS: Record<string, string> = {
   resumeUrl: '#',
   reviewUrl: '#',
   orderNumber: 'SPD-1234',
+  shopUrl: '#',
 }
 
 export const Route = createFileRoute('/admin/email/$automationId')({
@@ -88,6 +89,7 @@ const SUGGESTED_DISCOUNT_CODE: Record<EmailAutomationEventType, string> = {
   abandoned_cart: 'COMEBACK10',
   post_purchase_review: 'REVIEW10',
   birthday: 'BDAY15',
+  second_purchase: 'SECONDORDER',
 }
 
 function EmailAutomationEditorPage() {
@@ -138,7 +140,12 @@ function EmailAutomationEditorPage() {
                 automation.event_type === 'abandoned_cart' ||
                 automation.event_type === 'birthday'
                   ? new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
-                  : null,
+                  : automation.event_type === 'second_purchase'
+                    ? new Date(
+                        Date.now() + 7 * 24 * 60 * 60 * 1000,
+                      ).toISOString()
+                    : null,
+              maxDiscountCents: selectedDiscount.max_discount_cents,
             }
           : null,
         unsubscribeUrl: '#',

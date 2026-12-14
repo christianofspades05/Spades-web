@@ -32,6 +32,7 @@ const freeGift: AutomaticDiscount = {
   scope_ids: [],
   excluded_collection_ids: [],
   max_discounted_items: null,
+  max_discount_cents: null,
   excludes_free_shipping: false,
   stacks_with_sale: false,
   min_quantity: 8,

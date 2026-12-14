@@ -72,6 +72,11 @@ export function DiscountForm({
   const [maxDiscountedItems, setMaxDiscountedItems] = useState<number | ''>(
     discount?.max_discounted_items ?? '',
   )
+  const [maxDiscountPesos, setMaxDiscountPesos] = useState<number | ''>(
+    discount?.max_discount_cents != null
+      ? discount.max_discount_cents / 100
+      : '',
+  )
   const [excludesFreeShipping, setExcludesFreeShipping] = useState(
     discount?.excludes_free_shipping ?? false,
   )
@@ -126,6 +131,10 @@ export function DiscountForm({
         oneUsePerCustomer,
         maxDiscountedItems:
           maxDiscountedItems === '' ? undefined : maxDiscountedItems,
+        maxDiscountPesos:
+          discountType === 'percentage' && maxDiscountPesos !== ''
+            ? maxDiscountPesos
+            : undefined,
         excludesFreeShipping,
         stacksWithSale,
         minQuantity: needsMinQuantity ? minQuantity : undefined,
@@ -438,6 +447,26 @@ export function DiscountForm({
                 the discount — the rest stay full price.
               </span>
             </label>
+            {discountType === 'percentage' && (
+              <label className={labelClassName}>
+                Maximum discount, ₱ (optional)
+                <input
+                  type="number"
+                  min="1"
+                  value={maxDiscountPesos}
+                  onChange={(e) =>
+                    setMaxDiscountPesos(
+                      e.target.value === '' ? '' : Number(e.target.value),
+                    )
+                  }
+                  placeholder="No cap"
+                  className={`${inputClassName} w-32`}
+                />
+                <span className="text-xs font-normal text-neutral-500">
+                  Caps the total discount, e.g. 10% off up to ₱100.
+                </span>
+              </label>
+            )}
             <label className="flex items-center gap-2 text-sm text-neutral-700">
               <input
                 type="checkbox"

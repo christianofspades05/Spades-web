@@ -145,7 +145,11 @@ export type CodRestrictionScope = 'collection' | 'product'
 export type ReviewStatus = 'pending' | 'approved' | 'rejected'
 
 export type EmailAutomationEventType =
-  'welcome' | 'abandoned_cart' | 'post_purchase_review' | 'birthday'
+  | 'welcome'
+  | 'abandoned_cart'
+  | 'post_purchase_review'
+  | 'birthday'
+  | 'second_purchase'
 
 export type EmailBlockType =
   | 'header_image'
@@ -247,6 +251,8 @@ export interface Database {
             birth_day: number | null
             welcome_emailed_at: string | null
             birthday_last_emailed_at: string | null
+            /** 2nd-purchase email sent (0155); null = never. */
+            second_purchase_emailed_at: string | null
             created_at: string
             updated_at: string
           }
@@ -1287,6 +1293,8 @@ export interface Database {
             excluded_collection_ids: string[]
             email_automation_id: string | null
             max_discounted_items: number | null
+            /** Caps a percentage discount's total cut (0155). */
+            max_discount_cents: number | null
             excludes_free_shipping: boolean
             stacks_with_sale: boolean
             /** Bundle deals only — see 0131_discount_bundle_min_quantity.sql. */
@@ -1903,6 +1911,7 @@ export interface Database {
           excluded_collection_ids: string[]
           email_automation_id: string | null
           max_discounted_items: number | null
+          max_discount_cents: number | null
           excludes_free_shipping: boolean
           stacks_with_sale: boolean
           /** Bundle deals only — see 0131_discount_bundle_min_quantity.sql. */

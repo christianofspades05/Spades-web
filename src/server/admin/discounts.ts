@@ -71,6 +71,10 @@ function toRow(data: DiscountInput) {
     max_uses: data.maxUses ?? null,
     max_uses_per_customer: data.oneUsePerCustomer ? 1 : null,
     max_discounted_items: data.maxDiscountedItems ?? null,
+    max_discount_cents:
+      data.discountType === 'percentage' && data.maxDiscountPesos != null
+        ? pesosToCents(data.maxDiscountPesos)
+        : null,
     excludes_free_shipping: data.excludesFreeShipping,
     // Meaningful only for an automatic discount — never a code (see
     // resolveDiscountForCart for why the control lives here instead of on

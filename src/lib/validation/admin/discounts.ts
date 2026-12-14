@@ -24,6 +24,8 @@ export const discountInputSchema = z
     // the customer's 3 priciest qualifying units, full price on the rest.
     // Unset (the default) discounts every eligible unit, as today.
     maxDiscountedItems: z.number().int().min(1).optional(),
+    // Percentage only: caps the total cut, e.g. 10% off up to ₱100.
+    maxDiscountPesos: z.number().min(1).max(1_000_000).optional(),
     // When true, applying this code always charges the normal shipping fee
     // — the site-wide/market free-shipping threshold never waives it,
     // regardless of the post-discount subtotal. Meant for gift-style codes
