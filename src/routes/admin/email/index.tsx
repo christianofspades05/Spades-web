@@ -52,6 +52,8 @@ const EVENT_TYPE_DESCRIPTIONS: Record<EmailAutomation['event_type'], string> = {
   birthday: "Sent once a year, on the customer's birthday.",
 }
 
+const numberCellClassName = `${tableCellClassName} text-right whitespace-nowrap tabular-nums`
+
 export const Route = createFileRoute('/admin/email/')({
   validateSearch: z.object({
     q: z.string().optional(),
@@ -198,23 +200,73 @@ function EmailMarketingPage() {
             <table className="w-full">
               <thead>
                 <tr>
-                  <th className={tableHeadClassName}>Automation</th>
-                  <th className={tableHeadClassName}>Status</th>
-                  <th className={tableHeadClassName}>Discount</th>
-                  <th className={tableHeadClassName}>Schedule</th>
-                  <th className={`${tableHeadClassName} text-right`}>Sends</th>
-                  <th className={`${tableHeadClassName} text-right`}>
-                    Attributed revenue
+                  <th
+                    rowSpan={2}
+                    className={`${tableHeadClassName} align-bottom`}
+                  >
+                    Automation
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className={`${tableHeadClassName} align-bottom`}
+                  >
+                    Status
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className={`${tableHeadClassName} align-bottom`}
+                  >
+                    Discount
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className={`${tableHeadClassName} align-bottom`}
+                  >
+                    Schedule
+                  </th>
+                  <th
+                    colSpan={4}
+                    className={`${tableHeadClassName} border-l border-neutral-200 text-center whitespace-nowrap normal-case`}
+                  >
+                    {formatDateRangeLabel(resolvedRange)}
+                  </th>
+                  <th
+                    colSpan={3}
+                    className={`${tableHeadClassName} border-l border-neutral-200 text-center`}
+                  >
+                    All time
+                  </th>
+                </tr>
+                <tr>
+                  <th
+                    className={`${tableHeadClassName} border-l border-neutral-200 text-right`}
+                  >
+                    Sends
                   </th>
                   <th className={`${tableHeadClassName} text-right`}>
+                    Revenue
+                  </th>
+                  <th className={`${tableHeadClassName} text-right`}>Orders</th>
+                  <th
+                    className={`${tableHeadClassName} text-right whitespace-nowrap`}
+                  >
                     Conv. rate
                   </th>
+                  <th
+                    className={`${tableHeadClassName} border-l border-neutral-200 text-right`}
+                  >
+                    Sends
+                  </th>
+                  <th className={`${tableHeadClassName} text-right`}>
+                    Revenue
+                  </th>
+                  <th className={`${tableHeadClassName} text-right`}>Orders</th>
                 </tr>
               </thead>
               <tbody>
                 {mainAutomations.map((automation) => (
                   <tr key={automation.id} className={tableRowClassName}>
-                    <td className={tableCellClassName}>
+                    <td className={`${tableCellClassName} max-w-64`}>
                       <Link
                         to="/admin/email/$automationId"
                         params={{ automationId: automation.id }}
@@ -222,19 +274,26 @@ function EmailMarketingPage() {
                       >
                         {automation.name}
                       </Link>
-                      <p className="text-xs text-neutral-500">
+                      <p
+                        className="line-clamp-1 text-xs text-neutral-500"
+                        title={EVENT_TYPE_DESCRIPTIONS[automation.event_type]}
+                      >
                         {EVENT_TYPE_DESCRIPTIONS[automation.event_type]}
                       </p>
                     </td>
                     <td className={tableCellClassName}>
-                      <Badge tone={automation.is_active ? 'success' : 'neutral'}>
+                      <Badge
+                        tone={automation.is_active ? 'success' : 'neutral'}
+                      >
                         {automation.is_active ? 'Active' : 'Inactive'}
                       </Badge>
                     </td>
                     <td className={`${tableCellClassName} text-neutral-500`}>
                       {automation.discount_id ? 'Attached' : '—'}
                     </td>
-                    <td className={`${tableCellClassName} text-neutral-500`}>
+                    <td
+                      className={`${tableCellClassName} whitespace-nowrap text-neutral-500`}
+                    >
                       {automation.event_type === 'welcome'
                         ? 'Immediately'
                         : automation.event_type === 'birthday'
@@ -243,50 +302,47 @@ function EmailMarketingPage() {
                             ? `${automation.delay_hours / 24}d after`
                             : `${automation.delay_hours}h after`}
                     </td>
-                    <td className={`${tableCellClassName} text-right`}>
-                      {automation.totalSends}
-                      {automation.totalSends > 0 && (
-                        <span className="text-neutral-400">
-                          {' '}
-                          ({automation.sendsInRange} in{' '}
-                          {formatDateRangeLabel(resolvedRange)})
-                        </span>
-                      )}
+                    <td
+                      className={`${numberCellClassName} border-l border-neutral-100`}
+                    >
+                      {automation.sendsInRange.toLocaleString('en-US')}
                     </td>
-                    <td className={`${tableCellClassName} text-right`}>
-                      {automation.attributedOrderCount > 0 ? (
-                        <>
-                          {formatCentsAsPHP(automation.attributedRevenueCents)}
-                          <span className="text-neutral-400">
-                            {' '}
-                            ({automation.attributedOrderCount}{' '}
-                            {automation.attributedOrderCount === 1
-                              ? 'order'
-                              : 'orders'}
-                            )
-                          </span>
-                          <p className="text-xs text-neutral-400">
-                            {formatCentsAsPHP(
-                              automation.attributedRevenueCentsInRange,
-                            )}{' '}
-                            ({automation.attributedOrderCountInRange}{' '}
-                            {automation.attributedOrderCountInRange === 1
-                              ? 'order'
-                              : 'orders'}
-                            ) in {formatDateRangeLabel(resolvedRange)}
-                          </p>
-                        </>
+                    <td className={`${numberCellClassName} font-medium`}>
+                      {automation.attributedOrderCountInRange > 0 ? (
+                        formatCentsAsPHP(
+                          automation.attributedRevenueCentsInRange,
+                        )
                       ) : (
                         <span className="text-neutral-400">—</span>
                       )}
                     </td>
-                    <td className={`${tableCellClassName} text-right`}>
-                      {automation.event_type === 'welcome' &&
-                      automation.sendsInRange > 0 ? (
+                    <td className={numberCellClassName}>
+                      {automation.attributedOrderCountInRange.toLocaleString(
+                        'en-US',
+                      )}
+                    </td>
+                    <td className={numberCellClassName}>
+                      {automation.sendsInRange > 0 &&
+                      automation.attributedOrderCountInRange > 0 ? (
                         `${((automation.attributedOrderCountInRange / automation.sendsInRange) * 100).toFixed(1)}%`
                       ) : (
                         <span className="text-neutral-400">—</span>
                       )}
+                    </td>
+                    <td
+                      className={`${numberCellClassName} border-l border-neutral-100 text-neutral-500`}
+                    >
+                      {automation.totalSends.toLocaleString('en-US')}
+                    </td>
+                    <td className={`${numberCellClassName} text-neutral-500`}>
+                      {automation.attributedOrderCount > 0 ? (
+                        formatCentsAsPHP(automation.attributedRevenueCents)
+                      ) : (
+                        <span className="text-neutral-400">—</span>
+                      )}
+                    </td>
+                    <td className={`${numberCellClassName} text-neutral-500`}>
+                      {automation.attributedOrderCount.toLocaleString('en-US')}
                     </td>
                   </tr>
                 ))}
