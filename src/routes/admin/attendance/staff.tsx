@@ -311,9 +311,7 @@ function ProfileForm({
   const [restDays, setRestDays] = useState<number[]>(p?.rest_days ?? [0])
   const [start, setStart] = useState(p?.scheduled_start?.slice(0, 5) ?? '09:00')
   const [hours, setHours] = useState(String(p?.scheduled_hours_per_day ?? 8))
-  const [breakMin, setBreakMin] = useState(
-    String(p?.unpaid_break_minutes ?? 60),
-  )
+  const [breakMin, setBreakMin] = useState(String(p?.unpaid_break_minutes ?? 0))
   const [grace, setGrace] = useState(String(p?.late_grace_minutes ?? 10))
   const [deductLates, setDeductLates] = useState(p?.deduct_lates ?? true)
   const [otEnabled, setOtEnabled] = useState(p?.overtime_enabled ?? false)
@@ -421,8 +419,9 @@ function ProfileForm({
           </select>
         </label>
         <label className={labelClassName}>
-          Unpaid break (min)
+          Automatic break (min)
           <input
+            placeholder="0 = none"
             type="number"
             min={0}
             className={inputClassName}

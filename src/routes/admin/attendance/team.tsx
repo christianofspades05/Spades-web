@@ -9,7 +9,6 @@ import {
 } from '#/server/admin/attendance'
 import type { TeamAttendanceRow } from '#/server/admin/attendance'
 import { getErrorMessage } from '#/lib/utils/errors'
-import { BREAK_THRESHOLD_MINUTES } from '#/lib/payroll/compute'
 import {
   DATE_RANGE_PRESETS,
   resolveDateRange,
@@ -425,8 +424,7 @@ function TeamPage() {
   )
 }
 
-/** How the shift's break was counted: the actual break staff took with the
- *  Break button (or the owner's number), or the automatic unpaid break. */
+/** The break staff took with the Break button (or the owner's number). */
 function breakLabel(r: TeamAttendanceRow): string {
   if (r.break_started_at && !r.clock_out_at) return 'On break'
   if (r.break_minutes !== null) {
@@ -434,11 +432,7 @@ function breakLabel(r: TeamAttendanceRow): string {
       ? 'No break'
       : `Break ${formatMinutes(r.break_minutes)}`
   }
-  if (!r.clock_out_at) return ''
-  const raw =
-    (new Date(r.clock_out_at).getTime() - new Date(r.clock_in_at).getTime()) /
-    60_000
-  return raw > BREAK_THRESHOLD_MINUTES ? 'Auto break' : ''
+  return ''
 }
 
 /** A shift's clock-in selfie, plus its clock-out selfie once there is one. */
@@ -651,8 +645,8 @@ function EditForm({
           </label>
         </div>
         <p className="mt-2 text-xs text-neutral-500">
-          Times are Manila time. Leave Break empty to use the usual rule (unpaid
-          break taken only on shifts over 5 hrs).
+          Times are Manila time. Break is the unpaid minutes to take off; leave
+          it empty for none (or the break they took with the Break button).
         </p>
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row [&>button]:w-full sm:[&>button]:w-fit [&>button]:py-3 sm:[&>button]:py-2">

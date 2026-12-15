@@ -41,7 +41,8 @@ export type AttendanceLog = Tables['attendance_logs']['Row']
 export type PayProfileRow = Tables['staff_pay_profiles']['Row']
 export type PayrollEmployee = Tables['payroll_employees']['Row']
 
-const DEFAULT_BREAK = { unpaid_break_minutes: 60 }
+/** No pay rate yet: no automatic break (breaks come from the Break button). */
+const DEFAULT_BREAK = { unpaid_break_minutes: 0 }
 
 function friendlyDbError(error: { code?: string; message: string }): Error {
   if (error.code === '23505') return new Error('Already clocked in')
