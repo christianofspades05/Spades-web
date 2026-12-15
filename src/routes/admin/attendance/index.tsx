@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, LogIn, LogOut } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Coffee, LogIn, LogOut } from 'lucide-react'
 import { z } from 'zod'
 import {
   clockIn,
   clockOut,
   createAttendancePhotoUpload,
+  endBreak,
   getMyAttendance,
+  startBreak,
 } from '#/server/admin/attendance'
 import { getSupabaseBrowserClient } from '#/lib/supabase/client'
 import { ATTENDANCE_PHOTO_BUCKET } from '#/lib/payroll/photos'
@@ -101,9 +103,36 @@ function MyTimePage() {
     }
   }
 
+  const [breakError, setBreakError] = useState<string | null>(null)
+
+  async function toggleBreak() {
+    setBusy(true)
+    setBreakError(null)
+    try {
+      if (data.openShift?.break_started_at) await endBreak()
+      else await startBreak()
+      await router.invalidate()
+    } catch (err) {
+      setBreakError(getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const onShift = !!data.openShift
+  const breakStart = data.openShift?.break_started_at ?? null
+  const onBreak = breakStart !== null
+  const breakSoFar = breakStart
+    ? (now - new Date(breakStart).getTime()) / 60_000
+    : 0
+  // Time on shift so far, less breaks taken with the Break button.
   const liveMinutes = data.openShift
-    ? (now - new Date(data.openShift.clock_in_at).getTime()) / 60_000
+    ? Math.max(
+        0,
+        (now - new Date(data.openShift.clock_in_at).getTime()) / 60_000 -
+          (data.openShift.break_minutes ?? 0) -
+          breakSoFar,
+      )
     : 0
   const firstName = data.employee?.full_name.split(' ')[0]
 
@@ -155,52 +184,101 @@ function MyTimePage() {
             <div className="mt-3 flex justify-center">
               <span
                 className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${
-                  onShift
-                    ? 'bg-green-500/15 text-green-400'
-                    : 'bg-neutral-100 text-neutral-600'
+                  onBreak
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : onShift
+                      ? 'bg-green-500/15 text-green-400'
+                      : 'bg-neutral-100 text-neutral-600'
                 }`}
               >
                 <span
-                  className={`size-2 rounded-full ${onShift ? 'animate-pulse bg-green-400' : 'bg-neutral-400'}`}
+                  className={`size-2 rounded-full ${
+                    onBreak
+                      ? 'animate-pulse bg-amber-300'
+                      : onShift
+                        ? 'animate-pulse bg-green-400'
+                        : 'bg-neutral-400'
+                  }`}
                 />
-                {onShift
-                  ? `On shift since ${formatManilaTime(data.openShift!.clock_in_at)}`
-                  : 'Not clocked in'}
+                {onBreak
+                  ? `On break since ${formatManilaTime(breakStart)}`
+                  : onShift
+                    ? `On shift since ${formatManilaTime(data.openShift!.clock_in_at)}`
+                    : 'Not clocked in'}
               </span>
             </div>
             {onShift && (
               <p className="mt-2 text-sm text-neutral-400">
-                {formatMinutes(liveMinutes)} so far
+                {onBreak
+                  ? `Break ${formatMinutes(breakSoFar)} so far · worked ${formatMinutes(liveMinutes)}`
+                  : `${formatMinutes(liveMinutes)} worked so far`}
+                {!onBreak && (data.openShift!.break_minutes ?? 0) > 0
+                  ? ` · break ${formatMinutes(data.openShift!.break_minutes!)}`
+                  : ''}
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={openCamera}
-              disabled={busy || !data.employee.is_active}
-              className={`mt-6 flex h-20 w-full items-center justify-center gap-3 rounded-2xl text-xl font-semibold text-white shadow-md transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
-                onShift
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-green-600 hover:bg-green-700'
-              }`}
-            >
-              {busy ? (
-                '…'
-              ) : onShift ? (
-                <>
-                  <LogOut size={24} /> Clock Out
-                </>
-              ) : (
-                <>
-                  <LogIn size={24} /> Clock In
-                </>
-              )}
-            </button>
+            {onShift ? (
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={toggleBreak}
+                  disabled={busy || !data.employee.is_active}
+                  className="flex h-20 items-center justify-center gap-2 rounded-2xl bg-amber-500 text-lg font-semibold text-neutral-950 shadow-md transition hover:bg-amber-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? (
+                    '…'
+                  ) : (
+                    <>
+                      <Coffee size={22} /> {onBreak ? 'End Break' : 'Break'}
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={openCamera}
+                  disabled={busy || !data.employee.is_active}
+                  className="flex h-20 items-center justify-center gap-2 rounded-2xl bg-red-600 text-lg font-semibold text-white shadow-md transition hover:bg-red-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? (
+                    '…'
+                  ) : (
+                    <>
+                      <LogOut size={22} /> Clock Out
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openCamera}
+                disabled={busy || !data.employee.is_active}
+                className="mt-6 flex h-20 w-full items-center justify-center gap-3 rounded-2xl bg-green-600 text-xl font-semibold text-white shadow-md transition hover:bg-green-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busy ? (
+                  '…'
+                ) : (
+                  <>
+                    <LogIn size={24} /> Clock In
+                  </>
+                )}
+              </button>
+            )}
+            {breakError && (
+              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {breakError}
+              </p>
+            )}
             {data.employee.is_active && (
               <p
                 className={`mt-3 text-xs ${onShift ? 'text-neutral-400' : 'text-neutral-500'}`}
               >
-                You’ll take a quick selfie to clock {onShift ? 'out' : 'in'}.
+                {onShift
+                  ? onBreak
+                    ? 'Tap End Break when you’re back. Clocking out also ends your break.'
+                    : 'Tap Break when you step out. Clocking out needs a quick selfie.'
+                  : 'You’ll take a quick selfie to clock in.'}
               </p>
             )}
             {!data.employee.is_active && (
@@ -345,6 +423,11 @@ function DayRow({ day }: { day: MyDay }) {
           <p key={s.id} className="text-sm text-neutral-500">
             {formatManilaTime(s.clockInAt)} –{' '}
             {s.clockOutAt ? formatManilaTime(s.clockOutAt) : 'now'}
+            {s.onBreak
+              ? ' · on break'
+              : s.breakMinutes
+                ? ` · break ${formatMinutes(s.breakMinutes)}`
+                : ''}
           </p>
         ))}
         {(badge ||

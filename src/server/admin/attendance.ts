@@ -111,6 +111,10 @@ export type MyDay = DayPay & {
     clockInAt: string
     clockOutAt: string | null
     edited: boolean
+    /** Break taken with the Break button (or set by the owner); null = the
+     *  automatic unpaid break. */
+    breakMinutes: number | null
+    onBreak: boolean
   }>
 }
 
@@ -241,6 +245,8 @@ export const getMyAttendance = createServerFn({ method: 'GET' })
         clockInAt: sh.clock_in_at,
         clockOutAt: sh.clock_out_at,
         edited: sh.source === 'manual',
+        breakMinutes: sh.break_minutes,
+        onBreak: sh.break_started_at !== null && sh.clock_out_at === null,
       })
       shiftsByDate.set(sh.work_date, list)
     }
@@ -330,33 +336,95 @@ export const clockIn = createServerFn({ method: 'POST' })
 
 /** Step 2: clock out, with the selfie just uploaded. A photo is required for
  *  every self clock-out too. */
+/** Minutes from a break's start to `now`, rounded to the minute. */
+function breakElapsed(startIso: string, now: Date): number {
+  return Math.max(
+    0,
+    Math.round((now.getTime() - new Date(startIso).getTime()) / 60_000),
+  )
+}
+
+async function loadOwnOpenShift(employeeId: string) {
+  const { data: open, error } = await getSupabaseAdminClient()
+    .from('attendance_logs')
+    .select('*')
+    .eq('employee_id', employeeId)
+    .is('clock_out_at', null)
+    .maybeSingle()
+  if (error) throw error
+  if (!open) throw new Error("You're not clocked in")
+  return open
+}
+
+/** Step 2: clock out, with the selfie just uploaded. A photo is required for
+ *  every self clock-out too. Clocking out while on break ends the break. */
 export const clockOut = createServerFn({ method: 'POST' })
   .validator(photoInput)
   .handler(async ({ data }) => {
     const employee = await requireOwnActiveEmployee()
     await assertFreshPhoto(employee.id, data.photoPath, 'clock out')
-    const admin = getSupabaseAdminClient()
-    const { data: open, error } = await admin
-      .from('attendance_logs')
-      .select('*')
-      .eq('employee_id', employee.id)
-      .is('clock_out_at', null)
-      .maybeSingle()
-    if (error) throw error
-    if (!open) throw new Error("You're not clocked in")
+    const open = await loadOwnOpenShift(employee.id)
     const now = new Date()
     const long = isLongOpen(open, now.getTime())
-    const { error: updError } = await admin
+    const { error: updError } = await getSupabaseAdminClient()
       .from('attendance_logs')
       .update({
         clock_out_at: now.toISOString(),
         clock_out_photo_path: data.photoPath,
         flagged: open.flagged || long,
+        ...(open.break_started_at
+          ? {
+              break_started_at: null,
+              break_minutes:
+                (open.break_minutes ?? 0) +
+                breakElapsed(open.break_started_at, now),
+            }
+          : {}),
       })
       .eq('id', open.id)
     if (updError) throw friendlyDbError(updError)
     return { ok: true }
   })
+
+/** Start a break. Once a shift has a recorded break, its actual break time
+ *  replaces the automatic unpaid break from the pay profile. */
+export const startBreak = createServerFn({ method: 'POST' }).handler(
+  async () => {
+    const employee = await requireOwnActiveEmployee()
+    const open = await loadOwnOpenShift(employee.id)
+    if (open.break_started_at) throw new Error("You're already on break")
+    const { data: updated, error } = await getSupabaseAdminClient()
+      .from('attendance_logs')
+      .update({ break_started_at: new Date().toISOString() })
+      .eq('id', open.id)
+      .is('break_started_at', null)
+      .select('id')
+    if (error) throw friendlyDbError(error)
+    if (updated.length === 0) throw new Error("You're already on break")
+    return { ok: true }
+  },
+)
+
+/** End the current break: its minutes are added to the shift's break. */
+export const endBreak = createServerFn({ method: 'POST' }).handler(async () => {
+  const employee = await requireOwnActiveEmployee()
+  const open = await loadOwnOpenShift(employee.id)
+  if (!open.break_started_at) throw new Error("You're not on break")
+  const now = new Date()
+  const { data: updated, error } = await getSupabaseAdminClient()
+    .from('attendance_logs')
+    .update({
+      break_started_at: null,
+      break_minutes:
+        (open.break_minutes ?? 0) + breakElapsed(open.break_started_at, now),
+    })
+    .eq('id', open.id)
+    .eq('break_started_at', open.break_started_at)
+    .select('id')
+  if (error) throw friendlyDbError(error)
+  if (updated.length === 0) throw new Error("You're not on break")
+  return { ok: true }
+})
 
 // ---------------------------------------------------------------------------
 // Team (owner only)
@@ -402,6 +470,7 @@ export interface TeamAttendance {
     employeeName: string
     since: string
     longOpen: boolean
+    onBreak: boolean
     photoUrl: string | null
   }>
 }
@@ -497,6 +566,7 @@ export const getTeamAttendance = createServerFn({ method: 'GET' })
         .map((s) => ({
           employeeName: names.get(s.employee_id) ?? 'Unknown',
           since: s.clock_in_at,
+          onBreak: s.break_started_at !== null,
           longOpen: isLongOpen(s, nowMs),
           photoUrl: s.clock_in_photo_path
             ? (photoUrls.get(s.clock_in_photo_path) ?? null)
@@ -561,6 +631,12 @@ export const saveAttendanceEntry = createServerFn({ method: 'POST' })
       source: 'manual' as const,
       flagged: true,
       edited_by: staff.id,
+      // Closing the shift (or moving clock-in past it) ends an unfinished
+      // break; the owner's break minutes stand as entered.
+      ...(before?.break_started_at &&
+      (clockOutIso || new Date(before.break_started_at) < new Date(clockInIso))
+        ? { break_started_at: null }
+        : {}),
     }
     const result = data.id
       ? await admin

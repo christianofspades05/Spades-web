@@ -424,6 +424,7 @@ export interface Database {
             flagged: boolean
             clock_in_photo_path: string | null
             clock_out_photo_path: string | null
+            break_started_at: string | null
             created_at: string
             updated_at: string
           }
