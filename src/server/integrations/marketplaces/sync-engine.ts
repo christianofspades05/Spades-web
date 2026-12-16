@@ -53,6 +53,9 @@ const TERMINAL_ORDER_STATUSES = new Set<OrderStatus>([
   'failed',
 ])
 
+/** The parcel already left us — a cancellation brings a real unit back. */
+const SHIPPED_STATUSES = new Set<OrderStatus>(['shipped', 'delivered'])
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -872,7 +875,11 @@ async function syncFulfillmentInfo(
  * "cancelled" one. No-ops once the order is already in a terminal state, so
  * re-pulling the same cancelled order on every cron run stays harmless.
  *
- * Always restocks via restock_variant_stock, unconditionally — unlike a
+ * Restocks via restock_variant_stock every line that actually took stock
+ * on import — a line whose commit failed (item already at 0, the usual
+ * reason the order gets cancelled at all) is skipped via
+ * order_items.stock_commit_failed while the order hasn't shipped, so no
+ * phantom units appear. Unlike a
  * staff-initiated cancel of a storefront/admin order (see admin/orders.ts's
  * restockCancelledOrder), which only had stock reserved rather than
  * committed while still 'pending_payment'. A marketplace order never goes
@@ -900,15 +907,25 @@ async function syncPlatformCancellation(
 
   const { data: items, error: itemsError } = await admin
     .from('order_items')
-    .select('variant_id, quantity')
+    .select('variant_id, quantity, stock_commit_failed')
     .eq('order_id', orderId)
   if (itemsError) throw itemsError
 
   await Promise.all(
     items
       .filter(
-        (item): item is { variant_id: string; quantity: number } =>
-          item.variant_id !== null,
+        (
+          item,
+        ): item is {
+          variant_id: string
+          quantity: number
+          stock_commit_failed: boolean
+        } =>
+          item.variant_id !== null &&
+          // Never took stock and never left the warehouse: nothing to put
+          // back. Once shipped, the unit physically existed (our count was
+          // just wrong) and comes back, so it's restocked as usual.
+          !(item.stock_commit_failed && !SHIPPED_STATUSES.has(order.status)),
       )
       .map((item) =>
         admin.rpc('restock_variant_stock', {
@@ -1123,6 +1140,14 @@ async function importOrder(
           },
           getErrorMessage(stockError),
         )
+        // Remember it, so cancelling this order later doesn't put back
+        // stock that was never taken (see syncPlatformCancellation).
+        const { error: flagError } = await admin
+          .from('order_items')
+          .update({ stock_commit_failed: true })
+          .eq('order_id', order.id)
+          .eq('variant_id', variantId)
+        if (flagError) throw flagError
       }
     }
   }

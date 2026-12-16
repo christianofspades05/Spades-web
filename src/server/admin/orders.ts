@@ -1783,9 +1783,16 @@ async function restockCancelledOrder(
   orderId: string,
   currentStatus: OrderStatus,
   preOrderReadyAt: string | null,
-  items: Pick<OrderItem, 'variant_id' | 'quantity' | 'is_pre_order'>[],
+  items: (Pick<OrderItem, 'variant_id' | 'quantity' | 'is_pre_order'> & {
+    /** Marketplace line that never took stock on import — skip it. */
+    stock_commit_failed?: boolean
+  })[],
 ) {
   const wasCommitted = currentStatus !== 'pending_payment'
+  // A marketplace line that never took stock is skipped — unless the order
+  // already shipped, in which case the unit physically existed and is back.
+  const hasShipped =
+    currentStatus === 'shipped' || currentStatus === 'delivered'
   const rpcName = wasCommitted
     ? 'restock_variant_stock'
     : 'release_variant_stock'
@@ -1795,7 +1802,7 @@ async function restockCancelledOrder(
     is_pre_order: boolean
   }[] = []
   for (const item of items) {
-    if (item.variant_id) {
+    if (item.variant_id && !(item.stock_commit_failed && !hasShipped)) {
       itemsWithVariant.push({
         variant_id: item.variant_id,
         quantity: item.quantity,
@@ -1908,7 +1915,7 @@ export const cancelOrder = createServerFn({ method: 'POST' })
     if (data.restock) {
       const { data: items, error: itemsError } = await admin
         .from('order_items')
-        .select('variant_id, quantity, is_pre_order')
+        .select('variant_id, quantity, is_pre_order, stock_commit_failed')
         .eq('order_id', data.orderId)
       if (itemsError) throw itemsError
       await restockCancelledOrder(
@@ -2037,7 +2044,7 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
           ? await admin
               .from('order_items')
               .select(
-                'id, order_id, variant_id, quantity, is_pre_order, product_name_snapshot, variant_label_snapshot',
+                'id, order_id, variant_id, quantity, is_pre_order, product_name_snapshot, variant_label_snapshot, stock_commit_failed',
               )
               .in('order_id', data.orderIds)
           : { data: [], error: null }
@@ -2076,6 +2083,10 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
                 .map((item) => ({
                   ...item,
                   quantity: item.returnedQuantity ?? item.quantity,
+                  // Staff counted the returned units in hand, so they're
+                  // real stock even if the import never took them.
+                  stock_commit_failed:
+                    item.returnedQuantity === null && item.stock_commit_failed,
                 }))
                 .filter((item) => item.quantity > 0),
             )

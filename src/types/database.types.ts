@@ -1044,6 +1044,8 @@ export interface Database {
             /** Units the courier actually brought back on a failed
              *  delivery (0154); null = never checked. */
             returned_quantity: number | null
+            /** Marketplace import couldn't take stock (0157); never restock it. */
+            stock_commit_failed: boolean
             created_at: string
           }
           Insert: Partial<
