@@ -23,8 +23,10 @@ export async function applyInventoryDelta(
   admin: ReturnType<typeof getSupabaseAdminClient>,
   staff: Awaited<ReturnType<typeof requireStaff>>,
   variantId: string,
-  quantityDelta: number,
+  requestedDelta: number,
   note: string | null,
+  /** When given, on-hand ends at exactly this, whatever it is right now. */
+  targetOnHand?: number,
 ): Promise<Inventory> {
   const { data: current, error: readError } = await admin
     .from('inventory')
@@ -33,6 +35,13 @@ export async function applyInventoryDelta(
     .eq('location_code', 'main')
     .single()
   if (readError) throw readError
+
+  const quantityDelta =
+    targetOnHand === undefined
+      ? requestedDelta
+      : targetOnHand - current.quantity_on_hand
+  // Already at the target (e.g. the same edit saved twice): nothing to do.
+  if (quantityDelta === 0) return current
 
   const { data: updated, error: updateError } = await admin
     .from('inventory')

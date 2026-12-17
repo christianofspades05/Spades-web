@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronDown, Package } from 'lucide-react'
 import { listAllCollections } from '#/server/admin/collections'
 import {
@@ -78,6 +78,7 @@ interface BulkEditFormState {
 
 function BulkEditPage() {
   const { products, collections } = Route.useLoaderData()
+  const router = useRouter()
   const navigate = useNavigate()
 
   const flatVariantIds = useMemo(
@@ -208,9 +209,7 @@ function BulkEditPage() {
       .filter(([, count]) => count > 1)
       .map(([sku]) => sku)
     if (duplicateSkus.length > 0) {
-      setError(
-        `Fix duplicate SKUs before saving: ${duplicateSkus.join(', ')}`,
-      )
+      setError(`Fix duplicate SKUs before saving: ${duplicateSkus.join(', ')}`)
       return
     }
 
@@ -296,6 +295,10 @@ function BulkEditPage() {
                 data: {
                   variantId: original.id,
                   quantityDelta: edit.qty - originalQty,
+                  // Absolute, so saving again (or after stock moved since
+                  // the page loaded) can't re-apply the change and push
+                  // on-hand below 0.
+                  targetOnHand: edit.qty,
                 },
               })
             }
@@ -304,6 +307,9 @@ function BulkEditPage() {
       ])
       setSaved(true)
       setIsDirty(false)
+      // Reload the saved values as the new "original", so the next save
+      // only sends what changed after this one.
+      void router.invalidate()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {

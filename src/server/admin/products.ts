@@ -1167,6 +1167,7 @@ export const adjustInventory = createServerFn({ method: 'POST' })
       data.variantId,
       data.quantityDelta,
       data.note ?? null,
+      data.targetOnHand,
     )
   })
 

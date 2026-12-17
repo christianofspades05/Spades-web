@@ -97,6 +97,10 @@ export const inventoryAdjustmentSchema = z.object({
     .int()
     .refine((n) => n !== 0, 'Must be non-zero'),
   note: z.string().trim().max(500).optional(),
+  /** Set on-hand to exactly this instead of applying quantityDelta to the
+   *  current value — the delta is recomputed server-side from the live
+   *  count, so a stale page or a repeated save can't double-apply it. */
+  targetOnHand: z.number().int().min(0).optional(),
 })
 
 export const restockSchema = z.object({
