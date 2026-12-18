@@ -85,6 +85,20 @@ export function orderConfirmationEmailHtml(
         we'll email you again once it ships.
       </p>
 
+      <div style="margin: 16px 0; padding: 14px 16px; border: 1px solid #fcd34d; background: #fffbeb; border-radius: 12px;">
+        <p style="margin: 0; font-size: 14px; font-weight: 700; color: #92400e;">
+          📹 Record an unboxing video — no video, no refund
+        </p>
+        <p style="margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: #78350f;">
+          When your parcel arrives, please take one continuous video from the
+          moment you open it until all items are shown. Parcels sometimes get
+          opened or items go missing while in transit with the courier, and
+          this video is the only way we can verify it. Claims for missing,
+          wrong or damaged items without an unboxing video won't be eligible
+          for a refund or replacement.
+        </p>
+      </div>
+
       <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
         ${itemsHtml}
       </table>
