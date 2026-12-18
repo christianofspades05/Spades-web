@@ -61,6 +61,13 @@ import type { ExchangeRates } from '#/lib/utils/money'
 import type { MarketShippingConfig } from '#/server/storefront/market-pricing'
 import type { LalamoveInfo } from '#/types/database.types'
 import { logStaffActivity } from './activity-log'
+import {
+  applyMissingItemCounts,
+  loadMissingQuantities,
+  loadOrderMissingItems,
+} from './missing-items'
+import type { OrderMissingItemWithStaff } from './missing-items'
+import { restockableQuantity } from '#/lib/admin/missing-items'
 import type {
   CartItemWithVariant,
   Customer,
@@ -144,6 +151,8 @@ export interface OrderWithDetails extends Order {
   payments: Payment[]
   shipments: Shipment[]
   returns: OrderReturn[]
+  /** Units missing from the returned parcel, per line (0158). */
+  missing_items: OrderMissingItemWithStaff[]
   /** Null when no discount was applied, or the discount itself was since
    *  deleted (orders.discount_id is ON DELETE SET NULL) — lets staff see
    *  which promo (Clearance Sale, Birthday, an abandoned-cart code, etc.)
@@ -940,6 +949,7 @@ export const getOrderById = createServerFn({ method: 'GET' })
       { data: returns, error: returnsError },
       discount,
       marketplacePriceMarkupPercent,
+      missingItems,
     ] = await Promise.all([
       getVariantProductInfo(admin, variantIds),
       admin
@@ -969,6 +979,7 @@ export const getOrderById = createServerFn({ method: 'GET' })
             .maybeSingle()
             .then((r) => r.data?.price_markup_percent ?? null)
         : Promise.resolve(null),
+      loadOrderMissingItems(admin, data.id),
     ])
     if (customerOrdersError) throw customerOrdersError
     if (returnsError) throw returnsError
@@ -992,6 +1003,7 @@ export const getOrderById = createServerFn({ method: 'GET' })
         }
       }),
       returns,
+      missing_items: missingItems,
       discount,
       customerStats: {
         ordersCount: customerOrders.length,
@@ -1913,17 +1925,33 @@ export const cancelOrder = createServerFn({ method: 'POST' })
     }
 
     if (data.restock) {
-      const { data: items, error: itemsError } = await admin
-        .from('order_items')
-        .select('variant_id, quantity, is_pre_order, stock_commit_failed')
-        .eq('order_id', data.orderId)
+      const [{ data: items, error: itemsError }, missingByItem] =
+        await Promise.all([
+          admin
+            .from('order_items')
+            .select(
+              'id, variant_id, quantity, is_pre_order, stock_commit_failed',
+            )
+            .eq('order_id', data.orderId),
+          loadMissingQuantities(admin, [data.orderId]),
+        ])
       if (itemsError) throw itemsError
+      // Units recorded missing from the returned parcel aren't here to
+      // put back.
       await restockCancelledOrder(
         admin,
         data.orderId,
         currentStatus,
         current.pre_order_ready_at,
-        items,
+        items
+          .map((item) => ({
+            ...item,
+            quantity: restockableQuantity(
+              item.quantity,
+              missingByItem.get(item.id),
+            ),
+          }))
+          .filter((item) => item.quantity > 0),
       )
     }
 
@@ -2049,6 +2077,11 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
               .in('order_id', data.orderIds)
           : { data: [], error: null }
       if (itemsError) throw itemsError
+      // Lines not in this checklist may still have missing units recorded
+      // earlier on the order page — those aren't restocked either.
+      const missingByItem = data.restock
+        ? await loadMissingQuantities(admin, data.orderIds)
+        : new Map<string, number>()
       const allItems = fetchedItems.map((item) => {
         const returned = returnedByItem.get(item.id)
         return returned === undefined
@@ -2082,7 +2115,12 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
               orderItems
                 .map((item) => ({
                   ...item,
-                  quantity: item.returnedQuantity ?? item.quantity,
+                  quantity:
+                    item.returnedQuantity ??
+                    restockableQuantity(
+                      item.quantity,
+                      missingByItem.get(item.id),
+                    ),
                   // Staff counted the returned units in hand, so they're
                   // real stock even if the import never took them.
                   stock_commit_failed:
@@ -2104,6 +2142,20 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
               if (lineError) throw lineError
             }),
           )
+          // The checklist is the parcel check: record what didn't come
+          // back on the Missing Items page (and clear lines now complete).
+          if (checkedItems.length > 0) {
+            await applyMissingItemCounts(
+              admin,
+              staff,
+              checkedItems.map((item) => ({
+                orderId: order.id,
+                orderItemId: item.id,
+                variantId: item.variant_id,
+                quantityMissing: item.quantity - item.returnedQuantity,
+              })),
+            )
+          }
           const notReturned = checkedItems
             .filter((item) => (item.returnedQuantity ?? 0) < item.quantity)
             .map((item) => ({

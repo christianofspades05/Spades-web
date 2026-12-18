@@ -54,6 +54,8 @@ export type CartAbandonmentSend =
   Database['public']['Tables']['cart_abandonment_sends']['Row']
 export type Order = Database['public']['Tables']['orders']['Row']
 export type OrderItem = Database['public']['Tables']['order_items']['Row']
+export type OrderMissingItem =
+  Database['public']['Tables']['order_missing_items']['Row']
 export type Payment = Database['public']['Tables']['payments']['Row']
 export type Shipment = Database['public']['Tables']['shipments']['Row']
 export type Return = Database['public']['Tables']['returns']['Row']

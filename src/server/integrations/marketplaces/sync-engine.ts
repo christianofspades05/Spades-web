@@ -905,11 +905,32 @@ async function syncPlatformCancellation(
   if (orderError) throw orderError
   if (TERMINAL_ORDER_STATUSES.has(order.status)) return false
 
-  const { data: items, error: itemsError } = await admin
-    .from('order_items')
-    .select('variant_id, quantity, stock_commit_failed')
-    .eq('order_id', orderId)
+  const [
+    { data: fetchedItems, error: itemsError },
+    { data: missing, error: missingError },
+  ] = await Promise.all([
+    admin
+      .from('order_items')
+      .select('id, variant_id, quantity, stock_commit_failed')
+      .eq('order_id', orderId),
+    admin
+      .from('order_missing_items')
+      .select('order_item_id, quantity_missing')
+      .eq('order_id', orderId),
+  ])
   if (itemsError) throw itemsError
+  if (missingError) throw missingError
+  // Units staff recorded missing from a returned parcel (Missing Items)
+  // aren't physically here, so they're never put back.
+  const missingByItem = new Map(
+    missing.map((m) => [m.order_item_id, m.quantity_missing]),
+  )
+  const items = fetchedItems
+    .map((item) => ({
+      ...item,
+      quantity: Math.max(0, item.quantity - (missingByItem.get(item.id) ?? 0)),
+    }))
+    .filter((item) => item.quantity > 0)
 
   await Promise.all(
     items
@@ -917,6 +938,7 @@ async function syncPlatformCancellation(
         (
           item,
         ): item is {
+          id: string
           variant_id: string
           quantity: number
           stock_commit_failed: boolean

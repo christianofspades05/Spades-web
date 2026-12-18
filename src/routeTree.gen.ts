@@ -88,6 +88,7 @@ import { Route as AdminLiveProductPlannerIndexRouteImport } from './routes/admin
 import { Route as AdminMarketsIndexRouteImport } from './routes/admin/markets/index'
 import { Route as AdminMarketsMarketIdRouteImport } from './routes/admin/markets/$marketId'
 import { Route as AdminMarketsNewRouteImport } from './routes/admin/markets/new'
+import { Route as AdminMissingItemsIndexRouteImport } from './routes/admin/missing-items/index'
 import { Route as AdminOrdersIndexRouteImport } from './routes/admin/orders/index'
 import { Route as AdminOrdersOrderIdRouteImport } from './routes/admin/orders/$orderId'
 import { Route as AdminOrdersBulkFulfillRouteImport } from './routes/admin/orders/bulk-fulfill'
@@ -537,6 +538,11 @@ const AdminMarketsNewRoute = AdminMarketsNewRouteImport.update({
   path: '/markets/new',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminMissingItemsIndexRoute = AdminMissingItemsIndexRouteImport.update({
+  id: '/missing-items/',
+  path: '/missing-items/',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOrdersIndexRoute = AdminOrdersIndexRouteImport.update({
   id: '/orders/',
   path: '/orders/',
@@ -846,6 +852,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/live-product-planner/': typeof AdminLiveProductPlannerIndexRoute
   '/admin/markets/': typeof AdminMarketsIndexRoute
+  '/admin/missing-items/': typeof AdminMissingItemsIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
   '/admin/pre-orders/': typeof AdminPreOrdersIndexRoute
   '/admin/products/': typeof AdminProductsIndexRoute
@@ -963,6 +970,7 @@ export interface FileRoutesByTo {
   '/admin/inventory': typeof AdminInventoryIndexRoute
   '/admin/live-product-planner': typeof AdminLiveProductPlannerIndexRoute
   '/admin/markets': typeof AdminMarketsIndexRoute
+  '/admin/missing-items': typeof AdminMissingItemsIndexRoute
   '/admin/orders': typeof AdminOrdersIndexRoute
   '/admin/pre-orders': typeof AdminPreOrdersIndexRoute
   '/admin/products': typeof AdminProductsIndexRoute
@@ -1084,6 +1092,7 @@ export interface FileRoutesById {
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/live-product-planner/': typeof AdminLiveProductPlannerIndexRoute
   '/admin/markets/': typeof AdminMarketsIndexRoute
+  '/admin/missing-items/': typeof AdminMissingItemsIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
   '/admin/pre-orders/': typeof AdminPreOrdersIndexRoute
   '/admin/products/': typeof AdminProductsIndexRoute
@@ -1206,6 +1215,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/'
     | '/admin/live-product-planner/'
     | '/admin/markets/'
+    | '/admin/missing-items/'
     | '/admin/orders/'
     | '/admin/pre-orders/'
     | '/admin/products/'
@@ -1323,6 +1333,7 @@ export interface FileRouteTypes {
     | '/admin/inventory'
     | '/admin/live-product-planner'
     | '/admin/markets'
+    | '/admin/missing-items'
     | '/admin/orders'
     | '/admin/pre-orders'
     | '/admin/products'
@@ -1443,6 +1454,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/'
     | '/admin/live-product-planner/'
     | '/admin/markets/'
+    | '/admin/missing-items/'
     | '/admin/orders/'
     | '/admin/pre-orders/'
     | '/admin/products/'
@@ -2066,6 +2078,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminMarketsNewRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/missing-items/': {
+      id: '/admin/missing-items/'
+      path: '/missing-items'
+      fullPath: '/admin/missing-items/'
+      preLoaderRoute: typeof AdminMissingItemsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/orders/': {
       id: '/admin/orders/'
       path: '/orders'
@@ -2398,6 +2417,7 @@ interface AdminRouteChildren {
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
   AdminLiveProductPlannerIndexRoute: typeof AdminLiveProductPlannerIndexRoute
   AdminMarketsIndexRoute: typeof AdminMarketsIndexRoute
+  AdminMissingItemsIndexRoute: typeof AdminMissingItemsIndexRoute
   AdminOrdersIndexRoute: typeof AdminOrdersIndexRoute
   AdminPreOrdersIndexRoute: typeof AdminPreOrdersIndexRoute
   AdminProductsIndexRoute: typeof AdminProductsIndexRoute
@@ -2464,6 +2484,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
   AdminLiveProductPlannerIndexRoute: AdminLiveProductPlannerIndexRoute,
   AdminMarketsIndexRoute: AdminMarketsIndexRoute,
+  AdminMissingItemsIndexRoute: AdminMissingItemsIndexRoute,
   AdminOrdersIndexRoute: AdminOrdersIndexRoute,
   AdminPreOrdersIndexRoute: AdminPreOrdersIndexRoute,
   AdminProductsIndexRoute: AdminProductsIndexRoute,

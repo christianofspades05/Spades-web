@@ -1201,6 +1201,51 @@ export interface Database {
           >
           Relationships: []
         }
+        /** Units missing from a returned (failed-delivery) parcel, one row
+         *  per order line (0158). Never affects inventory. */
+        order_missing_items: {
+          Row: {
+            id: string
+            order_id: string
+            order_item_id: string
+            variant_id: string | null
+            quantity_missing: number
+            note: string | null
+            /** Already raised with the courier/3PL. */
+            reported: boolean
+            reported_at: string | null
+            reported_by: string | null
+            created_by: string | null
+            created_at: string
+            updated_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['order_missing_items']['Row']
+          > & {
+            order_id: string
+            order_item_id: string
+            quantity_missing: number
+          }
+          Update: Partial<
+            Database['public']['Tables']['order_missing_items']['Row']
+          >
+          Relationships: [
+            {
+              foreignKeyName: 'order_missing_items_order_id_fkey'
+              columns: ['order_id']
+              isOneToOne: false
+              referencedRelation: 'orders'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 'order_missing_items_order_item_id_fkey'
+              columns: ['order_item_id']
+              isOneToOne: true
+              referencedRelation: 'order_items'
+              referencedColumns: ['id']
+            },
+          ]
+        }
         payments: {
           Row: {
             id: string

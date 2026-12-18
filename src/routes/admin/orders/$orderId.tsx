@@ -54,6 +54,10 @@ import { Badge, StatusBadge } from '#/components/admin/Badge'
 import { CopyButton } from '#/components/admin/CopyButton'
 import { OrderItemsEditor } from '#/components/admin/OrderItemsEditor'
 import {
+  MissingItemBadge,
+  MissingItemsCard,
+} from '#/components/admin/MissingItemsCard'
+import {
   LalamoveBookingPanel,
   LalamoveLocationCard,
   LalamovePickupPhotoCard,
@@ -204,6 +208,16 @@ function OrderDetailPage() {
   const fullAddress = formatShippingAddress(address)
   const itemsCopyText = formatOrderItemsForCopy(order.order_items)
   const isCancelled = order.status === 'cancelled'
+  const missingByItem = new Map(
+    order.missing_items.map((m) => [m.order_item_id, m]),
+  )
+  // A parcel can only come back once it has left: show the Missing Items
+  // card from shipped onward (and whenever something is already recorded).
+  const showMissingItems =
+    order.missing_items.length > 0 ||
+    ['shipped', 'delivered', 'cancelled', 'refunded', 'failed'].includes(
+      order.status,
+    )
   // Distinguishes an online (Xendit) order still awaiting payment
   // confirmation from a COD order, which is *supposed* to sit at
   // pending_payment until delivery — both share the same status, so
@@ -358,23 +372,15 @@ function OrderDetailPage() {
                 : `${SOURCE_LABELS[order.source]} says: "${order.cancellation_detail}"`}
             </span>
           )}
-          {order.order_items.some(
-            (item) =>
-              item.returned_quantity !== null &&
-              item.returned_quantity < item.quantity,
-          ) && (
+          {order.missing_items.length > 0 && (
             <span className="mt-1 block font-normal text-red-700">
               Not returned by the courier:{' '}
               {order.order_items
-                .filter(
-                  (item) =>
-                    item.returned_quantity !== null &&
-                    item.returned_quantity < item.quantity,
-                )
-                .map(
-                  (item) =>
-                    `${item.product_name_snapshot}${item.variant_label_snapshot ? ` (${item.variant_label_snapshot})` : ''} ×${item.quantity - (item.returned_quantity ?? 0)}`,
-                )
+                .filter((item) => missingByItem.has(item.id))
+                .map((item) => {
+                  const m = missingByItem.get(item.id)
+                  return `${item.product_name_snapshot}${item.variant_label_snapshot ? ` (${item.variant_label_snapshot})` : ''} ×${m?.quantity_missing ?? 0}${m?.reported ? ' (reported)' : ' (not reported yet)'}`
+                })
                 .join(', ')}
             </span>
           )}
@@ -509,6 +515,13 @@ function OrderDetailPage() {
                                 `${item.variant_label_snapshot} · `}
                               Qty {item.quantity}
                             </p>
+                            {missingByItem.has(item.id) && (
+                              <div className="mt-1">
+                                <MissingItemBadge
+                                  missing={missingByItem.get(item.id)!}
+                                />
+                              </div>
+                            )}
                           </div>
                           <p className="font-medium text-neutral-900">
                             {formatCentsAsPHP(item.line_total_cents)}
@@ -832,6 +845,15 @@ function OrderDetailPage() {
               </div>
             )}
           </Card>
+
+          {showMissingItems && (
+            <MissingItemsCard
+              orderId={order.id}
+              items={order.order_items}
+              missingItems={order.missing_items}
+              onChanged={() => router.invalidate()}
+            />
+          )}
 
           <OrderNotesCard
             orderId={order.id}

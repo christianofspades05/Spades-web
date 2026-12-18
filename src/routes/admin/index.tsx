@@ -943,19 +943,33 @@ function CancellationHighlightsCard({
             Cancelled orders by reason, per channel, for the date range above
           </p>
         </div>
-        <Link
-          to="/admin/analytics/cancelled-returns"
-          search={{
-            range: search.range,
-            from: search.from,
-            to: search.to,
-            compare: false,
-            minSample: 10,
-          }}
-          className="text-xs font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
-        >
-          View cancelled &amp; returns
-        </Link>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <Link
+            to="/admin/analytics/cancelled-returns"
+            search={{
+              range: search.range,
+              from: search.from,
+              to: search.to,
+              compare: false,
+              minSample: 10,
+            }}
+            className="text-xs font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
+          >
+            View cancelled &amp; returns
+          </Link>
+          <Link
+            to="/admin/missing-items"
+            search={{
+              range: search.range,
+              from: search.from,
+              to: search.to,
+              reported: 'all',
+            }}
+            className="text-xs font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
+          >
+            Missing items
+          </Link>
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3">
