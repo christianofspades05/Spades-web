@@ -187,7 +187,7 @@ function AdminLayout() {
         />
       </div>
 
-      <div className="flex min-h-screen flex-1 flex-col bg-neutral-50">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col bg-neutral-50">
         <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-3 lg:hidden">
           <button
             type="button"
@@ -200,7 +200,7 @@ function AdminLayout() {
           <img src="/logo-black.png" alt="Spades" className="h-4 w-auto" />
         </div>
 
-        <main className="flex-1">
+        <main className="min-w-0 flex-1">
           <Outlet />
         </main>
       </div>

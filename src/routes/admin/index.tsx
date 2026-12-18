@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   getCustomerEconomics,
   getDashboardAnalytics,
@@ -12,10 +12,12 @@ import type {
   WebsiteCustomerTrendResult,
 } from '#/server/admin/dashboard'
 import {
+  getCancellationHighlights,
   getConversionRateByCountry,
   getSalesByChannel,
   getSalesByCustomerType,
 } from '#/server/admin/analytics'
+import type { CancellationHighlightsResult } from '#/server/admin/analytics'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import {
   DATE_RANGE_PRESETS,
@@ -267,6 +269,7 @@ export const Route = createFileRoute('/admin/')({
       salesByChannel,
       salesByCustomerType,
       conversionByCountry,
+      cancellationHighlights,
     ] = await Promise.all([
       getDashboardAnalytics({
         data: { ...resolved, brand: deps.brand, channel: deps.channel },
@@ -280,12 +283,16 @@ export const Route = createFileRoute('/admin/')({
       getConversionRateByCountry({
         data: { ...resolved, brand: deps.brand },
       }),
+      getCancellationHighlights({
+        data: { ...resolved, brand: deps.brand, channel: deps.channel },
+      }),
     ])
     return {
       analytics,
       salesByChannel,
       salesByCustomerType,
       conversionByCountry,
+      cancellationHighlights,
     }
   },
   component: AdminPage,
@@ -297,6 +304,7 @@ function AdminPage() {
     salesByChannel,
     salesByCustomerType,
     conversionByCountry,
+    cancellationHighlights,
   } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -463,12 +471,12 @@ function AdminPage() {
       />
       <PendingFitsNotice />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="p-5">
           <p className="text-sm font-medium text-neutral-500">Sales</p>
-          <div className="mt-2 flex items-end justify-between">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
             <div className="flex items-center gap-2">
-              <p className="text-3xl font-semibold text-neutral-900">
+              <p className="text-2xl font-semibold text-neutral-900 sm:text-3xl">
                 {formatCentsAsPHP(analytics.sales.cents)}
               </p>
               <MetricSparkline
@@ -490,9 +498,9 @@ function AdminPage() {
 
         <Card className="p-5">
           <p className="text-sm font-medium text-neutral-500">Orders</p>
-          <div className="mt-2 flex items-end justify-between">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
             <div className="flex items-center gap-2">
-              <p className="text-3xl font-semibold text-neutral-900">
+              <p className="text-2xl font-semibold text-neutral-900 sm:text-3xl">
                 {analytics.orders.count}
               </p>
               <MetricSparkline
@@ -514,8 +522,8 @@ function AdminPage() {
 
         <Card className="p-5">
           <p className="text-sm font-medium text-neutral-500">Visitors</p>
-          <div className="mt-2 flex items-end justify-between">
-            <p className="text-3xl font-semibold text-neutral-900">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+            <p className="text-2xl font-semibold text-neutral-900 sm:text-3xl">
               {analytics.visitors.count}
             </p>
             <TrendTag value={visitorsTrend} />
@@ -534,9 +542,9 @@ function AdminPage() {
           <p className="text-sm font-medium text-neutral-500">
             Conversion rate
           </p>
-          <div className="mt-2 flex items-end justify-between">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
             <div className="flex items-center gap-2">
-              <p className="text-3xl font-semibold text-neutral-900">
+              <p className="text-2xl font-semibold text-neutral-900 sm:text-3xl">
                 {analytics.conversionRate.rate === null
                   ? '—'
                   : `${analytics.conversionRate.rate.toFixed(2)}%`}
@@ -562,9 +570,9 @@ function AdminPage() {
           <p className="text-sm font-medium text-neutral-500">
             Average order value
           </p>
-          <div className="mt-2 flex items-end justify-between">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
             <div className="flex items-center gap-2">
-              <p className="text-3xl font-semibold text-neutral-900">
+              <p className="text-2xl font-semibold text-neutral-900 sm:text-3xl">
                 {analytics.averageOrderValue.cents === null
                   ? '—'
                   : formatCentsAsPHP(analytics.averageOrderValue.cents)}
@@ -622,6 +630,11 @@ function AdminPage() {
         </Card>
       </div>
 
+      <CancellationHighlightsCard
+        highlights={cancellationHighlights}
+        search={search}
+      />
+
       <WebsiteCustomerTrendCard trend={websiteCustomerTrend} />
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -633,13 +646,13 @@ function AdminPage() {
             Net sales — gross sales minus discounts and refunds
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-10">
+          <div className="mt-6 flex flex-wrap items-center gap-6 sm:gap-10">
             <DonutChart slices={salesByChannelSlices} />
             <div className="flex flex-col gap-3">
               {salesByChannel.channels.map((c) => (
                 <div
                   key={c.source}
-                  className="flex items-center justify-between gap-8"
+                  className="flex items-center justify-between gap-4 sm:gap-8"
                 >
                   <div className="flex items-center gap-2">
                     <span
@@ -690,10 +703,10 @@ function AdminPage() {
             )}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-10">
+          <div className="mt-6 flex flex-wrap items-center gap-6 sm:gap-10">
             <DonutChart slices={customerTypeSlices} />
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-8">
+              <div className="flex items-center justify-between gap-4 sm:gap-8">
                 <div className="flex items-center gap-2">
                   <span
                     className="size-2.5 rounded-full"
@@ -715,7 +728,7 @@ function AdminPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-8">
+              <div className="flex items-center justify-between gap-4 sm:gap-8">
                 <div className="flex items-center gap-2">
                   <span
                     className="size-2.5 rounded-full"
@@ -754,10 +767,10 @@ function AdminPage() {
             through us
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-10">
+          <div className="mt-6 flex flex-wrap items-center gap-6 sm:gap-10">
             <DonutChart slices={paymentMethodSlices} />
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-8">
+              <div className="flex items-center justify-between gap-4 sm:gap-8">
                 <div className="flex items-center gap-2">
                   <span
                     className="size-2.5 rounded-full"
@@ -781,7 +794,7 @@ function AdminPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-8">
+              <div className="flex items-center justify-between gap-4 sm:gap-8">
                 <div className="flex items-center gap-2">
                   <span
                     className="size-2.5 rounded-full"
@@ -889,6 +902,109 @@ function AdminPage() {
         those customers with 2 or more orders.
       </p>
     </div>
+  )
+}
+
+function CancellationHighlightsCard({
+  highlights,
+  search,
+}: {
+  highlights: CancellationHighlightsResult
+  search: { range: DateRangePreset; from?: string; to?: string }
+}) {
+  const totals = highlights.channels.reduce(
+    (acc, c) => ({
+      failedDelivery: acc.failedDelivery + c.failedDelivery,
+      outOfStock: acc.outOfStock + c.outOfStock,
+    }),
+    { failedDelivery: 0, outOfStock: 0 },
+  )
+  // TikTok/Shopee cancellations are recorded as "Cancelled on Marketplace",
+  // so they almost never carry these two reasons — only list channels that
+  // actually have some, rather than a row of zeros.
+  const channelsWithAny = highlights.channels.filter(
+    (c) => c.failedDelivery > 0 || c.outOfStock > 0,
+  )
+  return (
+    <Card className="mt-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-neutral-900">
+            Failed Delivery &amp; Out of Stock
+          </h2>
+          <p className="text-xs text-neutral-500">
+            Cancelled orders by reason, per channel, for the date range above
+          </p>
+        </div>
+        <Link
+          to="/admin/analytics/cancelled-returns"
+          search={{
+            range: search.range,
+            from: search.from,
+            to: search.to,
+            compare: false,
+            minSample: 10,
+          }}
+          className="text-xs font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
+        >
+          View cancelled &amp; returns
+        </Link>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-md bg-red-50 px-4 py-3">
+          <p className="text-xs text-red-700">Failed Delivery</p>
+          <p className="mt-1 text-2xl font-semibold text-red-700">
+            {totals.failedDelivery}
+          </p>
+        </div>
+        <div className="rounded-md bg-amber-50 px-4 py-3">
+          <p className="text-xs text-amber-700">Out of Stock</p>
+          <p className="mt-1 text-2xl font-semibold text-amber-700">
+            {totals.outOfStock}
+          </p>
+        </div>
+      </div>
+
+      {channelsWithAny.length === 0 && (
+        <p className="mt-3 text-xs text-neutral-400">
+          No failed deliveries or out-of-stock cancellations in this range.
+        </p>
+      )}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {channelsWithAny.map((c) => (
+          <div
+            key={c.source}
+            className="rounded-md border border-neutral-200 px-4 py-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-sm font-medium text-neutral-800">
+                <span
+                  className="size-2.5 rounded-full"
+                  style={{ backgroundColor: CHANNEL_COLORS[c.source] }}
+                />
+                {SOURCE_LABELS[c.source]}
+              </span>
+              <span className="text-xs text-neutral-500">
+                {c.totalCancelled} cancelled
+              </span>
+            </div>
+            <div className="mt-2 flex justify-between text-sm">
+              <span className="text-neutral-600">Failed Delivery</span>
+              <span className="font-semibold text-red-700">
+                {c.failedDelivery}
+              </span>
+            </div>
+            <div className="mt-1 flex justify-between text-sm">
+              <span className="text-neutral-600">Out of Stock</span>
+              <span className="font-semibold text-amber-700">
+                {c.outOfStock}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
   )
 }
 

@@ -4401,3 +4401,70 @@ export const getInventoryValueReport = createServerFn({ method: 'GET' })
       productsMissingCost: rows.filter((r) => r.hasMissingCost).length,
     }
   })
+
+// ============================================================================
+// Cancellation highlights — the admin Home's compact version of the
+// Cancelled & Returns page's "Cancellation Reasons by Channel" section:
+// Failed Delivery and Out of Stock counts per channel. Selects only two
+// narrow columns (no items/customer joins) so it stays cheap on Home.
+// ============================================================================
+
+export interface CancellationHighlightsResult {
+  channels: {
+    source: OrderSource
+    totalCancelled: number
+    failedDelivery: number
+    outOfStock: number
+  }[]
+}
+
+export const getCancellationHighlights = createServerFn({ method: 'GET' })
+  .validator(
+    z.object({
+      from: z.string(),
+      to: z.string(),
+      brand: z.string().optional(),
+      channel: z
+        .enum(['storefront', 'admin', 'tiktok_shop', 'shopee', 'lazada'])
+        .optional(),
+    }),
+  )
+  .handler(async ({ data }): Promise<CancellationHighlightsResult> => {
+    await requireStaff()
+    const admin = getSupabaseAdminClient()
+    const { start, end } = storeRangeToUtcBounds(data.from, data.to)
+
+    const rows = await fetchAllRows((offset) => {
+      let query = admin
+        .from('orders')
+        .select('source, cancellation_reason')
+        .eq('status', 'cancelled')
+        .gte('cancelled_at', start)
+        .lte('cancelled_at', end)
+        .range(offset, offset + 999)
+      if (data.brand) query = query.eq('brand', data.brand)
+      if (data.channel) query = query.eq('source', data.channel)
+      return query
+    })
+
+    const sources: OrderSource[] = data.channel
+      ? [data.channel]
+      : ['storefront', 'tiktok_shop', 'shopee']
+    const byChannel = new Map(
+      sources.map((source) => [
+        source,
+        { source, totalCancelled: 0, failedDelivery: 0, outOfStock: 0 },
+      ]),
+    )
+    for (const row of rows) {
+      const entry = byChannel.get(row.source)
+      if (!entry) continue
+      entry.totalCancelled += 1
+      if (row.cancellation_reason === 'failed_delivery') {
+        entry.failedDelivery += 1
+      } else if (row.cancellation_reason === 'out_of_stock') {
+        entry.outOfStock += 1
+      }
+    }
+    return { channels: Array.from(byChannel.values()) }
+  })
