@@ -13,6 +13,11 @@
 import { shippingZoneForRegion } from '#/lib/checkout/shipping'
 import { storeLocalDayOfWeek, storeLocalHour } from '#/lib/utils/date-range'
 
+/** Master switch for the Lalamove checkout option. Off = the option is
+ *  hidden at checkout and place-order.ts rejects any Lalamove order. Flip
+ *  back to true to re-enable. */
+export const LALAMOVE_ENABLED = false
+
 const SUNDAY = 0
 const SATURDAY = 6
 const SATURDAY_CUTOFF_HOUR = 16
@@ -41,6 +46,8 @@ export function isLalamoveRegionEligible(input: {
   region: string
 }): boolean {
   return (
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- intentional on/off switch
+    LALAMOVE_ENABLED &&
     input.brand === 'spades' &&
     shippingZoneForRegion(input.region) === 'metro_manila'
   )
@@ -51,9 +58,7 @@ export function isLalamoveEligible(input: {
   region: string
   now?: Date
 }): boolean {
-  return (
-    isLalamoveRegionEligible(input) && isLalamoveAvailableToday(input.now)
-  )
+  return isLalamoveRegionEligible(input) && isLalamoveAvailableToday(input.now)
 }
 
 // Charged to the customer on top of the live quote (see place-order.ts) —
