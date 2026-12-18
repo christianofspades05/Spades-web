@@ -916,8 +916,15 @@ function CancellationHighlightsCard({
     (acc, c) => ({
       failedDelivery: acc.failedDelivery + c.failedDelivery,
       outOfStock: acc.outOfStock + c.outOfStock,
+      failedDeliveryCents: acc.failedDeliveryCents + c.failedDeliveryCents,
+      outOfStockCents: acc.outOfStockCents + c.outOfStockCents,
     }),
-    { failedDelivery: 0, outOfStock: 0 },
+    {
+      failedDelivery: 0,
+      outOfStock: 0,
+      failedDeliveryCents: 0,
+      outOfStockCents: 0,
+    },
   )
   // TikTok/Shopee cancellations are recorded as "Cancelled on Marketplace",
   // so they almost never carry these two reasons — only list channels that
@@ -957,11 +964,17 @@ function CancellationHighlightsCard({
           <p className="mt-1 text-2xl font-semibold text-red-700">
             {totals.failedDelivery}
           </p>
+          <p className="mt-0.5 text-xs text-red-700">
+            {formatCentsAsPHP(totals.failedDeliveryCents)} returned to us
+          </p>
         </div>
         <div className="rounded-md bg-amber-50 px-4 py-3">
           <p className="text-xs text-amber-700">Out of Stock</p>
           <p className="mt-1 text-2xl font-semibold text-amber-700">
             {totals.outOfStock}
+          </p>
+          <p className="mt-0.5 text-xs text-amber-700">
+            {formatCentsAsPHP(totals.outOfStockCents)} lost sales
           </p>
         </div>
       </div>
@@ -993,12 +1006,18 @@ function CancellationHighlightsCard({
               <span className="text-neutral-600">Failed Delivery</span>
               <span className="font-semibold text-red-700">
                 {c.failedDelivery}
+                <span className="ml-1.5 text-xs font-normal text-neutral-500">
+                  {formatCentsAsPHP(c.failedDeliveryCents)}
+                </span>
               </span>
             </div>
             <div className="mt-1 flex justify-between text-sm">
               <span className="text-neutral-600">Out of Stock</span>
               <span className="font-semibold text-amber-700">
                 {c.outOfStock}
+                <span className="ml-1.5 text-xs font-normal text-neutral-500">
+                  {formatCentsAsPHP(c.outOfStockCents)}
+                </span>
               </span>
             </div>
           </div>

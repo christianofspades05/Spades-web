@@ -4415,6 +4415,11 @@ export interface CancellationHighlightsResult {
     totalCancelled: number
     failedDelivery: number
     outOfStock: number
+    /** Order totals (total_cents, same basis as the Cancelled & Returns
+     *  page's failed-delivery amount) — the value of parcels that came back
+     *  and the sales lost to out-of-stock cancellations. */
+    failedDeliveryCents: number
+    outOfStockCents: number
   }[]
 }
 
@@ -4437,7 +4442,7 @@ export const getCancellationHighlights = createServerFn({ method: 'GET' })
     const rows = await fetchAllRows((offset) => {
       let query = admin
         .from('orders')
-        .select('source, cancellation_reason')
+        .select('source, cancellation_reason, total_cents')
         .eq('status', 'cancelled')
         .gte('cancelled_at', start)
         .lte('cancelled_at', end)
@@ -4453,7 +4458,14 @@ export const getCancellationHighlights = createServerFn({ method: 'GET' })
     const byChannel = new Map(
       sources.map((source) => [
         source,
-        { source, totalCancelled: 0, failedDelivery: 0, outOfStock: 0 },
+        {
+          source,
+          totalCancelled: 0,
+          failedDelivery: 0,
+          outOfStock: 0,
+          failedDeliveryCents: 0,
+          outOfStockCents: 0,
+        },
       ]),
     )
     for (const row of rows) {
@@ -4462,8 +4474,10 @@ export const getCancellationHighlights = createServerFn({ method: 'GET' })
       entry.totalCancelled += 1
       if (row.cancellation_reason === 'failed_delivery') {
         entry.failedDelivery += 1
+        entry.failedDeliveryCents += row.total_cents
       } else if (row.cancellation_reason === 'out_of_stock') {
         entry.outOfStock += 1
+        entry.outOfStockCents += row.total_cents
       }
     }
     return { channels: Array.from(byChannel.values()) }
