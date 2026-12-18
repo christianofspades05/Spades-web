@@ -93,6 +93,23 @@ export function DiscountForm({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  /** One-tap preset for compensating a customer who received a reject
+   *  (defective) item: a single-use ₱100-off code. Staff only edit the
+   *  code (e.g. the customer's name) before saving. */
+  function applyRejectCompensationTemplate() {
+    const suffix = Math.random().toString(36).slice(2, 6).toUpperCase()
+    setMethod('code')
+    setTitle('REJECT ITEM COMPENSATION')
+    setCode(`REJECT-${suffix}`)
+    setDiscountType('fixed_amount')
+    setAmountPesos(100)
+    setMaxUses(1)
+    setOneUsePerCustomer(false)
+    setMaxDiscountedItems('')
+    setMaxDiscountPesos('')
+    setIsActive(true)
+  }
+
   function toggleExcluded(id: string) {
     setExcludedCollectionIds((prev) =>
       prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id],
@@ -155,6 +172,24 @@ export function DiscountForm({
   return (
     <Card className="p-6">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {!discount && (
+          <div className="rounded-md border border-dashed border-neutral-300 bg-neutral-50 p-3">
+            <p className="text-xs font-medium text-neutral-600">
+              Quick template
+            </p>
+            <button
+              type="button"
+              onClick={applyRejectCompensationTemplate}
+              className="mt-2 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
+            >
+              Reject item compensation — ₱100 off, 1 use
+            </button>
+            <p className="mt-1.5 text-xs text-neutral-500">
+              Fills in the form below. Change the code to the customer's name if
+              you like, then click create.
+            </p>
+          </div>
+        )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium text-neutral-700">
             Discount method
