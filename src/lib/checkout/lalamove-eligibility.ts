@@ -16,7 +16,7 @@ import { storeLocalDayOfWeek, storeLocalHour } from '#/lib/utils/date-range'
 /** Master switch for the Lalamove checkout option. Off = the option is
  *  hidden at checkout and place-order.ts rejects any Lalamove order. Flip
  *  back to true to re-enable. */
-export const LALAMOVE_ENABLED = false
+export const LALAMOVE_ENABLED = true
 
 const SUNDAY = 0
 const SATURDAY = 6
