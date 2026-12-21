@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { resolveCollectionScopedProductIds } from './scoped-products'
+import { clearSharedCacheMemory } from '#/lib/utils/shared-cache'
 
 const { mockGetCache } = vi.hoisted(() => ({ mockGetCache: vi.fn() }))
 
@@ -38,7 +39,13 @@ interface FakeCollection {
 function fakeAdmin(fixture: {
   pinsByCollection: Record<string, string[]>
   collections: FakeCollection[]
-  products: { id: string; name: string; product_type: string; status: string; tags: string[] }[]
+  products: {
+    id: string
+    name: string
+    product_type: string
+    status: string
+    tags: string[]
+  }[]
 }) {
   return {
     from(table: string) {
@@ -87,6 +94,7 @@ function fakeAdmin(fixture: {
 describe('resolveCollectionScopedProductIds — cache key determinism and isolation', () => {
   beforeEach(() => {
     mockGetCache.mockReset()
+    clearSharedCacheMemory()
   })
 
   it('sorted collection IDs produce the same cache key regardless of input order', async () => {
@@ -98,19 +106,29 @@ describe('resolveCollectionScopedProductIds — cache key determinism and isolat
       products: [],
     })
 
-    await resolveCollectionScopedProductIds(admin as never, ['col-a', 'col-b'], ['prod-1', 'prod-2'])
-    await resolveCollectionScopedProductIds(admin as never, ['col-b', 'col-a'], ['prod-1', 'prod-2'])
+    await resolveCollectionScopedProductIds(
+      admin as never,
+      ['col-a', 'col-b'],
+      ['prod-1', 'prod-2'],
+    )
+    await resolveCollectionScopedProductIds(
+      admin as never,
+      ['col-b', 'col-a'],
+      ['prod-1', 'prod-2'],
+    )
 
     // Both calls resolve the exact same collection set, just permuted — they
     // must land on one shared collection-scope cache entry, not two. (The
     // store also holds one entry for the separate rule-match-products
     // cache, populated once as a side effect of the first resolve — that's
     // expected and unrelated to this determinism check.)
-    const scopeKeys = [...cache.store.keys()].filter((key) => key.startsWith('collections:scope:'))
+    const scopeKeys = [...cache.store.keys()].filter((key) =>
+      key.startsWith('collections:scope:'),
+    )
     expect(scopeKeys).toHaveLength(1)
   })
 
-  it('different collection IDs never share a cache key or leak each other\'s membership', async () => {
+  it("different collection IDs never share a cache key or leak each other's membership", async () => {
     const cache = createRealisticFakeCache()
     mockGetCache.mockReturnValue(cache)
     const admin = fakeAdmin({
@@ -140,7 +158,9 @@ describe('resolveCollectionScopedProductIds — cache key determinism and isolat
 
     // Two genuinely distinct collection-scope cache entries — no overwrite,
     // no shared key between the two brands' collections.
-    const scopeKeys = [...cache.store.keys()].filter((key) => key.startsWith('collections:scope:'))
+    const scopeKeys = [...cache.store.keys()].filter((key) =>
+      key.startsWith('collections:scope:'),
+    )
     expect(scopeKeys).toHaveLength(2)
   })
 
@@ -153,12 +173,18 @@ describe('resolveCollectionScopedProductIds — cache key determinism and isolat
       products: [],
     })
 
-    await resolveCollectionScopedProductIds(admin as never, ['col-a', 'col-b'], ['prod-1'])
+    await resolveCollectionScopedProductIds(
+      admin as never,
+      ['col-a', 'col-b'],
+      ['prod-1'],
+    )
 
     expect(cache.set).toHaveBeenCalledWith(
       expect.any(String),
       expect.anything(),
-      expect.objectContaining({ tags: expect.arrayContaining(['collection:col-a', 'collection:col-b']) }),
+      expect.objectContaining({
+        tags: expect.arrayContaining(['collection:col-a', 'collection:col-b']),
+      }),
     )
   })
 
@@ -172,7 +198,11 @@ describe('resolveCollectionScopedProductIds — cache key determinism and isolat
       products: [],
     })
 
-    const result = await resolveCollectionScopedProductIds(admin as never, ['col-a'], ['prod-1', 'prod-2'])
+    const result = await resolveCollectionScopedProductIds(
+      admin as never,
+      ['col-a'],
+      ['prod-1', 'prod-2'],
+    )
 
     expect(result.has('prod-1')).toBe(true)
     expect(result.has('prod-2')).toBe(false)
@@ -190,7 +220,11 @@ describe('resolveCollectionScopedProductIds — cache key determinism and isolat
       products: [],
     })
 
-    const result = await resolveCollectionScopedProductIds(admin as never, ['col-a'], ['prod-1'])
+    const result = await resolveCollectionScopedProductIds(
+      admin as never,
+      ['col-a'],
+      ['prod-1'],
+    )
 
     expect(result.has('prod-1')).toBe(true)
   })

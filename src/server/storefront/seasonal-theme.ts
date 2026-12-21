@@ -1,6 +1,9 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 import { resolveActiveTheme } from '#/lib/theme/seasonal'
 import type { ActiveTheme, SeasonalThemeConfig } from '#/lib/theme/seasonal'
 import type { STOREFRONT_BRANDS } from '#/lib/validation/admin/storefront-sections'
@@ -20,7 +23,9 @@ const SEASONAL_THEME_CACHE_TTL_SECONDS = 300
 // `{ value }` wrapper: a brand with no row caches as { value: null }.
 const seasonalThemeCache = createSharedCache<{
   value: SeasonalThemeConfig | null
-}>(SEASONAL_THEME_CACHE_TTL_SECONDS)
+}>(SEASONAL_THEME_CACHE_TTL_SECONDS, {
+  localTtlSeconds: DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+})
 
 function isCacheEntry(
   value: unknown,

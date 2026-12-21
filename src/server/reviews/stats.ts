@@ -6,7 +6,10 @@
  */
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 
 export interface ProductRatingStats {
   count: number
@@ -19,7 +22,9 @@ export interface ReviewStatsSnapshot {
 }
 
 const CACHE_KEY = 'product-review-stats:v1'
-const cache = createSharedCache<ReviewStatsSnapshot>(600)
+const cache = createSharedCache<ReviewStatsSnapshot>(600, {
+  localTtlSeconds: DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+})
 
 function isSnapshot(value: unknown): value is ReviewStatsSnapshot {
   return (

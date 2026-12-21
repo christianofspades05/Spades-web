@@ -1,6 +1,9 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 import { manilaDateKey, seededShuffle } from '#/lib/storefront/daily-shuffle'
 
 export interface StorefrontCommunityFit {
@@ -28,7 +31,9 @@ const COMMUNITY_FITS_CACHE_KEY = `${COMMUNITY_FITS_CACHE_TAG}:v2`
 // sections (see sections.ts): read on every Spades homepage load, only ever
 // changed by an admin edit, and every admin write in
 // server/admin/community-fits.ts calls invalidateCommunityFitsCache().
-const communityFitsCache = createSharedCache<StorefrontCommunityFit[]>(300)
+const communityFitsCache = createSharedCache<StorefrontCommunityFit[]>(300, {
+  localTtlSeconds: DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+})
 
 function isCommunityFitArray(
   value: unknown,

@@ -8,7 +8,10 @@
  */
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  PRICING_DATA_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 
 export type MarketMarkups = Record<string, number>
 
@@ -59,6 +62,7 @@ export function invalidateMarketConfigCache(): Promise<void> {
 const MARKET_MARKUPS_CACHE_TTL_SECONDS = 300
 const marketMarkupsCache = createSharedCache<MarketMarkups>(
   MARKET_MARKUPS_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function isMarketMarkups(value: unknown): value is MarketMarkups {
@@ -126,6 +130,7 @@ export type MarketShippingByCountry = Record<string, MarketShippingConfig>
 const MARKET_SHIPPING_CACHE_TTL_SECONDS = 300
 const marketShippingCache = createSharedCache<MarketShippingByCountry>(
   MARKET_SHIPPING_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function isMarketShippingByCountry(
@@ -189,6 +194,7 @@ export type CodEnabledCountries = string[]
 const MARKET_COD_CACHE_TTL_SECONDS = 300
 const marketCodCache = createSharedCache<CodEnabledCountries>(
   MARKET_COD_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function isCodEnabledCountries(value: unknown): value is CodEnabledCountries {

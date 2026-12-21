@@ -19,7 +19,10 @@
 import { resolveCollectionScopedProductIds } from '#/server/collections/scoped-products'
 import type { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import type { Discount } from '#/types/entities'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  PRICING_DATA_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 
 type Admin = ReturnType<typeof getSupabaseAdminClient>
 
@@ -75,6 +78,7 @@ type AutomaticDiscountRow = AutomaticDiscount & {
 const ACTIVE_AUTOMATIC_DISCOUNTS_CACHE_TTL_SECONDS = 300
 const activeAutomaticDiscountsCache = createSharedCache<AutomaticDiscountRow[]>(
   ACTIVE_AUTOMATIC_DISCOUNTS_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function isAutomaticDiscountRowArray(

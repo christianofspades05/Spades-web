@@ -7,7 +7,11 @@ vi.mock('@vercel/functions', () => ({
   getCache: mockGetCache,
 }))
 
-function fakeCache(overrides: Partial<Record<'get' | 'set' | 'delete' | 'expireTag', unknown>> = {}) {
+function fakeCache(
+  overrides: Partial<
+    Record<'get' | 'set' | 'delete' | 'expireTag', unknown>
+  > = {},
+) {
   return {
     get: vi.fn(async () => null),
     set: vi.fn(async () => undefined),
@@ -44,7 +48,11 @@ describe('createSharedCache', () => {
 
     expect(result).toEqual({ hello: 'fresh' })
     expect(compute).toHaveBeenCalledTimes(1)
-    expect(cache.set).toHaveBeenCalledWith('key', { hello: 'fresh' }, { ttl: 60, tags: undefined })
+    expect(cache.set).toHaveBeenCalledWith(
+      'key',
+      { hello: 'fresh' },
+      { ttl: 60, tags: undefined },
+    )
   })
 
   it('passes tags through to cache.set', async () => {
@@ -54,7 +62,10 @@ describe('createSharedCache', () => {
     const shared = createSharedCache<string>(300)
     await shared.get('key', async () => 'value', { tags: ['collection:abc'] })
 
-    expect(cache.set).toHaveBeenCalledWith('key', 'value', { ttl: 300, tags: ['collection:abc'] })
+    expect(cache.set).toHaveBeenCalledWith('key', 'value', {
+      ttl: 300,
+      tags: ['collection:abc'],
+    })
   })
 
   it('falls back to compute() when cache.get() throws — the store must keep working', async () => {
@@ -101,7 +112,9 @@ describe('createSharedCache', () => {
   })
 
   it('treats a malformed/invalid cached value as a miss and recomputes', async () => {
-    const cache = fakeCache({ get: vi.fn(async () => ({ unexpected: 'shape' })) })
+    const cache = fakeCache({
+      get: vi.fn(async () => ({ unexpected: 'shape' })),
+    })
     mockGetCache.mockReturnValue(cache)
     const isValid = (value: unknown): value is { hello: string } =>
       typeof value === 'object' && value !== null && 'hello' in value
@@ -115,7 +128,9 @@ describe('createSharedCache', () => {
   })
 
   it('does not call compute() twice when isValid accepts the cached shape', async () => {
-    const cache = fakeCache({ get: vi.fn(async () => ({ hello: 'cached-and-valid' })) })
+    const cache = fakeCache({
+      get: vi.fn(async () => ({ hello: 'cached-and-valid' })),
+    })
     mockGetCache.mockReturnValue(cache)
     const isValid = (value: unknown): value is { hello: string } =>
       typeof value === 'object' && value !== null && 'hello' in value
@@ -175,7 +190,9 @@ describe('createSharedCache', () => {
       })
 
       const shared = createSharedCache<string>(60)
-      await expect(shared.get('key', compute)).rejects.toThrow('transient failure')
+      await expect(shared.get('key', compute)).rejects.toThrow(
+        'transient failure',
+      )
 
       const result = await shared.get('key', compute)
       expect(result).toBe('recovered-result')
@@ -277,7 +294,9 @@ describe('createSharedCache', () => {
     it('never calls the tags function on a hit (nothing was computed to derive tags from)', async () => {
       const cache = fakeCache({ get: vi.fn(async () => ({ id: 'cached' })) })
       mockGetCache.mockReturnValue(cache)
-      const tagsFn = vi.fn((value: { id: string }) => [`collection:${value.id}`])
+      const tagsFn = vi.fn((value: { id: string }) => [
+        `collection:${value.id}`,
+      ])
 
       const shared = createSharedCache<{ id: string }>(300)
       const result = await shared.get('slug-a', async () => ({ id: 'fresh' }), {
@@ -296,7 +315,10 @@ describe('createSharedCache', () => {
       const shared = createSharedCache<string>(300)
       await shared.get('key', async () => 'value', { tags: ['collection:abc'] })
 
-      expect(cache.set).toHaveBeenCalledWith('key', 'value', { ttl: 300, tags: ['collection:abc'] })
+      expect(cache.set).toHaveBeenCalledWith('key', 'value', {
+        ttl: 300,
+        tags: ['collection:abc'],
+      })
     })
   })
 
@@ -308,7 +330,10 @@ describe('createSharedCache', () => {
       const shared = createSharedCache<string>(300)
       await shared.invalidate(['collection:abc', 'collection:def'])
 
-      expect(cache.expireTag).toHaveBeenCalledWith(['collection:abc', 'collection:def'])
+      expect(cache.expireTag).toHaveBeenCalledWith([
+        'collection:abc',
+        'collection:def',
+      ])
     })
 
     it('is a no-op when given an empty tag list', async () => {
@@ -328,7 +353,9 @@ describe('createSharedCache', () => {
       })
 
       const shared = createSharedCache<string>(300)
-      await expect(shared.invalidate(['collection:abc'])).resolves.toBeUndefined()
+      await expect(
+        shared.invalidate(['collection:abc']),
+      ).resolves.toBeUndefined()
     })
 
     it('fails open (does not throw) when expireTag() itself throws', async () => {
@@ -340,7 +367,90 @@ describe('createSharedCache', () => {
       mockGetCache.mockReturnValue(cache)
 
       const shared = createSharedCache<string>(300)
-      await expect(shared.invalidate(['collection:abc'])).resolves.toBeUndefined()
+      await expect(
+        shared.invalidate(['collection:abc']),
+      ).resolves.toBeUndefined()
     })
+  })
+})
+
+describe('createSharedCache memory layer', () => {
+  beforeEach(() => {
+    mockGetCache.mockReset()
+    vi.useRealTimers()
+  })
+
+  it('is off by default: every get goes back to Runtime Cache', async () => {
+    const cache = fakeCache({ get: vi.fn(async () => 'cached') })
+    mockGetCache.mockReturnValue(cache)
+    const shared = createSharedCache<string>(60)
+    await shared.get('key', async () => 'fresh')
+    await shared.get('key', async () => 'fresh')
+    expect(cache.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('serves repeat gets from memory within localTtlSeconds', async () => {
+    const cache = fakeCache({ get: vi.fn(async () => 'cached') })
+    mockGetCache.mockReturnValue(cache)
+    const shared = createSharedCache<string>(60, { localTtlSeconds: 5 })
+    expect(await shared.get('key', async () => 'fresh')).toBe('cached')
+    expect(await shared.get('key', async () => 'fresh')).toBe('cached')
+    expect(cache.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back to Runtime Cache once the memory entry expires', async () => {
+    vi.useFakeTimers()
+    const cache = fakeCache({ get: vi.fn(async () => 'cached') })
+    mockGetCache.mockReturnValue(cache)
+    const shared = createSharedCache<string>(60, { localTtlSeconds: 5 })
+    await shared.get('key', async () => 'fresh')
+    vi.advanceTimersByTime(5001)
+    await shared.get('key', async () => 'fresh')
+    expect(cache.get).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  it('remembers freshly computed values too', async () => {
+    const cache = fakeCache()
+    mockGetCache.mockReturnValue(cache)
+    const compute = vi.fn(async () => 'fresh')
+    const shared = createSharedCache<string>(60, { localTtlSeconds: 5 })
+    await shared.get('key', compute)
+    await shared.get('key', compute)
+    expect(compute).toHaveBeenCalledTimes(1)
+    expect(cache.set).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not remember a failed compute', async () => {
+    mockGetCache.mockReturnValue(fakeCache())
+    const compute = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce('ok')
+    const shared = createSharedCache<string>(60, { localTtlSeconds: 5 })
+    await expect(shared.get('key', compute)).rejects.toThrow('boom')
+    expect(await shared.get('key', compute)).toBe('ok')
+  })
+
+  it('invalidate clears the memory layer on this instance', async () => {
+    const cache = fakeCache({ get: vi.fn(async () => 'cached') })
+    mockGetCache.mockReturnValue(cache)
+    const shared = createSharedCache<string>(60, { localTtlSeconds: 5 })
+    await shared.get('key', async () => 'fresh')
+    await shared.invalidate(['tag'])
+    await shared.get('key', async () => 'fresh')
+    expect(cache.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('never keeps memory entries longer than the shared TTL', async () => {
+    vi.useFakeTimers()
+    const cache = fakeCache({ get: vi.fn(async () => 'cached') })
+    mockGetCache.mockReturnValue(cache)
+    const shared = createSharedCache<string>(2, { localTtlSeconds: 60 })
+    await shared.get('key', async () => 'fresh')
+    vi.advanceTimersByTime(2001)
+    await shared.get('key', async () => 'fresh')
+    expect(cache.get).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
   })
 })

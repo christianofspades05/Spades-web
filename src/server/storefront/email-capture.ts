@@ -18,7 +18,10 @@ import { sendEmail, withDisplayName } from '#/lib/email/resend'
 import { renderEmailBlocks } from '#/lib/email/blocks'
 import { mintPerRecipientDiscount } from '#/lib/email/mint-discount'
 import { logEmailSend } from '#/lib/email/log-send'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 
 const POPUP_CODE_EXPIRY_DAYS = 1
 
@@ -36,6 +39,7 @@ const EMAIL_CAPTURE_POPUP_CACHE_KEY = 'email-capture-popup'
 const EMAIL_CAPTURE_POPUP_CACHE_TTL_SECONDS = 300
 const emailCapturePopupCache = createSharedCache<boolean>(
   EMAIL_CAPTURE_POPUP_CACHE_TTL_SECONDS,
+  { localTtlSeconds: DISPLAY_CONFIG_LOCAL_TTL_SECONDS },
 )
 
 function isBoolean(value: unknown): value is boolean {

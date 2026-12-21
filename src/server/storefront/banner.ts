@@ -2,7 +2,10 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
 import { STOREFRONT_BRANDS } from '#/lib/validation/admin/storefront-sections'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 
 type Brand = (typeof STOREFRONT_BRANDS)[number]
 
@@ -30,6 +33,7 @@ function bannerCacheKey(brand: Brand): string {
 const BANNER_CACHE_TTL_SECONDS = 300
 const bannerCache = createSharedCache<StorefrontBannerMessage[]>(
   BANNER_CACHE_TTL_SECONDS,
+  { localTtlSeconds: DISPLAY_CONFIG_LOCAL_TTL_SECONDS },
 )
 
 function isStorefrontBannerMessageArray(
@@ -37,9 +41,7 @@ function isStorefrontBannerMessageArray(
 ): value is StorefrontBannerMessage[] {
   return (
     Array.isArray(value) &&
-    value.every(
-      (m) => typeof m === 'object' && m !== null && 'text' in m,
-    )
+    value.every((m) => typeof m === 'object' && m !== null && 'text' in m)
   )
 }
 
@@ -84,7 +86,10 @@ export const resolveStorefrontBanner = createServerOnlyFn(
           textZh: row.text_zh,
         }))
       },
-      { tags: [bannerCacheKey(brand)], isValid: isStorefrontBannerMessageArray },
+      {
+        tags: [bannerCacheKey(brand)],
+        isValid: isStorefrontBannerMessageArray,
+      },
     )
   },
 )
@@ -99,7 +104,6 @@ export const resolveStorefrontBanner = createServerOnlyFn(
  */
 export const getStorefrontBanner = createServerFn({ method: 'GET' })
   .validator(z.object({ brand: z.enum(STOREFRONT_BRANDS) }))
-  .handler(
-    async ({ data }): Promise<StorefrontBannerMessage[]> =>
-      resolveStorefrontBanner(data.brand),
+  .handler(async ({ data }): Promise<StorefrontBannerMessage[]> =>
+    resolveStorefrontBanner(data.brand),
   )

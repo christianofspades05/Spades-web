@@ -24,7 +24,10 @@ import {
   getActiveAutomaticDiscounts,
   resolveSalePrices,
 } from '#/server/storefront/automatic-sales'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  PRICING_DATA_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 import { getReviewStatsSnapshot } from '#/server/reviews/stats'
 import type { ProductWithVariants } from '#/types/entities'
 import type { Database, ProductBrand } from '#/types/database.types'
@@ -269,6 +272,7 @@ export interface CollectionListingScope {
 const COLLECTION_LISTING_SCOPE_CACHE_TTL_SECONDS = 300
 const collectionListingScopeCache = createSharedCache<CollectionListingScope>(
   COLLECTION_LISTING_SCOPE_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 export function isCollectionListingScope(
@@ -469,6 +473,7 @@ const PRODUCT_DETAIL_CACHE_TTL_SECONDS = 60
 const PRODUCT_DETAIL_CACHE_TAG = 'storefront-product-detail'
 const productDetailCache = createSharedCache<ProductBySlugRow | null>(
   PRODUCT_DETAIL_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 /** Invalidates every cached product-detail page — called by the same admin
@@ -593,6 +598,7 @@ const STOREFRONT_LISTING_CACHE_TTL_SECONDS = 60
 const STOREFRONT_LISTING_CACHE_TAG = 'storefront-listing'
 const storefrontListingCache = createSharedCache<StorefrontListingResult>(
   STOREFRONT_LISTING_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function storefrontListingCacheKey(

@@ -1,6 +1,9 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  DISPLAY_CONFIG_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 import {
   CARD_SIZES_EXPERIMENT_KEY,
   recordedAbVariant,
@@ -12,6 +15,7 @@ import type { AbVariant } from '#/lib/experiments/card-sizes'
 const KILL_SWITCH_CACHE_TTL_SECONDS = 60
 const killSwitchCache = createSharedCache<boolean>(
   KILL_SWITCH_CACHE_TTL_SECONDS,
+  { localTtlSeconds: DISPLAY_CONFIG_LOCAL_TTL_SECONDS },
 )
 const killSwitchTag = (key: string) => `storefront-experiment:${key}`
 

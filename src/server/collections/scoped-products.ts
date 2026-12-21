@@ -9,7 +9,10 @@ import { z } from 'zod'
 import { collectionRuleSchema, matchesRules } from '#/lib/collections/rules'
 import type { CollectionRule } from '#/lib/collections/rules'
 import type { getSupabaseAdminClient } from '#/lib/supabase/admin'
-import { createSharedCache } from '#/lib/utils/shared-cache'
+import {
+  createSharedCache,
+  PRICING_DATA_LOCAL_TTL_SECONDS,
+} from '#/lib/utils/shared-cache'
 
 type Admin = ReturnType<typeof getSupabaseAdminClient>
 
@@ -48,13 +51,16 @@ interface RuleMatchProduct {
 const RULE_MATCH_PRODUCTS_CACHE_TTL_SECONDS = 15
 const ruleMatchProductsCache = createSharedCache<RuleMatchProduct[]>(
   RULE_MATCH_PRODUCTS_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function isRuleMatchProductArray(value: unknown): value is RuleMatchProduct[] {
   return Array.isArray(value)
 }
 
-function fetchAllProductsForRuleMatch(admin: Admin): Promise<RuleMatchProduct[]> {
+function fetchAllProductsForRuleMatch(
+  admin: Admin,
+): Promise<RuleMatchProduct[]> {
   return ruleMatchProductsCache.get(
     'collections:rule-match-products:all',
     async () => {
@@ -170,6 +176,7 @@ function isSerializableCollectionScopeData(
 const COLLECTION_SCOPE_CACHE_TTL_SECONDS = 5 * 60
 const collectionScopeCache = createSharedCache<SerializableCollectionScopeData>(
   COLLECTION_SCOPE_CACHE_TTL_SECONDS,
+  { localTtlSeconds: PRICING_DATA_LOCAL_TTL_SECONDS },
 )
 
 function collectionScopeCacheKey(collectionIds: string[]): string {
@@ -232,14 +239,15 @@ export async function resolveCollectionScopedProductIds(
     return new Set()
   }
 
-  const { pinnedProductIds, matchedProductIds } = await collectionScopeCache.get(
-    collectionScopeCacheKey(collectionIds),
-    () => fetchCollectionScopeData(admin, collectionIds),
-    {
-      tags: collectionScopeCacheTags(collectionIds),
-      isValid: isSerializableCollectionScopeData,
-    },
-  )
+  const { pinnedProductIds, matchedProductIds } =
+    await collectionScopeCache.get(
+      collectionScopeCacheKey(collectionIds),
+      () => fetchCollectionScopeData(admin, collectionIds),
+      {
+        tags: collectionScopeCacheTags(collectionIds),
+        isValid: isSerializableCollectionScopeData,
+      },
+    )
 
   const allPinnedProductIds = new Set(pinnedProductIds)
   const allMatchedProductIds = new Set(matchedProductIds)

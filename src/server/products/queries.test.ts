@@ -18,10 +18,12 @@ function createRealisticFakeCache() {
     store,
     tagsByKey,
     get: vi.fn(async (key: string) => store.get(key) ?? null),
-    set: vi.fn(async (key: string, value: unknown, options?: { tags?: string[] }) => {
-      store.set(key, value)
-      tagsByKey.set(key, options?.tags ?? [])
-    }),
+    set: vi.fn(
+      async (key: string, value: unknown, options?: { tags?: string[] }) => {
+        store.set(key, value)
+        tagsByKey.set(key, options?.tags ?? [])
+      },
+    ),
     delete: vi.fn(async (key: string) => {
       store.delete(key)
       tagsByKey.delete(key)
@@ -99,7 +101,9 @@ describe('isCollectionListingScope', () => {
 
   it('accepts a scope with a null collection (slug not found)', async () => {
     const { isCollectionListingScope } = await freshModule()
-    expect(isCollectionListingScope({ collection: null, memberships: [] })).toBe(true)
+    expect(
+      isCollectionListingScope({ collection: null, memberships: [] }),
+    ).toBe(true)
   })
 
   it('rejects a missing memberships array', async () => {
@@ -127,7 +131,9 @@ describe('collectionListingScopeTags', () => {
 
   it('returns no tags when the collection is null', async () => {
     const { collectionListingScopeTags } = await freshModule()
-    expect(collectionListingScopeTags({ collection: null, memberships: [] })).toEqual([])
+    expect(
+      collectionListingScopeTags({ collection: null, memberships: [] }),
+    ).toEqual([])
   })
 })
 
@@ -151,7 +157,10 @@ describe('fetchCollectionListingScope', () => {
       },
     })
 
-    const result = await fetchCollectionListingScope(supabase as never, 'clearance-sale')
+    const result = await fetchCollectionListingScope(
+      supabase as never,
+      'clearance-sale',
+    )
 
     expect(result.collection?.id).toBe('col-1')
     expect(result.memberships).toEqual([{ product_id: 'p1', sort_order: 0 }])
@@ -159,9 +168,15 @@ describe('fetchCollectionListingScope', () => {
 
   it('returns a null collection and empty memberships for an unknown slug', async () => {
     const { fetchCollectionListingScope } = await freshModule()
-    const supabase = fakeSupabase({ collectionsBySlug: {}, membershipsByCollectionId: {} })
+    const supabase = fakeSupabase({
+      collectionsBySlug: {},
+      membershipsByCollectionId: {},
+    })
 
-    const result = await fetchCollectionListingScope(supabase as never, 'does-not-exist')
+    const result = await fetchCollectionListingScope(
+      supabase as never,
+      'does-not-exist',
+    )
 
     expect(result).toEqual({ collection: null, memberships: [] })
   })
@@ -191,15 +206,20 @@ describe('getCollectionListingScope — shared cache wiring', () => {
       membershipsByCollectionId: { 'col-new-release': [] },
     })
 
-    const result = await getCollectionListingScope(supabase as never, 'new-release')
+    const result = await getCollectionListingScope(
+      supabase as never,
+      'new-release',
+    )
 
     expect(result.collection?.id).toBe('col-new-release')
     expect(cache.get).toHaveBeenCalledTimes(1)
     expect(cache.set).toHaveBeenCalledTimes(1)
-    expect(cache.tagsByKey.get('new-release')).toEqual(['collection:col-new-release'])
+    expect(cache.tagsByKey.get('new-release')).toEqual([
+      'collection:col-new-release',
+    ])
   })
 
-  it('2. warm slug: a second call for the same slug is served from Runtime Cache, no second DB query', async () => {
+  it('2. warm slug: a second call for the same slug is served from cache, no second DB query', async () => {
     const { getCollectionListingScope } = await freshModule()
     const cache = createRealisticFakeCache()
     mockGetCache.mockReturnValue(cache)
@@ -216,7 +236,9 @@ describe('getCollectionListingScope — shared cache wiring', () => {
           max_products: null,
         },
       },
-      membershipsByCollectionId: { 'col-best': [{ product_id: 'p1', sort_order: 0 }] },
+      membershipsByCollectionId: {
+        'col-best': [{ product_id: 'p1', sort_order: 0 }],
+      },
     })
     const countingSupabase = {
       from(table: string) {
@@ -225,12 +247,19 @@ describe('getCollectionListingScope — shared cache wiring', () => {
       },
     }
 
-    const first = await getCollectionListingScope(countingSupabase as never, 'best-sellers')
-    const second = await getCollectionListingScope(countingSupabase as never, 'best-sellers')
+    const first = await getCollectionListingScope(
+      countingSupabase as never,
+      'best-sellers',
+    )
+    const second = await getCollectionListingScope(
+      countingSupabase as never,
+      'best-sellers',
+    )
 
     expect(second).toEqual(first)
     expect(dbQueryCount).toBe(1) // second call never reached the DB
-    expect(cache.get).toHaveBeenCalledTimes(2)
+    // ...nor Runtime Cache: it was answered from the in-memory layer.
+    expect(cache.get).toHaveBeenCalledTimes(1)
     expect(cache.set).toHaveBeenCalledTimes(1) // only the first (cold) call wrote
   })
 
@@ -285,7 +314,9 @@ describe('getCollectionListingScope — shared cache wiring', () => {
     )
 
     expect(queryCount).toBe(1)
-    expect(results.every((r) => r.collection?.id === 'col-graphic-tees')).toBe(true)
+    expect(results.every((r) => r.collection?.id === 'col-graphic-tees')).toBe(
+      true,
+    )
   })
 
   it('4. different slugs get independent cache entries, no cross-collection leakage', async () => {
@@ -325,7 +356,9 @@ describe('getCollectionListingScope — shared cache wiring', () => {
     ])
 
     expect(clearance.collection?.id).toBe('col-clearance')
-    expect(clearance.memberships).toEqual([{ product_id: 'clearance-p1', sort_order: 0 }])
+    expect(clearance.memberships).toEqual([
+      { product_id: 'clearance-p1', sort_order: 0 },
+    ])
     expect(polo.collection?.id).toBe('col-polo')
     expect(polo.memberships).toEqual([{ product_id: 'polo-p1', sort_order: 0 }])
     expect(cache.store.size).toBe(2)
@@ -412,13 +445,23 @@ describe('getCollectionListingScope — shared cache wiring', () => {
       },
     })
 
-    const spadesResult = await getCollectionListingScope(supabase as never, 'spades-only-slug')
-    const ysraelResult = await getCollectionListingScope(supabase as never, 'ysrael-only-slug')
+    const spadesResult = await getCollectionListingScope(
+      supabase as never,
+      'spades-only-slug',
+    )
+    const ysraelResult = await getCollectionListingScope(
+      supabase as never,
+      'ysrael-only-slug',
+    )
 
     expect(spadesResult.collection?.brand).toBe('spades')
-    expect(spadesResult.memberships).toEqual([{ product_id: 'spades-product', sort_order: 0 }])
+    expect(spadesResult.memberships).toEqual([
+      { product_id: 'spades-product', sort_order: 0 },
+    ])
     expect(ysraelResult.collection?.brand).toBe('ysrael')
-    expect(ysraelResult.memberships).toEqual([{ product_id: 'ysrael-product', sort_order: 0 }])
+    expect(ysraelResult.memberships).toEqual([
+      { product_id: 'ysrael-product', sort_order: 0 },
+    ])
   })
 })
 
@@ -434,11 +477,15 @@ describe('invalidateCollectionListingCache', () => {
 
     await invalidateCollectionListingCache(['col-a', 'col-b'])
 
-    expect(cache.expireTag).toHaveBeenCalledWith(['collection:col-a', 'collection:col-b'])
+    expect(cache.expireTag).toHaveBeenCalledWith([
+      'collection:col-a',
+      'collection:col-b',
+    ])
   })
 
   it('actually evicts a previously-cached entry tagged with the invalidated id', async () => {
-    const { getCollectionListingScope, invalidateCollectionListingCache } = await freshModule()
+    const { getCollectionListingScope, invalidateCollectionListingCache } =
+      await freshModule()
     const cache = createRealisticFakeCache()
     mockGetCache.mockReturnValue(cache)
     const supabase = fakeSupabase({
@@ -453,7 +500,9 @@ describe('invalidateCollectionListingCache', () => {
           max_products: null,
         },
       },
-      membershipsByCollectionId: { 'col-best': [{ product_id: 'p1', sort_order: 0 }] },
+      membershipsByCollectionId: {
+        'col-best': [{ product_id: 'p1', sort_order: 0 }],
+      },
     })
 
     await getCollectionListingScope(supabase as never, 'best-sellers')
@@ -470,6 +519,8 @@ describe('invalidateCollectionListingCache', () => {
       throw new Error('No cache context available')
     })
 
-    await expect(invalidateCollectionListingCache(['col-a'])).resolves.toBeUndefined()
+    await expect(
+      invalidateCollectionListingCache(['col-a']),
+    ).resolves.toBeUndefined()
   })
 })
