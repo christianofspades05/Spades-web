@@ -12,7 +12,7 @@ import {
 import { optimizedImageUrl } from '#/lib/utils/image-optimize'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { getSupabaseBrowserClient } from '#/lib/supabase/client'
-import { recordVisit } from '#/server/analytics/track'
+import { queueStorefrontVisit } from '#/lib/analytics/event-queue'
 import { getOrCreateVisitorId } from '#/lib/analytics/visitor-id'
 import {
   createFitUploadUrls,
@@ -52,16 +52,14 @@ function track(
   eventType: EventType,
   metadata: Record<string, unknown> = {},
 ) {
-  void recordVisit({
-    data: {
-      visitorId: getOrCreateVisitorId(),
-      path: ctx.path,
-      eventType,
-      productId: ctx.productId,
-      metadata,
-      brand: ctx.brand,
-    },
-  }).catch(() => {})
+  queueStorefrontVisit({
+    visitorId: getOrCreateVisitorId(),
+    path: ctx.path,
+    eventType,
+    productId: ctx.productId,
+    metadata,
+    brand: ctx.brand,
+  })
 }
 
 function displayName(fit: ProductFit): string {

@@ -1,4 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { allowPublicCdnCacheForServerFn } from '#/server/http/public-cdn-cache'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
 import {
   createSharedCache,
@@ -144,6 +145,7 @@ const fetchActiveCommunityFits = createServerOnlyFn(
  *  the homepage. */
 export const loadCommunityFits = createServerFn({ method: 'GET' }).handler(
   async (): Promise<StorefrontCommunityFit[]> => {
+    allowPublicCdnCacheForServerFn()
     try {
       const fits = await fetchActiveCommunityFits()
       return seededShuffle(fits, `community-fits:${manilaDateKey()}`)

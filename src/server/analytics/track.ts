@@ -31,40 +31,92 @@ export async function insertStorefrontVisit(
   geo: { country: string | null; city: string | null },
   cookieHeader?: string | null,
 ): Promise<{ ok: true }> {
-  if (!isValidStorefrontPath(data.path)) return { ok: true }
+  return insertStorefrontVisits([{ data }], geo, cookieHeader)
+}
+
+/** One queued event plus, for batched sends, how long ago (ms) the
+ *  browser recorded it — see insertStorefrontVisits. */
+export interface StorefrontVisitToInsert {
+  data: RecordVisitInput
+  ageMs?: number
+}
+
+/** Batched events are at most this old when they arrive; anything claiming
+ *  more is clamped, so a wrong client clock can't backdate rows. */
+const MAX_EVENT_AGE_MS = 60_000
+
+/**
+ * Inserts any number of events from one visitor's browser in a single
+ * Supabase insert. Used one-at-a-time by insertStorefrontVisit and in
+ * batches by api/track/events.ts (the client queues storefront events and
+ * sends them every few seconds instead of one Vercel Function call per
+ * event — see lib/analytics/event-queue.ts).
+ *
+ * created_at is set to "server now minus the event's age" for batched
+ * events, so rows keep their real order and timing instead of all sharing
+ * the moment the batch arrived.
+ */
+export async function insertStorefrontVisits(
+  events: StorefrontVisitToInsert[],
+  geo: { country: string | null; city: string | null },
+  cookieHeader?: string | null,
+): Promise<{ ok: true }> {
+  const valid = events.filter((e) => isValidStorefrontPath(e.data.path))
+  if (valid.length === 0) return { ok: true }
 
   // Card-sizes A/B group, from the visitor's cookie — never trusted from
   // the request body. Null (not recorded) outside the test window.
   const { resolveRecordedCardSizesVariant } =
     await import('#/server/storefront/experiments')
   const abCardSizes = await resolveRecordedCardSizesVariant(cookieHeader)
-  const metadata = { ...data.metadata }
-  delete metadata.ab_card_sizes
-  if (abCardSizes) metadata.ab_card_sizes = abCardSizes
   // Seasonal theme the site was showing ('christmas' | 'default'), from
   // the admin schedule and the server clock — never trusted from the
-  // request body. Fails open to 'default'.
+  // request body. Fails open to 'default'. Resolved once per brand.
   const { resolveActiveThemeForBrand } =
     await import('#/server/storefront/seasonal-theme')
-  metadata.theme =
-    data.brand === 'spades' ||
-    data.brand === 'ysrael' ||
-    data.brand === 'aspire365'
-      ? await resolveActiveThemeForBrand(data.brand)
-      : 'default'
+  const themeByBrand = new Map<string, Promise<string>>()
+  const themeFor = (brand: string): Promise<string> => {
+    if (brand !== 'spades' && brand !== 'ysrael' && brand !== 'aspire365') {
+      return Promise.resolve('default')
+    }
+    let theme = themeByBrand.get(brand)
+    if (!theme) {
+      theme = resolveActiveThemeForBrand(brand)
+      themeByBrand.set(brand, theme)
+    }
+    return theme
+  }
+
+  const now = Date.now()
+  const rows = await Promise.all(
+    valid.map(async ({ data, ageMs }) => {
+      const metadata = { ...data.metadata }
+      delete metadata.ab_card_sizes
+      if (abCardSizes) metadata.ab_card_sizes = abCardSizes
+      metadata.theme = await themeFor(data.brand)
+      const age =
+        typeof ageMs === 'number' && Number.isFinite(ageMs)
+          ? Math.min(Math.max(ageMs, 0), MAX_EVENT_AGE_MS)
+          : null
+      return {
+        visitor_id: data.visitorId,
+        path: data.path,
+        event_type: data.eventType,
+        product_id: data.productId,
+        metadata,
+        ab_card_sizes: abCardSizes,
+        brand: data.brand,
+        country: geo.country,
+        city: geo.city,
+        ...(age === null
+          ? {}
+          : { created_at: new Date(now - age).toISOString() }),
+      }
+    }),
+  )
 
   const admin = getSupabaseAdminClient()
-  const { error } = await admin.from('storefront_visits').insert({
-    visitor_id: data.visitorId,
-    path: data.path,
-    event_type: data.eventType,
-    product_id: data.productId,
-    metadata,
-    ab_card_sizes: abCardSizes,
-    brand: data.brand,
-    country: geo.country,
-    city: geo.city,
-  })
+  const { error } = await admin.from('storefront_visits').insert(rows)
   if (error) throw error
   return { ok: true }
 }

@@ -9,6 +9,7 @@
  * from the caller.
  */
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { allowPublicCdnCacheForServerFn } from '#/server/http/public-cdn-cache'
 import { z } from 'zod'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
@@ -359,6 +360,7 @@ export const listActiveProducts = createServerFn({ method: 'GET' })
   )
   .handler(
     async ({ data }): Promise<(ProductWithVariants & WithSalePrice)[]> => {
+      allowPublicCdnCacheForServerFn()
       const supabase = getSupabaseServerClient()
 
       if (!data.collectionSlug) {
@@ -644,6 +646,7 @@ export const listStorefrontProducts = createServerFn({ method: 'GET' })
       products: (StorefrontListingProduct & WithSalePrice)[]
       total: number
     }> => {
+      allowPublicCdnCacheForServerFn()
       const supabase = getSupabaseServerClient()
 
       const { products, total } = await storefrontListingCache.get(

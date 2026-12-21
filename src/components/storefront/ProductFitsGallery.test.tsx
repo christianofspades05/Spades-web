@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ProductFit } from '#/lib/storefront/product-fits'
 
-const recordVisit = vi.fn(() => Promise.resolve({ ok: true }))
-vi.mock('#/server/analytics/track', () => ({
-  recordVisit: (...args: unknown[]) => recordVisit(...(args as [])),
+const queueStorefrontVisit = vi.fn()
+vi.mock('#/lib/analytics/event-queue', () => ({
+  queueStorefrontVisit: (...args: unknown[]) =>
+    queueStorefrontVisit(...(args as [])),
 }))
 vi.mock('#/server/storefront/fit-uploads', () => ({
   createFitUploadUrls: vi.fn(),
@@ -116,10 +117,8 @@ describe('ProductFitsGallery', () => {
     )
     expect(onShopSize).toHaveBeenCalledWith('L')
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(recordVisit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ eventType: 'ugc_shop_this_size' }),
-      }),
+    expect(queueStorefrontVisit).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'ugc_shop_this_size' }),
     )
   })
 
@@ -130,10 +129,8 @@ describe('ProductFitsGallery', () => {
     expect(
       screen.getByText(/I own this photo and allow SPADES to show it/),
     ).toBeTruthy()
-    expect(recordVisit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ eventType: 'ugc_upload_open' }),
-      }),
+    expect(queueStorefrontVisit).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'ugc_upload_open' }),
     )
   })
 })

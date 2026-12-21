@@ -1,9 +1,9 @@
 /**
  * Fire-and-forget storefront_visits event for product page / cart UI
- * (shipping estimate, reviews). Same recordVisit insert every other
- * storefront event uses; never throws, never awaited.
+ * (shipping estimate, reviews). Queued and sent in batches (see
+ * event-queue.ts); never throws, never awaited.
  */
-import { recordVisit } from '#/server/analytics/track'
+import { queueStorefrontVisit } from '#/lib/analytics/event-queue'
 import { getOrCreateVisitorId } from '#/lib/analytics/visitor-id'
 import type { EventType } from '#/lib/validation/analytics'
 
@@ -34,16 +34,14 @@ export function trackStorefrontEvent({
       seen.add(key)
       window.sessionStorage.setItem(SESSION_KEY, JSON.stringify([...seen]))
     }
-    void recordVisit({
-      data: {
-        visitorId: getOrCreateVisitorId(),
-        path,
-        eventType,
-        productId,
-        metadata: metadata ?? {},
-        brand,
-      },
-    }).catch(() => {})
+    queueStorefrontVisit({
+      visitorId: getOrCreateVisitorId(),
+      path,
+      eventType,
+      productId,
+      metadata: metadata ?? {},
+      brand,
+    })
   } catch {
     // Tracking must never break the page.
   }

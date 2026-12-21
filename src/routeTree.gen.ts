@@ -118,6 +118,7 @@ import { Route as ApiCronSyncGrossProfitToSheetRouteImport } from './routes/api/
 import { Route as ApiCronSyncInventoryRouteImport } from './routes/api/cron/sync-inventory'
 import { Route as ApiFeedProductsRouteImport } from './routes/api/feed/products'
 import { Route as ApiTrackCheckoutRouteImport } from './routes/api/track/checkout'
+import { Route as ApiTrackEventsRouteImport } from './routes/api/track/events'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
 import { Route as ApiWebhooksResendInboundRouteImport } from './routes/api/webhooks/resend-inbound'
 import { Route as ApiWebhooksXenditRouteImport } from './routes/api/webhooks/xendit'
@@ -693,6 +694,11 @@ const ApiTrackCheckoutRoute = ApiTrackCheckoutRouteImport.update({
   path: '/api/track/checkout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTrackEventsRoute = ApiTrackEventsRouteImport.update({
+  id: '/api/track/events',
+  path: '/api/track/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
   id: '/api/webhooks/paypal',
   path: '/api/webhooks/paypal',
@@ -831,6 +837,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
+  '/api/track/events': typeof ApiTrackEventsRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/resend-inbound': typeof ApiWebhooksResendInboundRoute
   '/api/webhooks/xendit': typeof ApiWebhooksXenditRoute
@@ -949,6 +956,7 @@ export interface FileRoutesByTo {
   '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
+  '/api/track/events': typeof ApiTrackEventsRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/resend-inbound': typeof ApiWebhooksResendInboundRoute
   '/api/webhooks/xendit': typeof ApiWebhooksXenditRoute
@@ -1071,6 +1079,7 @@ export interface FileRoutesById {
   '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
+  '/api/track/events': typeof ApiTrackEventsRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/resend-inbound': typeof ApiWebhooksResendInboundRoute
   '/api/webhooks/xendit': typeof ApiWebhooksXenditRoute
@@ -1194,6 +1203,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-inventory'
     | '/api/feed/products'
     | '/api/track/checkout'
+    | '/api/track/events'
     | '/api/webhooks/paypal'
     | '/api/webhooks/resend-inbound'
     | '/api/webhooks/xendit'
@@ -1312,6 +1322,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-inventory'
     | '/api/feed/products'
     | '/api/track/checkout'
+    | '/api/track/events'
     | '/api/webhooks/paypal'
     | '/api/webhooks/resend-inbound'
     | '/api/webhooks/xendit'
@@ -1433,6 +1444,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-inventory'
     | '/api/feed/products'
     | '/api/track/checkout'
+    | '/api/track/events'
     | '/api/webhooks/paypal'
     | '/api/webhooks/resend-inbound'
     | '/api/webhooks/xendit'
@@ -1511,6 +1523,7 @@ export interface RootRouteChildren {
   ApiCronSyncInventoryRoute: typeof ApiCronSyncInventoryRoute
   ApiFeedProductsRoute: typeof ApiFeedProductsRoute
   ApiTrackCheckoutRoute: typeof ApiTrackCheckoutRoute
+  ApiTrackEventsRoute: typeof ApiTrackEventsRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
   ApiWebhooksResendInboundRoute: typeof ApiWebhooksResendInboundRoute
   ApiWebhooksXenditRoute: typeof ApiWebhooksXenditRoute
@@ -2288,6 +2301,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackCheckoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/track/events': {
+      id: '/api/track/events'
+      path: '/api/track/events'
+      fullPath: '/api/track/events'
+      preLoaderRoute: typeof ApiTrackEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/paypal': {
       id: '/api/webhooks/paypal'
       path: '/api/webhooks/paypal'
@@ -2567,6 +2587,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronSyncInventoryRoute: ApiCronSyncInventoryRoute,
   ApiFeedProductsRoute: ApiFeedProductsRoute,
   ApiTrackCheckoutRoute: ApiTrackCheckoutRoute,
+  ApiTrackEventsRoute: ApiTrackEventsRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
   ApiWebhooksResendInboundRoute: ApiWebhooksResendInboundRoute,
   ApiWebhooksXenditRoute: ApiWebhooksXenditRoute,

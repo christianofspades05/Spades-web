@@ -17,6 +17,7 @@
  * production build, only by local `vite dev`.
  */
 import { createServerFn } from '@tanstack/react-start'
+import { allowPublicCdnCacheForServerFn } from '#/server/http/public-cdn-cache'
 import { z } from 'zod'
 import { STOREFRONT_BRANDS } from '#/lib/validation/admin/storefront-sections'
 import {
@@ -60,6 +61,7 @@ export const getProductPageData = createServerFn({ method: 'GET' })
     }),
   )
   .handler(async ({ data }): Promise<ProductPageData> => {
+    allowPublicCdnCacheForServerFn()
     const product = await resolveProductBySlug(data.slug, data.brand)
     if (!product) {
       return {

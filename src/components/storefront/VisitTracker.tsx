@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useRouterState } from '@tanstack/react-router'
-import { recordVisit } from '#/server/analytics/track'
+import { queueStorefrontVisit } from '#/lib/analytics/event-queue'
 import { recordCreatorLinkVisit } from '#/server/analytics/creator-ref'
 import { getOrCreateVisitorId } from '#/lib/analytics/visitor-id'
 
@@ -11,7 +11,7 @@ export function VisitTracker({ brand }: { brand: string }) {
   useEffect(() => {
     if (pathname.startsWith('/admin')) return
     const visitorId = getOrCreateVisitorId()
-    void recordVisit({ data: { visitorId, path: pathname, brand } })
+    queueStorefrontVisit({ visitorId, path: pathname, brand })
   }, [pathname, brand])
 
   // Creator tracking link (?ref=CODE): logged once per code per browser

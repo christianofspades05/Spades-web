@@ -1,4 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { allowPublicCdnCacheForServerFn } from '#/server/http/public-cdn-cache'
 import { z } from 'zod'
 import { STOREFRONT_PAGES } from '#/lib/validation/admin/storefront-sections'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
@@ -210,6 +211,7 @@ export const loadStorefrontSections = createServerFn({
       brand: z.string().default('spades'),
     }),
   )
-  .handler(({ data }): Promise<RenderedStorefrontSection[]> =>
-    resolveStorefrontSections(data.page, data.brand),
-  )
+  .handler(({ data }): Promise<RenderedStorefrontSection[]> => {
+    allowPublicCdnCacheForServerFn()
+    return resolveStorefrontSections(data.page, data.brand)
+  })

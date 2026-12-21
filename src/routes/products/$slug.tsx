@@ -10,6 +10,7 @@ import {
 import { ChevronLeft } from 'lucide-react'
 import { getProductPageData } from '#/server/products/product-page'
 import { recordVisit } from '#/server/analytics/track'
+import { queueStorefrontVisit } from '#/lib/analytics/event-queue'
 import { getOrCreateVisitorId } from '#/lib/analytics/visitor-id'
 import { trackPixelEvent } from '#/lib/analytics/facebook-pixel'
 import { trackCheckoutEvent } from '#/lib/analytics/checkout-tracking'
@@ -204,14 +205,12 @@ function ProductPage() {
     // 'product_view' event (not the generic 'page_view' VisitTracker.tsx
     // already fires on this same route change), so it's additive and never
     // touches the existing page_view-based Visitors/Home dashboard numbers.
-    void recordVisit({
-      data: {
-        visitorId: getOrCreateVisitorId(),
-        path: pathname,
-        eventType: 'product_view',
-        productId: product.id,
-        brand: storefrontScope.brand,
-      },
+    queueStorefrontVisit({
+      visitorId: getOrCreateVisitorId(),
+      path: pathname,
+      eventType: 'product_view',
+      productId: product.id,
+      brand: storefrontScope.brand,
     })
     // Only re-fire if the visitor lands on a different product's page —
     // deliberately excludes currency/rates so switching currency mid-visit
