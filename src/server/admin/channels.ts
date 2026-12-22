@@ -7,6 +7,7 @@ import {
 } from '#/lib/validation/admin/marketplace-category-defaults'
 import { requireStaff } from '#/lib/auth/guards'
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
+import { fetchAllRows } from '#/lib/utils/paginate'
 import { logStaffActivity } from './activity-log'
 import { IMPLEMENTED_MARKETPLACES } from '#/server/integrations/marketplaces/registry'
 import {
@@ -347,17 +348,23 @@ export const listProductSyncStatus = createServerFn({ method: 'GET' })
       if (batch.length < PAGE_SIZE) break
     }
 
-    const { data: mappings } = connection
-      ? await admin
-          .from('marketplace_product_mappings')
-          .select(
-            'id, variant_id, external_variant_id, external_sku, sync_status, last_synced_at',
-          )
-          .eq('marketplace_connection_id', connection.id)
-      : { data: [] }
-    const mappingByVariantId = new Map(
-      (mappings ?? []).map((m) => [m.variant_id, m]),
-    )
+    // Paginated for the same 1000-row cap as the variants above — Shopee
+    // passed 1,000 mappings and the overflow showed as "Not linked", so
+    // staff re-pushed already-listed products and Shopee rejected them as
+    // duplicates.
+    const mappings = connection
+      ? await fetchAllRows((offset) =>
+          admin
+            .from('marketplace_product_mappings')
+            .select(
+              'id, variant_id, external_variant_id, external_sku, sync_status, last_synced_at',
+            )
+            .eq('marketplace_connection_id', connection.id)
+            .order('id')
+            .range(offset, offset + 999),
+        )
+      : []
+    const mappingByVariantId = new Map(mappings.map((m) => [m.variant_id, m]))
 
     const allowedProductIds = data.collectionId
       ? await resolveCollectionProductIds(admin, data.collectionId)

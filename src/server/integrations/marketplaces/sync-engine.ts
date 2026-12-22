@@ -626,13 +626,16 @@ export async function pushPriceForAllProducts(
   const adapter = getAdapter(marketplace)
   if (!adapter.updatePrice) return { attempted: 0 }
 
-  const { data: mappings, error } = await admin
-    .from('marketplace_product_mappings')
-    .select(
-      'id, marketplace_connection_id, external_variant_id, external_product_id, variant_id',
-    )
-    .eq('marketplace_connection_id', connection.id)
-  if (error) throw error
+  const mappings = await fetchAllRows((offset) =>
+    admin
+      .from('marketplace_product_mappings')
+      .select(
+        'id, marketplace_connection_id, external_variant_id, external_product_id, variant_id',
+      )
+      .eq('marketplace_connection_id', connection.id)
+      .order('id')
+      .range(offset, offset + 999),
+  )
 
   // Batched ahead of the loop instead of one product_variants SELECT per
   // mapping inside repriceOneMapping — same reasoning and same chunk size
@@ -2149,20 +2152,26 @@ async function getUnlinkedProducts(
   admin: ReturnType<typeof getSupabaseAdminClient>,
   connectionId: string,
 ): Promise<UnlinkedProduct[]> {
-  const { data: mappings, error: mappingsError } = await admin
-    .from('marketplace_product_mappings')
-    .select('variant_id, external_product_id')
-    .eq('marketplace_connection_id', connectionId)
-  if (mappingsError) throw mappingsError
+  const mappings = await fetchAllRows((offset) =>
+    admin
+      .from('marketplace_product_mappings')
+      .select('variant_id, external_product_id')
+      .eq('marketplace_connection_id', connectionId)
+      .order('id')
+      .range(offset, offset + 999),
+  )
   const linkedVariantIds = new Set(
     mappings.filter((m) => m.external_product_id).map((m) => m.variant_id),
   )
 
-  const { data: variants, error: variantsError } = await admin
-    .from('product_variants')
-    .select('id, sku, product_id, product:products(id, name)')
-    .eq('is_active', true)
-  if (variantsError) throw variantsError
+  const variants = await fetchAllRows((offset) =>
+    admin
+      .from('product_variants')
+      .select('id, sku, product_id, product:products(id, name)')
+      .eq('is_active', true)
+      .order('id')
+      .range(offset, offset + 999),
+  )
 
   const linkedProductIds = new Set(
     variants.filter((v) => linkedVariantIds.has(v.id)).map((v) => v.product_id),
