@@ -1,12 +1,12 @@
 /**
  * Whether the Lalamove same-day-courier checkout option should be offered:
- * Spades only, Metro Manila only, and never Sunday or Saturday from 4PM
+ * Spades only, Metro Manila only, and never Sunday or Saturday from 3PM
  * onwards (no staff around to book/confirm a rider that late into the
  * weekend). Checked both client-side (to show/hide the option) and
  * server-side in place-order.ts (never trust the client).
  *
  * Orders can be PLACED any time within that window, but actual riders are
- * only booked 10AM-4PM daily — see LALAMOVE_BOOKING_START_HOUR/END_HOUR
+ * only booked 10AM-3PM daily — see LALAMOVE_BOOKING_START_HOUR/END_HOUR
  * below, used for the customer-facing copy explaining when their order will
  * actually get booked, not for gating whether the option is selectable.
  */
@@ -20,13 +20,13 @@ export const LALAMOVE_ENABLED = true
 
 const SUNDAY = 0
 const SATURDAY = 6
-const SATURDAY_CUTOFF_HOUR = 16
+const SATURDAY_CUTOFF_HOUR = 15
 
 /** The daily window staff actually book Lalamove riders in — informational
  *  only (see module doc comment above), shown in the checkout copy so
  *  customers know when to expect their order booked. */
 export const LALAMOVE_BOOKING_START_HOUR = 10
-export const LALAMOVE_BOOKING_END_HOUR = 16
+export const LALAMOVE_BOOKING_END_HOUR = 15
 
 export function isLalamoveAvailableToday(now: Date = new Date()): boolean {
   const day = storeLocalDayOfWeek(now)

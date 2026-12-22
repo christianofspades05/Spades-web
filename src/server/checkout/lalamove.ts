@@ -29,7 +29,7 @@ export const getLalamoveEstimate = createServerFn({ method: 'POST' })
       }
       if (!isLalamoveAvailableToday()) {
         throw new Error(
-          'Lalamove delivery is not available Saturday from 4PM onwards, or on Sundays.',
+          'Lalamove delivery is not available Saturday from 3PM onwards, or on Sundays.',
         )
       }
 

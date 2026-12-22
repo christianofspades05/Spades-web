@@ -252,7 +252,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
           }
         }
 
-        // Lalamove is Spades/Metro-Manila-only, unavailable Saturday from 4PM
+        // Lalamove is Spades/Metro-Manila-only, unavailable Saturday from 3PM
         // onwards or on Sundays, and online-payment-only — same
         // never-trust-the-client principle as the COD check above.
         if (isLalamove && data.paymentProvider === 'cod') {
@@ -276,7 +276,7 @@ export const placeOrder = createServerFn({ method: 'POST' })
         })
       ) {
         throw new Error(
-          'Lalamove delivery is only available for Metro Manila addresses on the Spades store, and not Saturday from 4PM onwards or on Sundays.',
+          'Lalamove delivery is only available for Metro Manila addresses on the Spades store, and not Saturday from 3PM onwards or on Sundays.',
         )
       }
 

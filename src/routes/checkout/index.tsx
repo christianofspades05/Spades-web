@@ -201,7 +201,7 @@ function LalamoveDeliveryPicker() {
               : 'Drop a pin above to get an estimated delivery fee.'}
       </p>
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        Orders placed 4PM–11:59PM are booked the next day at 10AM. Orders placed
+        Orders placed 3PM–11:59PM are booked the next day at 10AM. Orders placed
         12AM–9:59AM are booked starting 10AM.
       </p>
     </div>
@@ -538,7 +538,7 @@ function CheckoutPage() {
     lalamoveRegionEligible && lalamoveAvailableToday && !cartHasPreOrderItems
 
   // If the region changes away from Metro Manila (or the window closes —
-  // Sunday, or Saturday from 4PM onwards — or the cart turns out to hold a
+  // Sunday, or Saturday from 3PM onwards — or the cart turns out to hold a
   // pre-order item) while Lalamove is selected, fall back to standard
   // rather than letting the customer proceed with a no-longer-valid choice
   // — place-order would reject it anyway, but this catches it before they
@@ -1263,7 +1263,7 @@ function CheckoutPage() {
                       }
                     />
                     <span className="font-medium text-neutral-900 dark:text-white">
-                      Lalamove Same-day Delivery (10AM–4PM, Metro Manila only)
+                      Lalamove Same-day Delivery (10AM–3PM, Metro Manila only)
                       {cartHasPreOrderItems ? (
                         <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">
                           Not available for pre-order items.
@@ -1271,7 +1271,7 @@ function CheckoutPage() {
                       ) : (
                         !lalamoveAvailableToday && (
                           <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">
-                            Not available Saturday from 4PM onwards, or on
+                            Not available Saturday from 3PM onwards, or on
                             Sundays.
                           </span>
                         )
