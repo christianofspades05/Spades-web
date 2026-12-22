@@ -11,6 +11,8 @@ import {
 } from '#/lib/storefront/card-sizes'
 import type { CardSizeSummary } from '#/lib/storefront/card-sizes'
 import { trackStorefrontEvent } from '#/lib/analytics/storefront-event'
+import { useQuickAdd } from './QuickAdd'
+import type { QuickAddProduct } from './QuickAdd'
 import type {
   StorefrontListingProduct,
   WithSalePrice,
@@ -243,8 +245,12 @@ export function ProductCard({ product }: ProductCardProps) {
       </Link>
       {sizeSummary ? (
         <CardSizes
-          slug={product.slug}
-          productId={product.id}
+          product={{
+            id: product.id,
+            slug: product.slug,
+            name: product.name,
+            image: product.images[0] ?? null,
+          }}
           summary={sizeSummary}
         />
       ) : (
@@ -261,19 +267,21 @@ const pillClassName =
   'sf-size-pill inline-flex h-5 max-w-11 min-w-0 flex-1 basis-0 items-center justify-center rounded-full border px-0.5 text-[9px] leading-none tracking-tight sm:text-[10px] font-medium whitespace-nowrap'
 
 /** Every size as a pill under the price, on one line. Sold-out sizes are
- *  crossed out and not clickable. Always server-rendered and shown
+ *  crossed out and not clickable. Tapping an available size opens the quick
+ *  add dialog (QuickAdd.tsx) with that size picked; the pill stays a real
+ *  link to the product page for no-JS, modifier-clicks and crawlers. Always server-rendered and shown
  *  by CSS when <html data-ab-cs="B"> (lib/experiments/card-sizes.ts), so
  *  cached HTML is the same for everyone and nothing shifts on load. */
 function CardSizes({
-  slug,
-  productId,
+  product,
   summary,
 }: {
-  slug: string
-  productId: string
+  product: QuickAddProduct
   summary: CardSizeSummary
 }) {
+  const { slug, id: productId } = product
   const { storefrontScope } = useRouteContext({ from: '__root__' })
+  const openQuickAdd = useQuickAdd()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   function trackChip(size: string) {
@@ -297,14 +305,28 @@ function CardSizes({
               params={{ slug }}
               search={{ size: s.size }}
               preload={false}
-              onClick={() => trackChip(s.size)}
+              onClick={(e) => {
+                trackChip(s.size)
+                if (
+                  !openQuickAdd ||
+                  e.metaKey ||
+                  e.ctrlKey ||
+                  e.shiftKey ||
+                  e.altKey ||
+                  e.button !== 0
+                )
+                  return
+                e.preventDefault()
+                openQuickAdd(product, s.size)
+              }}
               className={`${pillClassName} ${
                 s.preorder
                   ? 'border-amber-500 text-amber-700 dark:border-amber-400 dark:text-amber-300'
                   : 'border-neutral-300 text-neutral-800 hover:border-neutral-900 dark:border-neutral-600 dark:text-neutral-200 dark:hover:border-white'
               }`}
               title={s.preorder ? 'Pre-order' : undefined}
-              aria-label={`Size ${s.size}${s.preorder ? ', pre-order' : ''}`}
+              aria-label={`Quick add size ${s.size}${s.preorder ? ', pre-order' : ''}`}
+              aria-haspopup={openQuickAdd ? 'dialog' : undefined}
             >
               {s.size}
             </Link>

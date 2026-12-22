@@ -21,6 +21,7 @@ import {
 } from '#/components/storefront/FacebookPixel'
 import { buildPixelBootstrapScript } from '#/lib/analytics/facebook-pixel'
 import { CartProvider } from '#/lib/cart/CartContext'
+import { QuickAddProvider } from '#/components/storefront/QuickAdd'
 import { ThemeProvider } from '#/lib/theme/ThemeProvider'
 import { CurrencyProvider } from '#/lib/currency/CurrencyContext'
 import { LanguageProvider } from '#/lib/i18n/LanguageContext'
@@ -229,38 +230,40 @@ function RootDocument({ children }: { children: React.ReactNode }) {
               geoCountry={geoCountry}
             >
               <CartProvider>
-                {showMaintenance ? (
-                  <MaintenancePage scope={storefrontScope} />
-                ) : (
-                  <>
-                    {!hideStorefrontChrome && (
-                      <Header
-                        scope={storefrontScope}
-                        banner={banner}
-                        seasonalTheme={seasonalTheme}
-                      />
-                    )}
-                    {children}
-                    {!hideStorefrontChrome && (
-                      <Footer scope={storefrontScope} />
-                    )}
-                    {!hideStorefrontChrome && (
-                      <MobileTabBar brand={storefrontScope.brand} />
-                    )}
-                    {!hideStorefrontChrome && (
-                      <PromoCodeAutoApply brand={storefrontScope.brand} />
-                    )}
-                    {!hideStorefrontChrome && <LanguagePopup />}
-                    {!hideStorefrontChrome && <CurrencySuggestionBanner />}
-                    {!hideStorefrontChrome && (
-                      <EmailCapturePopup enabled={emailCapturePopupEnabled} />
-                    )}
-                    {!hideStorefrontChrome &&
-                      storefrontScope.brand === 'spades' && (
-                        <NearbyEventPopup />
+                <QuickAddProvider>
+                  {showMaintenance ? (
+                    <MaintenancePage scope={storefrontScope} />
+                  ) : (
+                    <>
+                      {!hideStorefrontChrome && (
+                        <Header
+                          scope={storefrontScope}
+                          banner={banner}
+                          seasonalTheme={seasonalTheme}
+                        />
                       )}
-                  </>
-                )}
+                      {children}
+                      {!hideStorefrontChrome && (
+                        <Footer scope={storefrontScope} />
+                      )}
+                      {!hideStorefrontChrome && (
+                        <MobileTabBar brand={storefrontScope.brand} />
+                      )}
+                      {!hideStorefrontChrome && (
+                        <PromoCodeAutoApply brand={storefrontScope.brand} />
+                      )}
+                      {!hideStorefrontChrome && <LanguagePopup />}
+                      {!hideStorefrontChrome && <CurrencySuggestionBanner />}
+                      {!hideStorefrontChrome && (
+                        <EmailCapturePopup enabled={emailCapturePopupEnabled} />
+                      )}
+                      {!hideStorefrontChrome &&
+                        storefrontScope.brand === 'spades' && (
+                          <NearbyEventPopup />
+                        )}
+                    </>
+                  )}
+                </QuickAddProvider>
               </CartProvider>
             </CurrencyProvider>
           </LanguageProvider>
