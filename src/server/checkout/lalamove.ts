@@ -8,7 +8,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { getLalamoveQuotation } from '#/lib/lalamove/client'
-import { isLalamoveAvailableToday } from '#/lib/checkout/lalamove-eligibility'
+import {
+  isLalamoveAvailableToday,
+  lalamoveUnavailableReason,
+} from '#/lib/checkout/lalamove-eligibility'
 import { getStorefrontScope } from '#/server/storefront/domain'
 
 export const getLalamoveEstimate = createServerFn({ method: 'POST' })
@@ -28,9 +31,7 @@ export const getLalamoveEstimate = createServerFn({ method: 'POST' })
         throw new Error('Lalamove delivery is only available on Spades.')
       }
       if (!isLalamoveAvailableToday()) {
-        throw new Error(
-          'Lalamove delivery is not available Saturday from 3PM onwards, or on Sundays.',
-        )
+        throw new Error(lalamoveUnavailableReason())
       }
 
       const quotation = await getLalamoveQuotation({

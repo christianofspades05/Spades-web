@@ -28,7 +28,26 @@ const SATURDAY_CUTOFF_HOUR = 15
 export const LALAMOVE_BOOKING_START_HOUR = 10
 export const LALAMOVE_BOOKING_END_HOUR = 15
 
+/** Temporary pause (holiday break): until this moment (Manila time) the
+ *  option shows at checkout disabled with LALAMOVE_PAUSE_REASON, and
+ *  place-order.ts rejects Lalamove orders. Resumes on its own after it. */
+const LALAMOVE_PAUSED_UNTIL_MS = Date.parse('2026-12-26T00:00:00+08:00')
+export const LALAMOVE_PAUSE_REASON =
+  'Lalamove is paused for the holidays and resumes on Dec 26.'
+
+export function isLalamovePaused(now: Date = new Date()): boolean {
+  return now.getTime() < LALAMOVE_PAUSED_UNTIL_MS
+}
+
+/** Customer-facing reason the option is disabled right now. */
+export function lalamoveUnavailableReason(now: Date = new Date()): string {
+  return isLalamovePaused(now)
+    ? LALAMOVE_PAUSE_REASON
+    : 'Not available Saturday from 3PM onwards, or on Sundays.'
+}
+
 export function isLalamoveAvailableToday(now: Date = new Date()): boolean {
+  if (isLalamovePaused(now)) return false
   const day = storeLocalDayOfWeek(now)
   if (day === SUNDAY) return false
   if (day === SATURDAY && storeLocalHour(now) >= SATURDAY_CUTOFF_HOUR) {

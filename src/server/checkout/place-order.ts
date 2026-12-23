@@ -50,7 +50,9 @@ import { shippingCostCents } from '#/lib/checkout/shipping'
 import { applyMarketMarkup } from '#/lib/checkout/market-pricing'
 import {
   LALAMOVE_FEE_BUFFER_CENTS,
+  LALAMOVE_PAUSE_REASON,
   isLalamoveEligible,
+  isLalamovePaused,
 } from '#/lib/checkout/lalamove-eligibility'
 import { getLalamoveQuotation } from '#/lib/lalamove/client'
 import { convertCents, minorUnitsPerMajor } from '#/lib/utils/money'
@@ -267,6 +269,9 @@ export const placeOrder = createServerFn({ method: 'POST' })
         throw new Error(
           'Lalamove delivery is not available for pre-order items, since there is no stock yet to hand a rider. Please choose a different delivery method.',
         )
+      }
+      if (isLalamove && isLalamovePaused()) {
+        throw new Error(LALAMOVE_PAUSE_REASON)
       }
       if (
         isLalamove &&

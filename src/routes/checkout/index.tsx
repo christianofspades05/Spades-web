@@ -28,6 +28,7 @@ import { applyMarketMarkup } from '#/lib/checkout/market-pricing'
 import {
   LALAMOVE_FEE_BUFFER_CENTS,
   isLalamoveAvailableToday,
+  lalamoveUnavailableReason,
   isLalamoveRegionEligible,
 } from '#/lib/checkout/lalamove-eligibility'
 import {
@@ -1271,8 +1272,7 @@ function CheckoutPage() {
                       ) : (
                         !lalamoveAvailableToday && (
                           <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">
-                            Not available Saturday from 3PM onwards, or on
-                            Sundays.
+                            {lalamoveUnavailableReason()}
                           </span>
                         )
                       )}
