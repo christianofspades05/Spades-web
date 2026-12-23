@@ -97,7 +97,7 @@ describe('ProductCard image activation', () => {
       <ProductCard product={fakeProduct({ images })} />,
     )
 
-    const scroller = container.querySelector('[class*="overflow-x-auto"]')!
+    const scroller = container.querySelector('.sf-card-strip')!
     fireEvent.mouseEnter(scroller)
 
     expect(imgSrcs(container)).toEqual(images.map((url) => `${url}::w640`))
@@ -109,7 +109,7 @@ describe('ProductCard image activation', () => {
       <ProductCard product={fakeProduct({ images })} />,
     )
 
-    const scroller = container.querySelector('[class*="overflow-x-auto"]')!
+    const scroller = container.querySelector('.sf-card-strip')!
     fireEvent.touchStart(scroller)
 
     expect(imgSrcs(container)).toEqual(images.map((url) => `${url}::w640`))
@@ -130,9 +130,7 @@ describe('ProductCard image activation', () => {
       />,
     )
 
-    fireEvent.mouseEnter(
-      containerA.querySelector('[class*="overflow-x-auto"]')!,
-    )
+    fireEvent.mouseEnter(containerA.querySelector('.sf-card-strip')!)
 
     expect(imgSrcs(containerA)).toEqual(imagesA.map((u) => `${u}::w640`))
     // Card B never interacted with — must still show only its primary image.
@@ -168,7 +166,7 @@ describe('ProductCard image activation', () => {
       within(container).queryByRole('button', { name: /Show image/ }),
     ).toBeNull()
 
-    fireEvent.mouseEnter(container.querySelector('[class*="overflow-x-auto"]')!)
+    fireEvent.mouseEnter(container.querySelector('.sf-card-strip')!)
     expect(imgSrcs(container)).toEqual(['only.jpg::w640'])
   })
 
@@ -185,7 +183,7 @@ describe('ProductCard image activation', () => {
       <ProductCard product={fakeProduct({ images })} />,
     )
 
-    fireEvent.mouseEnter(container.querySelector('[class*="overflow-x-auto"]')!)
+    fireEvent.mouseEnter(container.querySelector('.sf-card-strip')!)
 
     expect(imgSrcs(container)).toEqual([
       'first.jpg::w640',
@@ -217,7 +215,7 @@ describe('ProductCard image activation', () => {
     const { container } = render(
       <ProductCard product={fakeProduct({ images })} />,
     )
-    fireEvent.mouseEnter(container.querySelector('[class*="overflow-x-auto"]')!)
+    fireEvent.mouseEnter(container.querySelector('.sf-card-strip')!)
 
     const imgs = container.querySelectorAll('img')
     expect(imgs).toHaveLength(3)

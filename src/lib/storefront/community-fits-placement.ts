@@ -4,7 +4,7 @@ function isVisibleProductGrid(section: RenderedStorefrontSection): boolean {
   return (
     section.type === 'product_grid' &&
     section.collectionSlug !== '' &&
-    section.products.length > 0
+    (section.products.length > 0 || section.deferred === true)
   )
 }
 

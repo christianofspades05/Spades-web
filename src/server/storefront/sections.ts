@@ -123,6 +123,28 @@ export interface RenderedProductGridSection {
   linkUrl: string | null
   collectionSlug: string
   products: (StorefrontListingProduct & WithSalePrice)[]
+  /** True when the products were left out on purpose (a lower homepage
+   *  row, see HOME_EAGER_PRODUCT_GRIDS): the browser loads them with
+   *  loadProductGridProducts as the shopper scrolls near the row. */
+  deferred?: boolean
+}
+
+type ProductGridProducts = RenderedProductGridSection['products']
+
+/** How many product rows the homepage renders on the server. Rows below
+ *  these load in the browser as the shopper scrolls toward them (see
+ *  DeferredProductGrid). Every full homepage render (each ad click carries
+ *  its own fbclid, so the CDN can't reuse it) used to send all ~16 rows,
+ *  ~550 KB of HTML plus their data; most visitors never scroll that far. */
+export const HOME_EAGER_PRODUCT_GRIDS = 3
+
+async function fetchProductGridProducts(
+  collectionSlug: string,
+): Promise<ProductGridProducts> {
+  const products = await listActiveProducts({
+    data: { collectionSlug, limit: PRODUCT_GRID_PAGE_SIZE },
+  })
+  return products.map(toListingProduct)
 }
 
 export type RenderedStorefrontSection =
@@ -150,8 +172,17 @@ export const resolveStorefrontSections = createServerOnlyFn(
   async (
     page: StorefrontPage,
     brand: string,
+    eagerProductGrids: number = Number.POSITIVE_INFINITY,
   ): Promise<RenderedStorefrontSection[]> => {
     const sections = await fetchStorefrontSectionsConfig(page, brand)
+    // Position of each product_grid among the grids that still point at a
+    // collection — only those count toward eagerProductGrids.
+    const gridOrder = new Map<string, number>()
+    for (const section of sections) {
+      if (section.type === 'product_grid' && section.collections?.slug) {
+        gridOrder.set(section.id, gridOrder.size)
+      }
+    }
 
     return Promise.all(
       sections.map(async (section) => {
@@ -174,9 +205,10 @@ export const resolveStorefrontSections = createServerOnlyFn(
             products: [],
           }
         }
-        const products = await listActiveProducts({
-          data: { collectionSlug, limit: PRODUCT_GRID_PAGE_SIZE },
-        })
+        const deferred = (gridOrder.get(section.id) ?? 0) >= eagerProductGrids
+        const products = deferred
+          ? []
+          : await fetchProductGridProducts(collectionSlug)
         return {
           type: 'product_grid' as const,
           id: section.id,
@@ -186,7 +218,8 @@ export const resolveStorefrontSections = createServerOnlyFn(
           titleZh: section.title_zh,
           linkUrl: section.link_url,
           collectionSlug,
-          products: products.map(toListingProduct),
+          products,
+          ...(deferred ? { deferred: true } : {}),
         }
       }),
     )
@@ -209,9 +242,27 @@ export const loadStorefrontSections = createServerFn({
     z.object({
       page: z.enum(STOREFRONT_PAGES).default('home'),
       brand: z.string().default('spades'),
+      /** Render only this many product rows; the rest come back with
+       *  deferred: true and no products. Omitted = all of them. */
+      eagerProductGrids: z.number().int().min(0).max(100).optional(),
     }),
   )
   .handler(({ data }): Promise<RenderedStorefrontSection[]> => {
     allowPublicCdnCacheForServerFn()
-    return resolveStorefrontSections(data.page, data.brand)
+    return resolveStorefrontSections(
+      data.page,
+      data.brand,
+      data.eagerProductGrids,
+    )
+  })
+
+/** One deferred homepage row's products, fetched by the browser as the
+ *  shopper scrolls near it. Same data the server render would have put in
+ *  the row (listActiveProducts' own caching and brand scoping apply), and
+ *  the same for every visitor, so the CDN caches it like the page itself. */
+export const loadProductGridProducts = createServerFn({ method: 'GET' })
+  .validator(z.object({ collectionSlug: z.string().min(1).max(200) }))
+  .handler(({ data }): Promise<ProductGridProducts> => {
+    allowPublicCdnCacheForServerFn()
+    return fetchProductGridProducts(data.collectionSlug)
   })

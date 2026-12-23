@@ -1,7 +1,13 @@
 import { Fragment } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { loadStorefrontSections } from '#/server/storefront/sections'
-import { loadCommunityFits } from '#/server/storefront/community-fits'
+import {
+  HOME_EAGER_PRODUCT_GRIDS,
+  loadStorefrontSections,
+} from '#/server/storefront/sections'
+import {
+  COMMUNITY_FITS_INITIAL,
+  loadCommunityFits,
+} from '#/server/storefront/community-fits'
 import { listOngoingEvents } from '#/server/events/queries'
 import { SectionBlock } from '#/components/storefront/SectionBlock'
 import { MySizeBar } from '#/components/storefront/MySizeBar'
@@ -13,15 +19,26 @@ import { communityFitsInsertIndex } from '#/lib/storefront/community-fits-placem
 import { eventsInsertIndex } from '#/lib/storefront/events-placement'
 import { SeasonalGiftLink } from '#/components/storefront/SeasonalGiftLink'
 
+// Stable reference, so the carousel's load-the-rest effect doesn't re-run.
+const loadAllCommunityFits = () => loadCommunityFits()
+
 export const Route = createFileRoute('/')({
   headers: () => STOREFRONT_CACHE_HEADERS,
   loader: async ({ context }) => {
     const brand = context.storefrontScope.brand
     const [sections, communityFits, events] = await Promise.all([
-      loadStorefrontSections({ data: { page: 'home', brand } }),
+      loadStorefrontSections({
+        data: {
+          page: 'home',
+          brand,
+          eagerProductGrids: HOME_EAGER_PRODUCT_GRIDS,
+        },
+      }),
       // Community Fits and events are Spades-only sections — Ysrael/Aspire
       // 365 never load or show them.
-      brand === 'spades' ? loadCommunityFits() : Promise.resolve([]),
+      brand === 'spades'
+        ? loadCommunityFits({ data: { limit: COMMUNITY_FITS_INITIAL } })
+        : Promise.resolve([]),
       brand === 'spades' ? listOngoingEvents() : Promise.resolve([]),
     ])
     return { sections, communityFits, events, brand }
@@ -67,7 +84,16 @@ function Home() {
           {index === giftCardsIndex && (
             <GiftCardsSection standalone={eventsIndex < 0} />
           )}
-          {index === fitsIndex && <CommunityFitsSection fits={communityFits} />}
+          {index === fitsIndex && (
+            <CommunityFitsSection
+              fits={communityFits}
+              loadRest={
+                communityFits.length >= COMMUNITY_FITS_INITIAL
+                  ? loadAllCommunityFits
+                  : undefined
+              }
+            />
+          )}
           {index === giftLinkIndex && giftLink}
           {index === firstGridIndex && <MySizeBar />}
           {index === firstHeroIndex && showSnow ? (
@@ -86,7 +112,14 @@ function Home() {
         <GiftCardsSection standalone={eventsIndex < 0} />
       )}
       {fitsIndex === sections.length && (
-        <CommunityFitsSection fits={communityFits} />
+        <CommunityFitsSection
+          fits={communityFits}
+          loadRest={
+            communityFits.length >= COMMUNITY_FITS_INITIAL
+              ? loadAllCommunityFits
+              : undefined
+          }
+        />
       )}
     </div>
   )

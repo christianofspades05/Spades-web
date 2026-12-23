@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ShoppingBag, X } from 'lucide-react'
 import { optimizedImageUrl } from '#/lib/utils/image-optimize'
@@ -29,9 +30,76 @@ const AUTOPLAY_RESUME_AFTER_MS = 6000
  * any interaction, while the viewer is open, and for reduced-motion users.
  */
 export function CommunityFitsSection({
-  fits,
+  fits: initialFits,
+  loadRest,
 }: {
   fits: StorefrontCommunityFit[]
+  /** When given, the rest of the photos are fetched with this once the
+   *  carousel gets near the screen; the first ones stay where they are. */
+  loadRest?: () => Promise<StorefrontCommunityFit[]>
+}) {
+  const fits = useFullFitsList(initialFits, loadRest)
+  const sectionRef = useRef<HTMLElement>(null)
+  useLoadRestWhenNear(sectionRef, fits.loadNow)
+  return <CommunityFitsCarousel fits={fits.list} sectionRef={sectionRef} />
+}
+
+/** The server-sent photos first, then any others loadRest returns, in its
+ *  order. Kept by id so a day change between the page and the fetch (the
+ *  order reshuffles daily) never moves or duplicates a photo on screen. */
+function useFullFitsList(
+  initialFits: StorefrontCommunityFit[],
+  loadRest: (() => Promise<StorefrontCommunityFit[]>) | undefined,
+) {
+  const [extra, setExtra] = useState<StorefrontCommunityFit[]>([])
+  const startedRef = useRef(false)
+
+  const loadNow = useCallback(() => {
+    if (!loadRest || startedRef.current) return
+    startedRef.current = true
+    loadRest()
+      .then((all) => {
+        const shown = new Set(initialFits.map((fit) => fit.id))
+        setExtra(all.filter((fit) => !shown.has(fit.id)))
+      })
+      .catch((err: unknown) => {
+        console.error('Failed to load more community fits:', err)
+      })
+  }, [loadRest, initialFits])
+
+  return { list: [...initialFits, ...extra], loadNow }
+}
+
+function useLoadRestWhenNear(
+  ref: RefObject<HTMLElement | null>,
+  loadNow: () => void,
+) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !('IntersectionObserver' in window)) {
+      loadNow()
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect()
+          loadNow()
+        }
+      },
+      { rootMargin: '800px 0px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, loadNow])
+}
+
+function CommunityFitsCarousel({
+  fits,
+  sectionRef,
+}: {
+  fits: StorefrontCommunityFit[]
+  sectionRef: RefObject<HTMLElement | null>
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const [canPrev, setCanPrev] = useState(false)
@@ -117,6 +185,7 @@ export function CommunityFitsSection({
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="community-fits-heading"
       className="bg-black py-14 text-white sm:py-20"
     >

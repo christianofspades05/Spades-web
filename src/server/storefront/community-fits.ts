@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { allowPublicCdnCacheForServerFn } from '#/server/http/public-cdn-cache'
 import { getSupabaseServerClient } from '#/lib/supabase/server'
@@ -143,15 +144,31 @@ const fetchActiveCommunityFits = createServerOnlyFn(
  *  new order each day (Manila time; same order for everyone that day).
  *  Never throws — a failure here hides the section rather than breaking
  *  the homepage. */
-export const loadCommunityFits = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<StorefrontCommunityFit[]> => {
+export const loadCommunityFits = createServerFn({ method: 'GET' })
+  .validator(
+    z
+      .object({
+        /** Only the first this-many (the homepage server render sends
+         *  COMMUNITY_FITS_INITIAL; the browser fetches the rest). */
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data }): Promise<StorefrontCommunityFit[]> => {
     allowPublicCdnCacheForServerFn()
     try {
       const fits = await fetchActiveCommunityFits()
-      return seededShuffle(fits, `community-fits:${manilaDateKey()}`)
+      const shuffled = seededShuffle(fits, `community-fits:${manilaDateKey()}`)
+      return data?.limit ? shuffled.slice(0, data.limit) : shuffled
     } catch (err) {
       console.error('Failed to load community fits:', err)
       return []
     }
-  },
-)
+  })
+
+/** Photos the homepage server render includes — two screens' worth on
+ *  desktop (5 per screen), five on mobile. The carousel fetches the rest
+ *  once it's near the screen (CommunityFitsSection's loadRest), so each
+ *  full homepage render no longer carries all ~60 photos and their product
+ *  thumbnails. */
+export const COMMUNITY_FITS_INITIAL = 10

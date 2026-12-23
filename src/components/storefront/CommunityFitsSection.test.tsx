@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { CommunityFitsSection } from './CommunityFitsSection'
 
 // A plain anchor stands in for the router's Link (no router context in a
@@ -25,7 +31,43 @@ vi.mock('@tanstack/react-router', () => ({
 
 afterEach(cleanup)
 
+function fit(id: string) {
+  return {
+    id,
+    instagramUrl: `https://www.instagram.com/p/${id}/`,
+    imageUrl: `https://example.com/${id}.jpg`,
+    handle: `user${id}`,
+    products: [],
+  }
+}
+
 describe('CommunityFitsSection', () => {
+  it('keeps the server-sent photos first and appends the rest from loadRest without duplicates', async () => {
+    const loadRest = vi.fn(() =>
+      Promise.resolve([fit('3'), fit('1'), fit('4'), fit('2')]),
+    )
+    render(
+      <CommunityFitsSection fits={[fit('1'), fit('2')]} loadRest={loadRest} />,
+    )
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^View @/ })).toHaveLength(
+        4,
+      ),
+    )
+    expect(loadRest).toHaveBeenCalledTimes(1)
+    expect(
+      screen
+        .getAllByRole('button', { name: /^View @/ })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      "View @user1's photo",
+      "View @user2's photo",
+      "View @user3's photo",
+      "View @user4's photo",
+    ])
+  })
+
   it('renders nothing with no posts', () => {
     const { container } = render(<CommunityFitsSection fits={[]} />)
     expect(container.innerHTML).toBe('')

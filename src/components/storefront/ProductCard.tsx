@@ -108,7 +108,7 @@ function ProductCardImages({
         onScroll={handleScroll}
         onMouseEnter={activate}
         onTouchStart={activate}
-        className="flex h-full w-full snap-x snap-mandatory overflow-x-auto transition duration-300 group-hover:scale-105 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="sf-card-strip"
       >
         {visibleImages.map((url, i) => (
           <img
@@ -132,11 +132,7 @@ function ProductCardImages({
                 e.preventDefault()
                 scrollToIndex(i)
               }}
-              className={`pointer-events-auto size-1.5 rounded-full transition ${
-                i === activeIndex
-                  ? 'bg-neutral-900 dark:bg-white'
-                  : 'bg-neutral-900/30 dark:bg-white/50'
-              }`}
+              className={i === activeIndex ? 'sf-dot sf-dot-on' : 'sf-dot'}
             />
           ))}
         </div>
@@ -260,11 +256,10 @@ export function ProductCard({ product }: ProductCardProps) {
   )
 }
 
-// Pills share the row equally (flex-1) so all six sizes always fit on one
-// line, even on narrow phone cards; max-w keeps a 2-size row from
-// stretching into wide bars.
-const pillClassName =
-  'sf-size-pill inline-flex h-5 max-w-11 min-w-0 flex-1 basis-0 items-center justify-center rounded-full border px-0.5 text-[9px] leading-none tracking-tight sm:text-[10px] font-medium whitespace-nowrap'
+// Pill styles live in styles.css (.sf-size-pill and its .sf-pill-in/-pre/
+// -out states). Pills share the row equally (flex-1) so all six sizes
+// always fit on one line, even on narrow phone cards; max-w keeps a 2-size
+// row from stretching into wide bars.
 
 /** Every size as a pill under the price, on one line. Sold-out sizes are
  *  crossed out and not clickable. Tapping an available size opens the quick
@@ -319,11 +314,7 @@ function CardSizes({
                 e.preventDefault()
                 openQuickAdd(product, s.size)
               }}
-              className={`${pillClassName} ${
-                s.preorder
-                  ? 'border-amber-500 text-amber-700 dark:border-amber-400 dark:text-amber-300'
-                  : 'border-neutral-300 text-neutral-800 hover:border-neutral-900 dark:border-neutral-600 dark:text-neutral-200 dark:hover:border-white'
-              }`}
+              className={`sf-size-pill ${s.preorder ? 'sf-pill-pre' : 'sf-pill-in'}`}
               title={s.preorder ? 'Pre-order' : undefined}
               aria-label={`Quick add size ${s.size}${s.preorder ? ', pre-order' : ''}`}
               aria-haspopup={openQuickAdd ? 'dialog' : undefined}
@@ -333,7 +324,7 @@ function CardSizes({
           ) : (
             <span
               key={s.size}
-              className={`${pillClassName} border-neutral-200 text-neutral-400 line-through decoration-[#ef4444] decoration-[1.5px] dark:border-neutral-800 dark:text-neutral-600`}
+              className="sf-size-pill sf-pill-out"
               aria-label={`Size ${s.size}, sold out`}
             >
               {s.size}

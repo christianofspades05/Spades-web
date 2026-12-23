@@ -319,3 +319,31 @@ html[data-ab-cs='B'][data-my-size='3XL']
   [data-card-sizes]:not([data-card-sizes~='3XL']) {
   display: none;
 }
+
+/* Product card pieces repeated on every card (size pills, photo dots,
+   photo strip). Kept as named classes instead of long utility lists in
+   ProductCard.tsx: a homepage/collection render repeats them on dozens of
+   cards, and the inline lists were ~40% of each card's HTML. Same styles. */
+@layer components {
+  .sf-size-pill {
+    @apply inline-flex h-5 max-w-11 min-w-0 flex-1 basis-0 items-center justify-center rounded-full border px-0.5 text-[9px] leading-none font-medium tracking-tight whitespace-nowrap sm:text-[10px];
+  }
+  .sf-pill-in {
+    @apply border-neutral-300 text-neutral-800 hover:border-neutral-900 dark:border-neutral-600 dark:text-neutral-200 dark:hover:border-white;
+  }
+  .sf-pill-pre {
+    @apply border-amber-500 text-amber-700 dark:border-amber-400 dark:text-amber-300;
+  }
+  .sf-pill-out {
+    @apply border-neutral-200 text-neutral-400 line-through decoration-[#ef4444] decoration-[1.5px] dark:border-neutral-800 dark:text-neutral-600;
+  }
+  .sf-dot {
+    @apply pointer-events-auto size-1.5 rounded-full bg-neutral-900/30 transition dark:bg-white/50;
+  }
+  .sf-dot-on {
+    @apply bg-neutral-900 dark:bg-white;
+  }
+  .sf-card-strip {
+    @apply flex h-full w-full snap-x snap-mandatory overflow-x-auto transition duration-300 [-ms-overflow-style:none] [scrollbar-width:none] group-hover:scale-105 [&::-webkit-scrollbar]:hidden;
+  }
+}
