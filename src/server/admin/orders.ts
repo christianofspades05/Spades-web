@@ -316,21 +316,22 @@ async function resolveZoneOrderIds(
   return { includeIds: matching.map((r) => r.id) }
 }
 
+type ShipmentFilterStatus = Exclude<
+  NonNullable<z.infer<typeof listOrdersFilterSchema>['fulfillment']>,
+  'unfulfilled' | 'fulfilled'
+>
+
 /**
  * Resolves the fulfillment filter, shared by both `listOrders` and
  * `getOrdersCount` so they filter identically. Returns `{ hasShipment }`
  * for "unfulfilled"/"fulfilled" (a plain boolean equality check against
- * orders.has_shipment), or `{ includeIds }` for a specific shipment status
- * (empty array means "no orders match"), or `{}` when no filter is set.
+ * orders.has_shipment), `{ shipmentStatus }` for a specific shipment status
+ * (applied by inner-joining shipments in the query itself), or `{}` when
+ * no filter is set.
  */
-async function resolveFulfillmentOrderIds(
-  admin: ReturnType<typeof getSupabaseAdminClient>,
+function resolveFulfillmentFilter(
   fulfillment: z.infer<typeof listOrdersFilterSchema>['fulfillment'],
-): Promise<{
-  excludeIds?: string[]
-  includeIds?: string[]
-  hasShipment?: boolean
-}> {
+): { hasShipment?: boolean; shipmentStatus?: ShipmentFilterStatus } {
   // 'fulfilled'/'unfulfilled' answer via orders.has_shipment (a plain
   // boolean column) instead of fetching every shipment's order_id — this
   // store has 3,000+ shipments, and passing that many ids as a REST
@@ -339,16 +340,13 @@ async function resolveFulfillmentOrderIds(
   if (fulfillment === 'unfulfilled' || fulfillment === 'fulfilled') {
     return { hasShipment: fulfillment === 'fulfilled' }
   }
-  if (fulfillment) {
-    const matching = await fetchAllRows((offset) =>
-      admin
-        .from('shipments')
-        .select('order_id')
-        .eq('status', fulfillment)
-        .range(offset, offset + 999),
-    )
-    return { includeIds: matching.map((s) => s.order_id) }
-  }
+  // A specific shipment status used to pre-fetch every matching
+  // shipment's order_id and pass them as `.in('id', ids)` — fine at a few
+  // hundred, but with 11,000+ in-transit shipments that request URL was far
+  // past PostgREST's limit and the Orders page crashed with a bare error.
+  // The callers inner-join shipments and filter on shipments.status
+  // instead, so no id list is ever sent.
+  if (fulfillment) return { shipmentStatus: fulfillment }
   return {}
 }
 
@@ -503,9 +501,9 @@ export const listOrders = createServerFn({ method: 'GET' })
     await requireStaff()
     const admin = getSupabaseAdminClient()
 
-    const { excludeIds, includeIds, hasShipment } =
-      await resolveFulfillmentOrderIds(admin, data.fulfillment)
-    if (includeIds && includeIds.length === 0) return []
+    const { hasShipment, shipmentStatus } = resolveFulfillmentFilter(
+      data.fulfillment,
+    )
 
     const { includeIds: zoneIncludeIds } = await resolveZoneOrderIds(
       admin,
@@ -530,9 +528,11 @@ export const listOrders = createServerFn({ method: 'GET' })
     // switches to !inner when this filter is active — doing it
     // unconditionally would silently drop every shipment-less order from
     // the default, unfiltered Orders view.
-    const shipmentsEmbed = data.staleTiktokAwaitingShipment
-      ? 'shipments!inner(status, carrier, tracking_number)'
-      : 'shipments(status, carrier, tracking_number)'
+    // The fulfillment shipment-status filter uses the same inner join.
+    const shipmentsEmbed =
+      data.staleTiktokAwaitingShipment || shipmentStatus
+        ? 'shipments!inner(status, carrier, tracking_number)'
+        : 'shipments(status, carrier, tracking_number)'
     const giftCardEmbed =
       data.status === GIFT_CARD_PAYMENT_FILTER
         ? ', gift_card_payment:payments!inner(provider)'
@@ -589,10 +589,7 @@ export const listOrders = createServerFn({ method: 'GET' })
           .lte('placed_at', cutoff)
           .eq('shipments.status', 'pending')
       }
-      if (excludeIds && excludeIds.length > 0) {
-        q = q.not('id', 'in', `(${excludeIds.join(',')})`)
-      }
-      if (includeIds) q = q.in('id', includeIds)
+      if (shipmentStatus) q = q.eq('shipments.status', shipmentStatus)
       if (zoneIncludeIds) q = q.in('id', zoneIncludeIds)
       if (idChunk) q = q.in('id', idChunk)
       return q
@@ -672,9 +669,9 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
     await requireStaff()
     const admin = getSupabaseAdminClient()
 
-    const { excludeIds, includeIds, hasShipment } =
-      await resolveFulfillmentOrderIds(admin, data.fulfillment)
-    if (includeIds && includeIds.length === 0) return { total: 0 }
+    const { hasShipment, shipmentStatus } = resolveFulfillmentFilter(
+      data.fulfillment,
+    )
 
     const { includeIds: zoneIncludeIds } = await resolveZoneOrderIds(
       admin,
@@ -694,7 +691,9 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
       // hundreds, too large for an `.in('id', ids)` filter to carry safely.
       const countSelect = [
         'id',
-        data.staleTiktokAwaitingShipment ? 'shipments!inner(status)' : null,
+        data.staleTiktokAwaitingShipment || shipmentStatus
+          ? 'shipments!inner(status)'
+          : null,
         data.status === GIFT_CARD_PAYMENT_FILTER
           ? 'gift_card_payment:payments!inner(provider)'
           : null,
@@ -737,10 +736,7 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
           .lte('placed_at', cutoff)
           .eq('shipments.status', 'pending')
       }
-      if (excludeIds && excludeIds.length > 0) {
-        q = q.not('id', 'in', `(${excludeIds.join(',')})`)
-      }
-      if (includeIds) q = q.in('id', includeIds)
+      if (shipmentStatus) q = q.eq('shipments.status', shipmentStatus)
       if (zoneIncludeIds) q = q.in('id', zoneIncludeIds)
       if (idChunk) q = q.in('id', idChunk)
       return q
