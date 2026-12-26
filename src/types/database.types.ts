@@ -1246,6 +1246,39 @@ export interface Database {
             },
           ]
         }
+        returned_parcel_checks: {
+          Row: {
+            id: string
+            order_id: string
+            kind: 'buyer_return' | 'rts'
+            /** null = not checked yet (still missing). */
+            outcome: 'received' | 'no_parcel' | null
+            note: string | null
+            checked_at: string | null
+            checked_by: string | null
+            updated_by: string | null
+            created_at: string
+            updated_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['returned_parcel_checks']['Row']
+          > & {
+            order_id: string
+            kind: 'buyer_return' | 'rts'
+          }
+          Update: Partial<
+            Database['public']['Tables']['returned_parcel_checks']['Row']
+          >
+          Relationships: [
+            {
+              foreignKeyName: 'returned_parcel_checks_order_id_fkey'
+              columns: ['order_id']
+              isOneToOne: false
+              referencedRelation: 'orders'
+              referencedColumns: ['id']
+            },
+          ]
+        }
         payments: {
           Row: {
             id: string

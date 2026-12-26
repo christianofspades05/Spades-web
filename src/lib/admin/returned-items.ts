@@ -1,0 +1,270 @@
+/**
+ * Pure helpers for the admin Returned Items checklist (client-safe).
+ *
+ * A "parcel" is one order's worth of goods a channel says came back to us
+ * on a given day:
+ *  - buyer_return: a TikTok Shop / Shopee return the platform completed
+ *    (returns.status refunded/received, dated by resolved_at). Several
+ *    returns rows for one order (one per SKU) are one parcel.
+ *  - rts: a failed delivery that the courier sends back (cancelled orders
+ *    classified RTS the same way the Return Intelligence report does),
+ *    dated by cancelled_at.
+ */
+
+import type { OrderCancellationReason, OrderSource } from '#/types/entities'
+
+export const RETURNED_PARCEL_KINDS = ['buyer_return', 'rts'] as const
+export type ReturnedParcelKind = (typeof RETURNED_PARCEL_KINDS)[number]
+
+export const RETURNED_PARCEL_OUTCOMES = ['received', 'no_parcel'] as const
+export type ReturnedParcelOutcome = (typeof RETURNED_PARCEL_OUTCOMES)[number]
+
+export const RETURNED_ITEMS_FILTERS = ['all', 'missing', 'received'] as const
+export type ReturnedItemsFilter = (typeof RETURNED_ITEMS_FILTERS)[number]
+
+/** TikTok has no failed-delivery cancel reason; this detail string is the
+ *  signal (see classifyOrderOutcome in server/admin/analytics.ts). */
+export const TIKTOK_FAILED_DELIVERY_DETAIL = 'Package delivery failed'
+
+export function isRtsOrder(order: {
+  status: string
+  cancellation_reason: OrderCancellationReason | null
+  cancellation_detail: string | null
+}): boolean {
+  if (order.status !== 'cancelled') return false
+  return (
+    order.cancellation_reason === 'failed_delivery' ||
+    (order.cancellation_reason === 'platform_cancelled' &&
+      order.cancellation_detail === TIKTOK_FAILED_DELIVERY_DETAIL)
+  )
+}
+
+export interface ReturnedParcelItem {
+  name: string
+  variant: string | null
+  quantity: number
+  /** Units already recorded missing on the Missing Items page. */
+  missingQuantity: number
+}
+
+export interface ReturnedParcelCheck {
+  outcome: ReturnedParcelOutcome | null
+  note: string | null
+  checkedAt: string | null
+  checkedByName: string | null
+}
+
+export interface ReturnedParcel {
+  /** `${kind}:${orderId}` — the identity a check is saved against. */
+  key: string
+  orderId: string
+  orderNumber: string
+  kind: ReturnedParcelKind
+  source: OrderSource
+  customerName: string
+  items: ReturnedParcelItem[]
+  trackingNumber: string | null
+  carrier: string | null
+  reason: string
+  /** When the channel says it came back (resolved_at / cancelled_at). */
+  returnedAt: string
+  /** Store-local (Manila) YYYY-MM-DD of returnedAt. */
+  dateKey: string
+  valueCents: number
+  check: ReturnedParcelCheck | null
+}
+
+export function parcelKey(kind: ReturnedParcelKind, orderId: string): string {
+  return `${kind}:${orderId}`
+}
+
+/** Received or confirmed no-parcel: nothing left to chase. */
+export function isParcelSettled(p: Pick<ReturnedParcel, 'check'>): boolean {
+  return p.check?.outcome === 'received' || p.check?.outcome === 'no_parcel'
+}
+
+export interface ReturnedItemsSummary {
+  expected: number
+  received: number
+  noParcel: number
+  missing: number
+  missingValueCents: number
+}
+
+export function summarizeParcels(
+  parcels: Pick<ReturnedParcel, 'check' | 'valueCents'>[],
+): ReturnedItemsSummary {
+  const summary: ReturnedItemsSummary = {
+    expected: parcels.length,
+    received: 0,
+    noParcel: 0,
+    missing: 0,
+    missingValueCents: 0,
+  }
+  for (const p of parcels) {
+    if (p.check?.outcome === 'received') summary.received += 1
+    else if (p.check?.outcome === 'no_parcel') summary.noParcel += 1
+    else {
+      summary.missing += 1
+      summary.missingValueCents += p.valueCents
+    }
+  }
+  return summary
+}
+
+export function filterParcels<T extends Pick<ReturnedParcel, 'check'>>(
+  parcels: T[],
+  filter: ReturnedItemsFilter,
+): T[] {
+  if (filter === 'missing') return parcels.filter((p) => !isParcelSettled(p))
+  if (filter === 'received') return parcels.filter((p) => isParcelSettled(p))
+  return parcels
+}
+
+export type ReturnedParcelKindFilter = 'all' | ReturnedParcelKind
+
+export function filterParcelsByKind<T extends Pick<ReturnedParcel, 'kind'>>(
+  parcels: T[],
+  kind: ReturnedParcelKindFilter,
+): T[] {
+  return kind === 'all' ? parcels : parcels.filter((p) => p.kind === kind)
+}
+
+/**
+ * Free-text search over what staff read off a parcel: order number,
+ * tracking number, customer, items/sizes, reason and note. Every word must
+ * match somewhere (case-insensitive), so "jt002 xl" narrows to that parcel.
+ */
+export function matchesParcelSearch(
+  p: Pick<
+    ReturnedParcel,
+    | 'orderNumber'
+    | 'customerName'
+    | 'trackingNumber'
+    | 'items'
+    | 'reason'
+    | 'check'
+  >,
+  query: string,
+): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return true
+  const haystack = [
+    p.orderNumber,
+    p.customerName,
+    p.trackingNumber ?? '',
+    p.reason,
+    p.check?.note ?? '',
+    ...p.items.flatMap((i) => [i.name, i.variant ?? '']),
+  ]
+    .join(' ')
+    .toLowerCase()
+  return words.every((w) => haystack.includes(w))
+}
+
+/** Groups parcels by Manila date, newest day first, each day oldest
+ *  parcel first (the order they'd have come off the truck). */
+export function groupParcelsByDate<T extends ReturnedParcel>(
+  parcels: T[],
+): { dateKey: string; parcels: T[] }[] {
+  const byDate = new Map<string, T[]>()
+  for (const p of parcels) {
+    const list = byDate.get(p.dateKey) ?? []
+    list.push(p)
+    byDate.set(p.dateKey, list)
+  }
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([dateKey, list]) => ({
+      dateKey,
+      parcels: [...list].sort((a, b) =>
+        a.returnedAt.localeCompare(b.returnedAt),
+      ),
+    }))
+}
+
+/** YYYY-MM-DD shifted by whole days (calendar math, no timezone). */
+export function shiftDateKey(dateKey: string, days: number): string {
+  const d = new Date(`${dateKey}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export interface BuyerReturnRowInput {
+  id: string
+  order_id: string
+  order_item_id: string | null
+  reason: string
+  quantity: number
+  refund_amount_cents: number | null
+  resolved_at: string
+}
+
+export interface OrderLineInput {
+  id: string
+  order_id: string
+  product_name_snapshot: string
+  variant_label_snapshot: string | null
+  quantity: number
+  line_total_cents: number
+}
+
+/**
+ * Folds one order's completed returns rows into the parcel's items,
+ * reason, date and value. Rows the sync couldn't match to an order line
+ * show as an unmatched item so staff know to open the order.
+ */
+export function buildBuyerReturnParts(
+  rows: BuyerReturnRowInput[],
+  linesById: Map<string, OrderLineInput>,
+  missingByLine: Map<string, number>,
+): Pick<ReturnedParcel, 'items' | 'reason' | 'returnedAt' | 'valueCents'> {
+  const items: ReturnedParcelItem[] = []
+  const reasons: string[] = []
+  let returnedAt = rows[0]?.resolved_at ?? ''
+  let valueCents = 0
+  for (const r of rows) {
+    const line = r.order_item_id ? linesById.get(r.order_item_id) : undefined
+    items.push(
+      line
+        ? {
+            name: line.product_name_snapshot,
+            variant: line.variant_label_snapshot,
+            quantity: r.quantity,
+            missingQuantity: missingByLine.get(line.id) ?? 0,
+          }
+        : {
+            name: 'Item not matched (see order)',
+            variant: null,
+            quantity: r.quantity,
+            missingQuantity: 0,
+          },
+    )
+    const reason = r.reason.trim()
+    if (reason && !reasons.includes(reason)) reasons.push(reason)
+    if (r.resolved_at < returnedAt) returnedAt = r.resolved_at
+    valueCents += r.refund_amount_cents ?? 0
+  }
+  return {
+    items,
+    reason: reasons.join(' · ') || 'Return',
+    returnedAt,
+    valueCents,
+  }
+}
+
+/** A failed delivery comes back as the whole order. */
+export function buildRtsParts(
+  lines: OrderLineInput[],
+  missingByLine: Map<string, number>,
+): Pick<ReturnedParcel, 'items' | 'valueCents'> {
+  return {
+    items: lines.map((l) => ({
+      name: l.product_name_snapshot,
+      variant: l.variant_label_snapshot,
+      quantity: l.quantity,
+      missingQuantity: missingByLine.get(l.id) ?? 0,
+    })),
+    valueCents: lines.reduce((sum, l) => sum + l.line_total_cents, 0),
+  }
+}

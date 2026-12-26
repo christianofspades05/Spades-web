@@ -1646,10 +1646,17 @@ async function importReturn(
     quantity: ret.quantity,
     refund_amount_cents: ret.refundAmountCents,
     requested_at: ret.requestedAt,
-    resolved_at:
-      ret.status === 'refunded' || ret.status === 'rejected'
-        ? new Date().toISOString()
-        : null,
+    // Stamped only when the return first reaches a final status: a later
+    // re-pull of an already-final return keeps the original date, which
+    // the admin Returned Items checklist uses as the "came back" day.
+    ...(existing?.status === ret.status
+      ? {}
+      : {
+          resolved_at:
+            ret.status === 'refunded' || ret.status === 'rejected'
+              ? new Date().toISOString()
+              : null,
+        }),
     external_return_id: ret.externalReturnId,
   }
 

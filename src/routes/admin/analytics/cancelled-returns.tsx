@@ -22,6 +22,7 @@ import { DateRangePicker } from '#/components/admin/DateRangePicker'
 import { FilterDropdown } from '#/components/admin/FilterDropdown'
 import { BarChart } from '#/components/admin/BarChart'
 import { TrendLineChart } from '#/components/admin/DashboardTrendChart'
+import { ReturnedItemsTab } from '#/components/admin/ReturnedItemsTab'
 import {
   inputClassName,
   tableCellClassName,
@@ -202,6 +203,7 @@ function CancelledReturnsPage() {
     | 'codRisk'
     | 'crossPeriod'
     | 'incoming'
+    | 'returned'
   >('executive')
 
   function handleRangeChange(
@@ -309,6 +311,7 @@ function CancelledReturnsPage() {
               label: 'Incoming Returns',
               badge: incomingReturns.length || undefined,
             },
+            { key: 'returned', label: 'Returned Items' },
           ] as const
         ).map((tab) => (
           <button
@@ -589,6 +592,7 @@ function CancelledReturnsPage() {
       {pageTab === 'incoming' && (
         <IncomingReturnsTab rows={incomingReturns} channel={search.channel} />
       )}
+      {pageTab === 'returned' && <ReturnedItemsTab channel={search.channel} />}
     </div>
   )
 }
