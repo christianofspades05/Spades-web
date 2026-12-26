@@ -74,7 +74,9 @@ const PROVINCE_SHIPPING_OVERRIDE_CENTS: Record<string, number | undefined> = {
   PALAWAN: 9_500,
 }
 
-const LUZON_REGIONS = new Set([
+export const NCR_REGION = 'NATIONAL CAPITAL REGION (NCR)'
+
+export const LUZON_REGIONS: ReadonlySet<string> = new Set([
   'REGION I (ILOCOS REGION)',
   'REGION II (CAGAYAN VALLEY)',
   'REGION III (CENTRAL LUZON)',
@@ -84,7 +86,7 @@ const LUZON_REGIONS = new Set([
   'CORDILLERA ADMINISTRATIVE REGION (CAR)',
 ])
 
-const VISAYAS_REGIONS = new Set([
+export const VISAYAS_REGIONS: ReadonlySet<string> = new Set([
   'REGION VI (WESTERN VISAYAS)',
   'REGION VII (CENTRAL VISAYAS)',
   'REGION VIII (EASTERN VISAYAS)',
@@ -100,7 +102,7 @@ const MINDANAO_REGIONS = new Set([
 ])
 
 export function shippingZoneForRegion(region: string): ShippingZone {
-  if (region === 'NATIONAL CAPITAL REGION (NCR)') return 'metro_manila'
+  if (region === NCR_REGION) return 'metro_manila'
   if (LUZON_REGIONS.has(region)) return 'luzon'
   if (VISAYAS_REGIONS.has(region)) return 'visayas'
   if (MINDANAO_REGIONS.has(region)) return 'mindanao'

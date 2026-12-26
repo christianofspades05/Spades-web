@@ -48,8 +48,10 @@ import type { OrderShippingAddress } from '#/lib/checkout/shipping-address'
 import { isOrderItemsEditable } from '#/lib/admin/order-editability'
 import { resolveDiscountForCart } from '#/server/cart/discount'
 import {
+  LUZON_REGIONS,
+  NCR_REGION,
+  VISAYAS_REGIONS,
   shippingCostCents,
-  shippingZoneForRegion,
 } from '#/lib/checkout/shipping'
 import { applyMarketMarkup } from '#/lib/checkout/market-pricing'
 import {
@@ -276,44 +278,57 @@ const listOrdersFilterSchema = z.object({
 const STALE_UNFULFILLED_DAYS = 7
 const STALE_TIKTOK_AWAITING_SHIPMENT_HOURS = 36
 
+type ZoneFilter = NonNullable<z.infer<typeof listOrdersFilterSchema>['zone']>
+
+/** PostgREST filter value list: each item double-quoted (region names
+ *  contain parentheses and spaces). */
+function quotedList(values: Iterable<string>): string {
+  return `(${Array.from(values, (v) => `"${v.replace(/"/g, '\\"')}"`).join(',')})`
+}
+
+const ADDRESS_COUNTRY = 'shipping_address->>country'
+const ADDRESS_REGION = 'shipping_address->>region'
+
 /**
- * Every order id whose delivery method (see the admin Orders table's own
- * "Delivery method" column) matches the requested zone — computed the
- * exact same way that column is rendered (shippingZoneForRegion, plus the
- * same country-based "International" check), so a filtered result always
- * matches what staff see displayed. shipping_address is a jsonb snapshot
- * with no queryable zone column, so this reads id+shipping_address for
- * every order (two light columns, paginated — same fetch-all-then-filter
- * pattern as resolveFulfillmentOrderIds above) rather than trying to
- * express the region-to-zone mapping as a Postgres filter.
+ * Narrows an orders query to one delivery zone, matching the admin Orders
+ * table's own "Delivery method" column (shippingZoneForRegion, plus the
+ * same country-based "International" check): a country other than PH is
+ * International, otherwise the region decides, with any unknown/missing
+ * region counting as Mindanao (shippingZoneForRegion's fallback).
+ *
+ * Filters on the shipping_address jsonb in the query itself. This used to
+ * read every order's address and pass the matching ids as `.in('id', ids)`
+ * — thousands of ids per zone, far past PostgREST's request-URL limit, so
+ * the zone filter crashed the Orders page.
  */
-async function resolveZoneOrderIds(
-  admin: ReturnType<typeof getSupabaseAdminClient>,
-  zone: z.infer<typeof listOrdersFilterSchema>['zone'],
-): Promise<{ includeIds?: string[] }> {
-  if (!zone) return {}
-  const rows = await fetchAllRows<{
-    id: string
-    shipping_address: unknown
-  }>((offset) =>
-    admin
-      .from('orders')
-      .select('id, shipping_address')
-      .range(offset, offset + 999),
+function applyZoneFilter<
+  TQuery extends {
+    eq: (column: string, value: string) => TQuery
+    in: (column: string, values: readonly string[]) => TQuery
+    not: (column: string, operator: string, value: unknown) => TQuery
+    or: (filters: string) => TQuery
+  },
+>(q: TQuery, zone: ZoneFilter | undefined): TQuery {
+  if (!zone) return q
+  q = q.not('shipping_address', 'is', null)
+  if (zone === 'international') {
+    return q
+      .not(ADDRESS_COUNTRY, 'is', null)
+      .not(ADDRESS_COUNTRY, 'in', '("",PH)')
+  }
+  q = q.or(`${ADDRESS_COUNTRY}.is.null,${ADDRESS_COUNTRY}.in.("",PH)`)
+  if (zone === 'metro_manila') return q.eq(ADDRESS_REGION, NCR_REGION)
+  if (zone === 'luzon') return q.in(ADDRESS_REGION, [...LUZON_REGIONS])
+  if (zone === 'visayas') return q.in(ADDRESS_REGION, [...VISAYAS_REGIONS])
+  // Mindanao: anything that isn't NCR / Luzon / Visayas, including no
+  // region at all.
+  return q.or(
+    `${ADDRESS_REGION}.is.null,${ADDRESS_REGION}.not.in.${quotedList([
+      NCR_REGION,
+      ...LUZON_REGIONS,
+      ...VISAYAS_REGIONS,
+    ])}`,
   )
-  const matching = rows.filter((row) => {
-    const address = row.shipping_address as {
-      country?: string
-      region?: string
-    } | null
-    if (!address) return false
-    const isInternational = Boolean(address.country) && address.country !== 'PH'
-    if (zone === 'international') return isInternational
-    return (
-      !isInternational && shippingZoneForRegion(address.region ?? '') === zone
-    )
-  })
-  return { includeIds: matching.map((r) => r.id) }
 }
 
 type ShipmentFilterStatus = Exclude<
@@ -505,12 +520,6 @@ export const listOrders = createServerFn({ method: 'GET' })
       data.fulfillment,
     )
 
-    const { includeIds: zoneIncludeIds } = await resolveZoneOrderIds(
-      admin,
-      data.zone,
-    )
-    if (zoneIncludeIds && zoneIncludeIds.length === 0) return []
-
     const search = data.q?.trim()
     const matchedOrderIds = search
       ? await resolveSearchMatchedOrderIds(admin, search)
@@ -590,7 +599,7 @@ export const listOrders = createServerFn({ method: 'GET' })
           .eq('shipments.status', 'pending')
       }
       if (shipmentStatus) q = q.eq('shipments.status', shipmentStatus)
-      if (zoneIncludeIds) q = q.in('id', zoneIncludeIds)
+      q = applyZoneFilter(q, data.zone)
       if (idChunk) q = q.in('id', idChunk)
       return q
     }
@@ -673,12 +682,6 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
       data.fulfillment,
     )
 
-    const { includeIds: zoneIncludeIds } = await resolveZoneOrderIds(
-      admin,
-      data.zone,
-    )
-    if (zoneIncludeIds && zoneIncludeIds.length === 0) return { total: 0 }
-
     const search = data.q?.trim()
     const matchedOrderIds = search
       ? await resolveSearchMatchedOrderIds(admin, search)
@@ -737,7 +740,7 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
           .eq('shipments.status', 'pending')
       }
       if (shipmentStatus) q = q.eq('shipments.status', shipmentStatus)
-      if (zoneIncludeIds) q = q.in('id', zoneIncludeIds)
+      q = applyZoneFilter(q, data.zone)
       if (idChunk) q = q.in('id', idChunk)
       return q
     }
