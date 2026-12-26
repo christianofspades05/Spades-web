@@ -25,7 +25,10 @@ import { QuickAddProvider } from '#/components/storefront/QuickAdd'
 import { ThemeProvider } from '#/lib/theme/ThemeProvider'
 import { CurrencyProvider } from '#/lib/currency/CurrencyContext'
 import { LanguageProvider } from '#/lib/i18n/LanguageContext'
-import { getRootLoaderDataCached } from '#/lib/utils/root-loader-cache'
+import {
+  getRootLoaderDataCached,
+  rememberRootLoaderData,
+} from '#/lib/utils/root-loader-cache'
 import appCss from '../styles.css?url'
 import { MobileTabBar } from '#/components/storefront/MobileTabBar'
 import { URL_PARAM_CAPTURE_SCRIPT } from '#/lib/feature-flags'
@@ -133,6 +136,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   // maintenance mode either.
   const isCreatorRoute = pathname.startsWith('/creator')
   const hideStorefrontChrome = isAdminRoute || isCreatorRoute
+  const rootData = Route.useRouteContext()
   const {
     geoDefaultCurrency,
     geoCountry,
@@ -142,7 +146,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     emailCapturePopupEnabled,
     cardSizesKilled,
     seasonalTheme,
-  } = Route.useRouteContext()
+  } = rootData
+  // Keeps the site up if a later refresh of this data fails.
+  useEffect(() => rememberRootLoaderData(rootData), [rootData])
   const showMaintenance = !hideStorefrontChrome && maintenanceMode
   // Card-sizes A/B test: re-apply <html data-ab-cs> after hydration (React
   // owns <html> and can drop attributes the boot script set).

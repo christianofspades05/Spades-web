@@ -156,4 +156,50 @@ describe('getRootLoaderDataCached', () => {
       ].sort(),
     )
   })
+
+  it('8. failed refresh: keeps the data the page was rendered with, and retries next time', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fresh = fakeRootData({ geoCountry: 'JP' })
+    mockGetRootLoaderData
+      .mockRejectedValueOnce(new Error('network blip'))
+      .mockResolvedValueOnce(fresh)
+    const { getRootLoaderDataCached, rememberRootLoaderData } =
+      await freshModule()
+    const rendered = fakeRootData({ geoCountry: 'PH' })
+    rememberRootLoaderData(rendered)
+
+    expect(await getRootLoaderDataCached()).toEqual(rendered)
+    expect(await getRootLoaderDataCached()).toEqual(fresh)
+    expect(mockGetRootLoaderData).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  it('9. failed refresh after a good one: keeps the newest good data', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const newest = fakeRootData({ geoCountry: 'JP' })
+    mockGetRootLoaderData
+      .mockResolvedValueOnce(newest)
+      .mockRejectedValueOnce(new Error('network blip'))
+    const { getRootLoaderDataCached, rememberRootLoaderData } =
+      await freshModule()
+    rememberRootLoaderData(fakeRootData({ geoCountry: 'PH' }))
+
+    await getRootLoaderDataCached()
+    vi.advanceTimersByTime(10_000)
+
+    expect(await getRootLoaderDataCached()).toEqual(newest)
+    warn.mockRestore()
+  })
+
+  it('10. redirects still go through, even with data to fall back on', async () => {
+    const { redirect } = await import('@tanstack/react-router')
+    const { getRootLoaderDataCached, rememberRootLoaderData } =
+      await freshModule()
+    rememberRootLoaderData(fakeRootData())
+    const target = redirect({ href: 'https://example.com/' })
+    mockGetRootLoaderData.mockRejectedValue(target)
+
+    await expect(getRootLoaderDataCached()).rejects.toBe(target)
+  })
 })
