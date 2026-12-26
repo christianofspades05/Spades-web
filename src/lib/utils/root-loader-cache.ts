@@ -23,7 +23,14 @@
  * brand/host too: a single browser tab only ever talks to one storefront
  * domain for its lifetime, so there's no cache key to get wrong and no
  * cross-brand/cross-domain leakage risk.
+ *
+ * A failed refresh falls back to the last good data. Without that, one
+ * dropped request while tapping between pages replaced the entire site with
+ * "Something went wrong!", since the root layout can't render without this
+ * data. The first refresh is covered too: __root.tsx hands over the data the
+ * page was server-rendered with, via rememberRootLoaderData.
  */
+import { isRedirect } from '@tanstack/react-router'
 import { getRootLoaderData } from '#/server/storefront/root-loader'
 import type { RootLoaderData } from '#/server/storefront/root-loader'
 
@@ -31,6 +38,12 @@ const TTL_MS = 10_000
 
 let cached: { data: RootLoaderData; resolvedAt: number } | null = null
 let inFlight: Promise<RootLoaderData> | null = null
+let lastGood: RootLoaderData | null = null
+
+/** Browser only. Fallback for a failed refresh, never a reason to skip one. */
+export function rememberRootLoaderData(data: RootLoaderData): void {
+  lastGood = data
+}
 
 export function getRootLoaderDataCached(): Promise<RootLoaderData> {
   // Initial SSR render — always resolve fresh, in-process. This path never
@@ -49,7 +62,14 @@ export function getRootLoaderDataCached(): Promise<RootLoaderData> {
   inFlight = getRootLoaderData()
     .then((data) => {
       cached = { data, resolvedAt: Date.now() }
+      lastGood = data
       return data
+    })
+    .catch((error: unknown) => {
+      // A redirect is an instruction to go elsewhere, not a failure.
+      if (!lastGood || isRedirect(error)) throw error
+      console.warn('Refreshing shop data failed, keeping the last copy', error)
+      return lastGood
     })
     .finally(() => {
       // Cleared on both success and failure — a failed resolution must
