@@ -34,9 +34,34 @@ export const setReturnedParcelCheckSchema = z
       .transform((v) => (v === '' ? null : v))
       .nullable()
       .optional(),
+    /** With outcome 'missing_items': units missing per order line, written
+     *  to order_missing_items (0 clears a line). */
+    missingItems: z
+      .array(
+        z.object({
+          orderItemId: z.string().uuid(),
+          quantityMissing: z.number().int().min(0).max(999),
+        }),
+      )
+      .min(1)
+      .max(200)
+      .optional(),
   })
   .refine((v) => v.outcome !== undefined || v.note !== undefined, {
     message: 'Nothing to save',
+  })
+  .refine(
+    (v) => v.missingItems === undefined || v.outcome === 'missing_items',
+    { message: 'Missing units can only be saved with "Missing items"' },
+  )
+  .refine(
+    (v) =>
+      v.outcome !== 'missing_items' ||
+      (v.missingItems?.some((m) => m.quantityMissing > 0) ?? false),
+    { message: 'Enter how many units are missing' },
+  )
+  .refine((v) => v.outcome !== 'wrong_items' || !!v.note, {
+    message: 'Say what came back instead',
   })
 
 export type SetReturnedParcelCheckInput = z.input<

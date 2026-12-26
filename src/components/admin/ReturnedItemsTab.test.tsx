@@ -37,7 +37,15 @@ function parcel(
     kind: 'rts',
     source: 'storefront',
     customerName: 'J*** D***',
-    items: [{ name: 'Box Tee', variant: 'L', quantity: 1, missingQuantity: 0 }],
+    items: [
+      {
+        orderItemId: '11111111-1111-4111-8111-111111111111',
+        name: 'Box Tee',
+        variant: 'L',
+        quantity: 2,
+        missingQuantity: 0,
+      },
+    ],
     trackingNumber: 'JT0001',
     carrier: 'J&T',
     reason: 'Failed delivery',
@@ -207,5 +215,98 @@ describe('ReturnedItemsTab', () => {
       target: { value: 'nothing-like-this' },
     })
     expect(screen.getByText(/No parcels match/)).toBeTruthy()
+  })
+
+  it('records missing items against the order line', async () => {
+    getReturnedItems.mockResolvedValue({
+      from: '2026-12-26',
+      to: '2026-12-26',
+      checksAvailable: true,
+      parcels: [parcel('1')],
+    })
+    setReturnedParcelCheck.mockResolvedValue({
+      outcome: 'missing_items',
+      note: null,
+      checkedAt: '2026-12-26T04:00:00Z',
+      checkedByName: 'Ben',
+    })
+
+    render(<ReturnedItemsTab channel={undefined} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Missing items' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save missing items' }))
+    expect(
+      await screen.findByText('Enter how many units are missing'),
+    ).toBeTruthy()
+    expect(setReturnedParcelCheck).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Missing Box Tee L'), {
+      target: { value: '1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save missing items' }))
+    await waitFor(() =>
+      expect(setReturnedParcelCheck).toHaveBeenCalledWith({
+        data: {
+          orderId: '1',
+          kind: 'rts',
+          outcome: 'missing_items',
+          missingItems: [
+            {
+              orderItemId: '11111111-1111-4111-8111-111111111111',
+              quantityMissing: 1,
+            },
+          ],
+        },
+      }),
+    )
+    await screen.findByText(/Missing items by Ben/)
+    expect(screen.getByText('1 recorded missing')).toBeTruthy()
+    expect(screen.getByText('Still missing').nextSibling?.textContent).toBe('0')
+    expect(screen.getByText('1 with issues')).toBeTruthy()
+  })
+
+  it('needs a note to mark different items', async () => {
+    getReturnedItems.mockResolvedValue({
+      from: '2026-12-26',
+      to: '2026-12-26',
+      checksAvailable: true,
+      parcels: [parcel('1')],
+    })
+    setReturnedParcelCheck.mockResolvedValue({
+      outcome: 'wrong_items',
+      note: 'Black M instead',
+      checkedAt: '2026-12-26T04:00:00Z',
+      checkedByName: 'Ben',
+    })
+
+    render(<ReturnedItemsTab channel={undefined} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Different items' }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save different items' }),
+    )
+    expect(await screen.findByText('Say what came back instead')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('What came back instead for SP-1'), {
+      target: { value: 'Black M instead' },
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save different items' }),
+    )
+    await waitFor(() =>
+      expect(setReturnedParcelCheck).toHaveBeenCalledWith({
+        data: {
+          orderId: '1',
+          kind: 'rts',
+          outcome: 'wrong_items',
+          note: 'Black M instead',
+        },
+      }),
+    )
+    await screen.findByText(/Different items by Ben/)
+    fireEvent.click(screen.getByRole('button', { name: /^Issues/ }))
+    expect(screen.getByText('SP-1')).toBeTruthy()
   })
 })

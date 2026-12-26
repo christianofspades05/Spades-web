@@ -16,10 +16,40 @@ import type { OrderCancellationReason, OrderSource } from '#/types/entities'
 export const RETURNED_PARCEL_KINDS = ['buyer_return', 'rts'] as const
 export type ReturnedParcelKind = (typeof RETURNED_PARCEL_KINDS)[number]
 
-export const RETURNED_PARCEL_OUTCOMES = ['received', 'no_parcel'] as const
+/**
+ * What staff found when they checked a parcel:
+ *  - received: arrived complete
+ *  - missing_items: arrived with some units missing (recorded per line in
+ *    order_missing_items, so they show on the Missing Items page)
+ *  - wrong_items: arrived with different items than were sold (the note
+ *    says what came back)
+ *  - no_parcel: refund only, nothing was shipped back (buyer returns)
+ */
+export const RETURNED_PARCEL_OUTCOMES = [
+  'received',
+  'missing_items',
+  'wrong_items',
+  'no_parcel',
+] as const
 export type ReturnedParcelOutcome = (typeof RETURNED_PARCEL_OUTCOMES)[number]
 
-export const RETURNED_ITEMS_FILTERS = ['all', 'missing', 'received'] as const
+/** Checked, but the parcel isn't right — needs follow-up. */
+export const RETURNED_PARCEL_ISSUE_OUTCOMES: readonly ReturnedParcelOutcome[] =
+  ['missing_items', 'wrong_items']
+
+export function isIssueOutcome(
+  outcome: ReturnedParcelOutcome | null | undefined,
+): boolean {
+  return outcome === 'missing_items' || outcome === 'wrong_items'
+}
+
+/** 'received' here means every checked parcel (any outcome). */
+export const RETURNED_ITEMS_FILTERS = [
+  'all',
+  'missing',
+  'received',
+  'issues',
+] as const
 export type ReturnedItemsFilter = (typeof RETURNED_ITEMS_FILTERS)[number]
 
 /** TikTok has no failed-delivery cancel reason; this detail string is the
@@ -40,6 +70,9 @@ export function isRtsOrder(order: {
 }
 
 export interface ReturnedParcelItem {
+  /** The order line, or null when a marketplace return row couldn't be
+   *  matched to one (missing units can't be recorded against it). */
+  orderItemId: string | null
   name: string
   variant: string | null
   quantity: number
@@ -78,15 +111,20 @@ export function parcelKey(kind: ReturnedParcelKind, orderId: string): string {
   return `${kind}:${orderId}`
 }
 
-/** Received or confirmed no-parcel: nothing left to chase. */
+/** Any outcome recorded: staff have physically checked it. */
 export function isParcelSettled(p: Pick<ReturnedParcel, 'check'>): boolean {
-  return p.check?.outcome === 'received' || p.check?.outcome === 'no_parcel'
+  return p.check?.outcome != null
 }
 
 export interface ReturnedItemsSummary {
   expected: number
+  /** Every checked parcel, whatever the outcome. */
+  checked: number
   received: number
+  missingItems: number
+  wrongItems: number
   noParcel: number
+  /** Not checked yet. */
   missing: number
   missingValueCents: number
 }
@@ -96,18 +134,26 @@ export function summarizeParcels(
 ): ReturnedItemsSummary {
   const summary: ReturnedItemsSummary = {
     expected: parcels.length,
+    checked: 0,
     received: 0,
+    missingItems: 0,
+    wrongItems: 0,
     noParcel: 0,
     missing: 0,
     missingValueCents: 0,
   }
   for (const p of parcels) {
-    if (p.check?.outcome === 'received') summary.received += 1
-    else if (p.check?.outcome === 'no_parcel') summary.noParcel += 1
-    else {
+    const outcome = p.check?.outcome ?? null
+    if (outcome === null) {
       summary.missing += 1
       summary.missingValueCents += p.valueCents
+      continue
     }
+    summary.checked += 1
+    if (outcome === 'received') summary.received += 1
+    else if (outcome === 'missing_items') summary.missingItems += 1
+    else if (outcome === 'wrong_items') summary.wrongItems += 1
+    else summary.noParcel += 1
   }
   return summary
 }
@@ -118,6 +164,9 @@ export function filterParcels<T extends Pick<ReturnedParcel, 'check'>>(
 ): T[] {
   if (filter === 'missing') return parcels.filter((p) => !isParcelSettled(p))
   if (filter === 'received') return parcels.filter((p) => isParcelSettled(p))
+  if (filter === 'issues') {
+    return parcels.filter((p) => isIssueOutcome(p.check?.outcome))
+  }
   return parcels
 }
 
@@ -228,12 +277,14 @@ export function buildBuyerReturnParts(
     items.push(
       line
         ? {
+            orderItemId: line.id,
             name: line.product_name_snapshot,
             variant: line.variant_label_snapshot,
             quantity: r.quantity,
             missingQuantity: missingByLine.get(line.id) ?? 0,
           }
         : {
+            orderItemId: null,
             name: 'Item not matched (see order)',
             variant: null,
             quantity: r.quantity,
@@ -260,6 +311,7 @@ export function buildRtsParts(
 ): Pick<ReturnedParcel, 'items' | 'valueCents'> {
   return {
     items: lines.map((l) => ({
+      orderItemId: l.id,
       name: l.product_name_snapshot,
       variant: l.variant_label_snapshot,
       quantity: l.quantity,

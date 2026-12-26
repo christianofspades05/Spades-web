@@ -1252,7 +1252,8 @@ export interface Database {
             order_id: string
             kind: 'buyer_return' | 'rts'
             /** null = not checked yet (still missing). */
-            outcome: 'received' | 'no_parcel' | null
+            outcome:
+              'received' | 'missing_items' | 'wrong_items' | 'no_parcel' | null
             note: string | null
             checked_at: string | null
             checked_by: string | null

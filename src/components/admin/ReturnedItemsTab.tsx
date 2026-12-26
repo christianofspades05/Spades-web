@@ -8,6 +8,7 @@ import {
   filterParcels,
   filterParcelsByKind,
   groupParcelsByDate,
+  isIssueOutcome,
   isParcelSettled,
   matchesParcelSearch,
   shiftDateKey,
@@ -16,7 +17,6 @@ import {
 import type {
   ReturnedItemsFilter,
   ReturnedParcel,
-  ReturnedParcelCheck,
   ReturnedParcelKindFilter,
   ReturnedParcelOutcome,
 } from '#/lib/admin/returned-items'
@@ -130,8 +130,14 @@ export function ReturnedItemsTab({
   )
   const groups = groupParcelsByDate(visible)
 
-  function updateCheck(key: string, check: ReturnedParcelCheck | null) {
-    setParcels((prev) => prev.map((p) => (p.key === key ? { ...p, check } : p)))
+  function updateParcel(
+    key: string,
+    patch: Pick<ReturnedParcel, 'check'> &
+      Partial<Pick<ReturnedParcel, 'items'>>,
+  ) {
+    setParcels((prev) =>
+      prev.map((p) => (p.key === key ? { ...p, ...patch } : p)),
+    )
   }
 
   return (
@@ -141,7 +147,10 @@ export function ReturnedItemsTab({
         Shopee returns the platform completed, plus failed deliveries (Online
         Store failed-delivery cancels and TikTok "Package delivery failed").
         Tick <span className="font-medium text-neutral-700">Received</span> as
-        you unpack each one. Anything left unticked stays on the Missing list to
+        you unpack each one, or mark{' '}
+        <span className="font-medium text-neutral-700">Missing items</span> /{' '}
+        <span className="font-medium text-neutral-700">Different items</span> if
+        it isn't right. Anything left unchecked stays on the Missing list to
         follow up with the courier or platform.
       </p>
 
@@ -251,9 +260,14 @@ export function ReturnedItemsTab({
         <Card className="p-3 sm:p-5">
           <p className="text-xs text-neutral-500">Checked</p>
           <p className="mt-1 text-xl font-semibold text-emerald-600">
-            {loading ? '…' : summary.received + summary.noParcel}
+            {loading ? '…' : summary.checked}
           </p>
-          {summary.noParcel > 0 && (
+          {!loading && summary.missingItems + summary.wrongItems > 0 && (
+            <p className="mt-0.5 text-[11px] text-amber-700">
+              {summary.missingItems + summary.wrongItems} with issues
+            </p>
+          )}
+          {!loading && summary.noParcel > 0 && (
             <p className="mt-0.5 text-[11px] text-neutral-400">
               {summary.noParcel} no parcel
             </p>
@@ -323,15 +337,16 @@ export function ReturnedItemsTab({
       </div>
 
       {mode === 'day' && (
-        <div className="mt-2 flex gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {(
             [
               { key: 'all', label: 'All', count: summary.expected },
               { key: 'missing', label: 'Missing', count: summary.missing },
+              { key: 'received', label: 'Checked', count: summary.checked },
               {
-                key: 'received',
-                label: 'Checked',
-                count: summary.received + summary.noParcel,
+                key: 'issues',
+                label: 'Issues',
+                count: summary.missingItems + summary.wrongItems,
               },
             ] as const
           ).map((f) => (
@@ -371,7 +386,9 @@ export function ReturnedItemsTab({
                 ? 'No returned parcels for this day.'
                 : filter === 'missing'
                   ? 'Every parcel for this day has been checked.'
-                  : 'No parcels checked yet for this day.'}
+                  : filter === 'issues'
+                    ? 'No missing or different items for this day.'
+                    : 'No parcels checked yet for this day.'}
         </p>
       )}
 
@@ -390,7 +407,7 @@ export function ReturnedItemsTab({
                   key={parcel.key}
                   parcel={parcel}
                   disabled={!checksAvailable}
-                  onSaved={updateCheck}
+                  onSaved={updateParcel}
                 />
               ))}
             </ul>
@@ -401,6 +418,15 @@ export function ReturnedItemsTab({
   )
 }
 
+const OUTCOME_LABELS: Record<ReturnedParcelOutcome, string> = {
+  received: 'Received',
+  missing_items: 'Missing items',
+  wrong_items: 'Different items',
+  no_parcel: 'No parcel expected',
+}
+
+type Panel = 'note' | 'missing' | 'wrong' | null
+
 function ParcelRow({
   parcel,
   disabled,
@@ -408,37 +434,60 @@ function ParcelRow({
 }: {
   parcel: ReturnedParcel
   disabled: boolean
-  onSaved: (key: string, check: ReturnedParcelCheck | null) => void
+  onSaved: (
+    key: string,
+    patch: Pick<ReturnedParcel, 'check'> &
+      Partial<Pick<ReturnedParcel, 'items'>>,
+  ) => void
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [noteOpen, setNoteOpen] = useState(false)
+  const [panel, setPanel] = useState<Panel>(null)
   const [noteDraft, setNoteDraft] = useState(parcel.check?.note ?? '')
+  const [missingDraft, setMissingDraft] = useState<Record<number, number>>({})
   const settled = isParcelSettled(parcel)
   const outcome = parcel.check?.outcome ?? null
+  const issue = isIssueOutcome(outcome)
+  const matchedItems = parcel.items.filter((i) => i.orderItemId)
 
   async function save(change: {
     outcome?: ReturnedParcelOutcome | null
     note?: string | null
+    missingItems?: { orderItemId: string; quantityMissing: number }[]
   }) {
     const previous = parcel.check
+    const previousItems = parcel.items
     setSaving(true)
     setError(null)
     // Optimistic: staff tick quickly while unpacking.
+    const nextItems = change.missingItems
+      ? parcel.items.map((item) => {
+          const m = change.missingItems?.find(
+            (x) => x.orderItemId === item.orderItemId,
+          )
+          return m ? { ...item, missingQuantity: m.quantityMissing } : item
+        })
+      : undefined
     onSaved(parcel.key, {
-      outcome: change.outcome !== undefined ? change.outcome : outcome,
-      note: change.note !== undefined ? change.note : (previous?.note ?? null),
-      checkedAt: previous?.checkedAt ?? null,
-      checkedByName: previous?.checkedByName ?? null,
+      check: {
+        outcome: change.outcome !== undefined ? change.outcome : outcome,
+        note:
+          change.note !== undefined
+            ? change.note?.trim() || null
+            : (previous?.note ?? null),
+        checkedAt: previous?.checkedAt ?? null,
+        checkedByName: previous?.checkedByName ?? null,
+      },
+      ...(nextItems ? { items: nextItems } : {}),
     })
     try {
       const saved = await setReturnedParcelCheck({
         data: { orderId: parcel.orderId, kind: parcel.kind, ...change },
       })
-      onSaved(parcel.key, saved)
+      onSaved(parcel.key, { check: saved })
       return true
     } catch (err) {
-      onSaved(parcel.key, previous)
+      onSaved(parcel.key, { check: previous, items: previousItems })
       setError(errorMessage(err))
       return false
     } finally {
@@ -446,15 +495,73 @@ function ParcelRow({
     }
   }
 
+  function openPanel(next: Panel) {
+    setError(null)
+    setNoteDraft(parcel.check?.note ?? '')
+    if (next === 'missing') {
+      const draft: Record<number, number> = {}
+      parcel.items.forEach((item, i) => {
+        if (item.orderItemId) draft[i] = item.missingQuantity
+      })
+      setMissingDraft(draft)
+    }
+    setPanel(next)
+  }
+
+  async function saveMissing() {
+    const missingItems = parcel.items.flatMap((item, i) =>
+      item.orderItemId
+        ? [
+            {
+              orderItemId: item.orderItemId,
+              quantityMissing: missingDraft[i] ?? 0,
+            },
+          ]
+        : [],
+    )
+    if (!missingItems.some((m) => m.quantityMissing > 0)) {
+      setError('Enter how many units are missing')
+      return
+    }
+    const ok = await save({
+      outcome: 'missing_items',
+      missingItems,
+      ...(noteDraft.trim() !== (parcel.check?.note ?? '')
+        ? { note: noteDraft }
+        : {}),
+    })
+    if (ok) setPanel(null)
+  }
+
+  async function saveWrong() {
+    if (!noteDraft.trim()) {
+      setError('Say what came back instead')
+      return
+    }
+    const ok = await save({ outcome: 'wrong_items', note: noteDraft })
+    if (ok) setPanel(null)
+  }
+
+  const chipClass = (active: boolean, tone: 'neutral' | 'issue') =>
+    `rounded-md border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${
+      active
+        ? tone === 'issue'
+          ? 'border-amber-600 bg-amber-600 text-white'
+          : 'border-neutral-900 bg-neutral-900 text-white'
+        : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50'
+    }`
+
   return (
     <li>
       <Card
         className={`p-3 sm:p-4 ${
           outcome === 'received'
             ? 'border-emerald-200 bg-emerald-50/40'
-            : outcome === 'no_parcel'
-              ? 'bg-neutral-50'
-              : ''
+            : issue
+              ? 'border-amber-200 bg-amber-50/40'
+              : outcome === 'no_parcel'
+                ? 'bg-neutral-50'
+                : ''
         }`}
       >
         <div className="flex gap-3">
@@ -471,9 +578,10 @@ function ParcelRow({
               aria-label={`Received ${parcel.orderNumber}`}
               checked={outcome === 'received'}
               disabled={disabled || saving}
-              onChange={(e) =>
+              onChange={(e) => {
+                setPanel(null)
                 void save({ outcome: e.target.checked ? 'received' : null })
-              }
+              }}
             />
             {outcome === 'received' && (
               <svg viewBox="0 0 20 20" className="h-6 w-6" aria-hidden="true">
@@ -486,6 +594,11 @@ function ParcelRow({
                   strokeLinejoin="round"
                 />
               </svg>
+            )}
+            {issue && (
+              <span className="text-lg font-bold text-amber-600" aria-hidden>
+                !
+              </span>
             )}
           </label>
 
@@ -572,8 +685,12 @@ function ParcelRow({
             </dl>
 
             {settled && parcel.check?.checkedAt && (
-              <p className="mt-1.5 text-xs text-emerald-700">
-                {outcome === 'no_parcel' ? 'No parcel expected' : 'Received'}
+              <p
+                className={`mt-1.5 text-xs ${
+                  issue ? 'text-amber-700' : 'text-emerald-700'
+                }`}
+              >
+                {OUTCOME_LABELS[outcome ?? 'received']}
                 {parcel.check.checkedByName
                   ? ` by ${parcel.check.checkedByName}`
                   : ''}{' '}
@@ -581,79 +698,188 @@ function ParcelRow({
               </p>
             )}
 
-            {!noteOpen && parcel.check?.note && (
+            {panel === null && parcel.check?.note && (
               <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-sm whitespace-pre-wrap text-amber-900">
                 {parcel.check.note}
               </p>
             )}
 
-            {noteOpen ? (
+            {panel === 'note' && (
               <div className="mt-2">
                 <textarea
                   value={noteDraft}
                   onChange={(e) => setNoteDraft(e.target.value)}
                   maxLength={1000}
                   rows={2}
-                  placeholder="e.g. box torn, 1 shirt missing, courier says still in transit"
+                  placeholder="e.g. box torn, courier says still in transit"
+                  aria-label={`Note for ${parcel.orderNumber}`}
                   className={`${inputClassName} w-full`}
                   autoFocus
                 />
-                <div className="mt-1.5 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={async () => {
-                      const ok = await save({ note: noteDraft })
-                      if (ok) setNoteOpen(false)
-                    }}
-                    className="rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  >
-                    Save note
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNoteDraft(parcel.check?.note ?? '')
-                      setNoteOpen(false)
-                    }}
-                    className="rounded-md px-3 py-2 text-sm font-medium text-neutral-600"
-                  >
-                    Cancel
-                  </button>
-                </div>
+                <PanelButtons
+                  saving={saving}
+                  label="Save note"
+                  onSave={async () => {
+                    const ok = await save({ note: noteDraft })
+                    if (ok) setPanel(null)
+                  }}
+                  onCancel={() => setPanel(null)}
+                />
               </div>
-            ) : (
+            )}
+
+            {panel === 'missing' && (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-white p-2.5">
+                <p className="text-xs font-medium text-neutral-700">
+                  How many of each are missing from the parcel?
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {parcel.items.map((item, i) => (
+                    <li
+                      key={i}
+                      className="flex items-center justify-between gap-2 text-sm"
+                    >
+                      <span className="min-w-0 text-neutral-800">
+                        {item.name}
+                        {item.variant && (
+                          <span className="text-neutral-500">
+                            {' '}
+                            · {item.variant}
+                          </span>
+                        )}
+                      </span>
+                      {item.orderItemId ? (
+                        <span className="flex shrink-0 items-center gap-1">
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={item.quantity}
+                            aria-label={`Missing ${item.name}${
+                              item.variant ? ` ${item.variant}` : ''
+                            }`}
+                            value={missingDraft[i] ?? 0}
+                            onChange={(e) => {
+                              const n = Math.max(
+                                0,
+                                Math.min(
+                                  item.quantity,
+                                  Math.floor(Number(e.target.value) || 0),
+                                ),
+                              )
+                              setMissingDraft((d) => ({ ...d, [i]: n }))
+                            }}
+                            className={`${inputClassName} h-10 w-16 text-center`}
+                          />
+                          <span className="text-xs text-neutral-500">
+                            of {item.quantity}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-xs text-neutral-400">
+                          Open the order
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  maxLength={1000}
+                  rows={2}
+                  placeholder="Note (optional)"
+                  aria-label={`Note for ${parcel.orderNumber}`}
+                  className={`${inputClassName} mt-2 w-full`}
+                />
+                <PanelButtons
+                  saving={saving}
+                  label="Save missing items"
+                  onSave={() => void saveMissing()}
+                  onCancel={() => setPanel(null)}
+                />
+              </div>
+            )}
+
+            {panel === 'wrong' && (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-white p-2.5">
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  maxLength={1000}
+                  rows={2}
+                  placeholder="What came back instead? e.g. black M, not white L"
+                  aria-label={`What came back instead for ${parcel.orderNumber}`}
+                  className={`${inputClassName} w-full`}
+                  autoFocus
+                />
+                <PanelButtons
+                  saving={saving}
+                  label="Save different items"
+                  onSave={() => void saveWrong()}
+                  onCancel={() => setPanel(null)}
+                />
+              </div>
+            )}
+
+            {panel === null && (
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    setNoteDraft(parcel.check?.note ?? '')
-                    setNoteOpen(true)
-                  }}
-                  className="rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+                  disabled={disabled || saving || matchedItems.length === 0}
+                  aria-pressed={outcome === 'missing_items'}
+                  title={
+                    matchedItems.length === 0
+                      ? 'No matched order lines: record it on the order page'
+                      : 'Parcel arrived with some units missing'
+                  }
+                  onClick={() => openPanel('missing')}
+                  className={chipClass(outcome === 'missing_items', 'issue')}
                 >
-                  {parcel.check?.note ? 'Edit note' : 'Add note'}
+                  Missing items
                 </button>
-                {parcel.kind === 'buyer_return' && outcome !== 'received' && (
+                <button
+                  type="button"
+                  disabled={disabled || saving}
+                  aria-pressed={outcome === 'wrong_items'}
+                  title="Parcel arrived with different items than were sold"
+                  onClick={() => openPanel('wrong')}
+                  className={chipClass(outcome === 'wrong_items', 'issue')}
+                >
+                  Different items
+                </button>
+                {parcel.kind === 'buyer_return' && (
                   <button
                     type="button"
                     disabled={disabled || saving}
+                    aria-pressed={outcome === 'no_parcel'}
                     title="Refund-only: the buyer never shipped anything back"
                     onClick={() =>
                       void save({
                         outcome: outcome === 'no_parcel' ? null : 'no_parcel',
                       })
                     }
-                    className={`rounded-md border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${
-                      outcome === 'no_parcel'
-                        ? 'border-neutral-900 bg-neutral-900 text-white'
-                        : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50'
-                    }`}
+                    className={chipClass(outcome === 'no_parcel', 'neutral')}
                   >
-                    {outcome === 'no_parcel'
-                      ? 'No parcel (undo)'
-                      : 'No parcel (refund only)'}
+                    No parcel (refund only)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => openPanel('note')}
+                  className={chipClass(false, 'neutral')}
+                >
+                  {parcel.check?.note ? 'Edit note' : 'Add note'}
+                </button>
+                {issue && (
+                  <button
+                    type="button"
+                    disabled={disabled || saving}
+                    onClick={() => void save({ outcome: null })}
+                    className="px-1 text-xs font-medium text-neutral-500 underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    Undo
                   </button>
                 )}
               </div>
@@ -664,5 +890,37 @@ function ParcelRow({
         </div>
       </Card>
     </li>
+  )
+}
+
+function PanelButtons({
+  saving,
+  label,
+  onSave,
+  onCancel,
+}: {
+  saving: boolean
+  label: string
+  onSave: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div className="mt-1.5 flex gap-2">
+      <button
+        type="button"
+        disabled={saving}
+        onClick={onSave}
+        className="rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+      >
+        {label}
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="rounded-md px-3 py-2 text-sm font-medium text-neutral-600"
+      >
+        Cancel
+      </button>
+    </div>
   )
 }

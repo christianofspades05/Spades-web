@@ -10,7 +10,11 @@ import {
   shiftDateKey,
   summarizeParcels,
 } from './returned-items'
-import type { OrderLineInput, ReturnedParcel } from './returned-items'
+import type {
+  OrderLineInput,
+  ReturnedParcel,
+  ReturnedParcelOutcome,
+} from './returned-items'
 import {
   getReturnedItemsSchema,
   setReturnedParcelCheckSchema,
@@ -37,7 +41,7 @@ function parcel(
   }
 }
 
-const check = (outcome: 'received' | 'no_parcel' | null) => ({
+const check = (outcome: ReturnedParcelOutcome | null) => ({
   outcome,
   note: null,
   checkedAt: null,
@@ -93,16 +97,28 @@ describe('summarizeParcels / filterParcels', () => {
     parcel({ key: 'b', check: check('no_parcel'), valueCents: 200 }),
     parcel({ key: 'c', check: null, valueCents: 300 }),
     parcel({ key: 'd', check: check(null), valueCents: 400 }),
+    parcel({ key: 'e', check: check('missing_items'), valueCents: 500 }),
+    parcel({ key: 'f', check: check('wrong_items'), valueCents: 600 }),
   ]
 
-  it('counts a note-only check as still missing', () => {
+  it('counts a note-only check as still missing and issues as checked', () => {
     expect(summarizeParcels(parcels)).toEqual({
-      expected: 4,
+      expected: 6,
+      checked: 4,
       received: 1,
+      missingItems: 1,
+      wrongItems: 1,
       noParcel: 1,
       missing: 2,
       missingValueCents: 700,
     })
+  })
+
+  it('filters issues', () => {
+    expect(filterParcels(parcels, 'issues').map((p) => p.key)).toEqual([
+      'e',
+      'f',
+    ])
   })
 
   it('filters missing vs checked', () => {
@@ -113,8 +129,10 @@ describe('summarizeParcels / filterParcels', () => {
     expect(filterParcels(parcels, 'received').map((p) => p.key)).toEqual([
       'a',
       'b',
+      'e',
+      'f',
     ])
-    expect(filterParcels(parcels, 'all')).toHaveLength(4)
+    expect(filterParcels(parcels, 'all')).toHaveLength(6)
   })
 })
 
@@ -202,9 +220,22 @@ describe('buildBuyerReturnParts', () => {
     expect(parts.returnedAt).toBe('2026-12-26T03:00:00Z')
     expect(parts.reason).toBe('Wrong size · Damaged')
     expect(parts.items).toEqual([
-      { name: 'Tee l1', variant: 'M', quantity: 1, missingQuantity: 0 },
-      { name: 'Tee l2', variant: 'L', quantity: 2, missingQuantity: 1 },
       {
+        orderItemId: 'l1',
+        name: 'Tee l1',
+        variant: 'M',
+        quantity: 1,
+        missingQuantity: 0,
+      },
+      {
+        orderItemId: 'l2',
+        name: 'Tee l2',
+        variant: 'L',
+        quantity: 2,
+        missingQuantity: 1,
+      },
+      {
+        orderItemId: null,
         name: 'Item not matched (see order)',
         variant: null,
         quantity: 1,
@@ -261,6 +292,55 @@ describe('validation', () => {
         .success,
     ).toBe(false)
   })
+
+  it('needs missing units for missing_items and a note for wrong_items', () => {
+    const base = {
+      orderId: '00000000-0000-4000-8000-000000000000',
+      kind: 'rts' as const,
+    }
+    const line = '11111111-1111-4111-8111-111111111111'
+    expect(
+      setReturnedParcelCheckSchema.safeParse({
+        ...base,
+        outcome: 'missing_items',
+      }).success,
+    ).toBe(false)
+    expect(
+      setReturnedParcelCheckSchema.safeParse({
+        ...base,
+        outcome: 'missing_items',
+        missingItems: [{ orderItemId: line, quantityMissing: 0 }],
+      }).success,
+    ).toBe(false)
+    expect(
+      setReturnedParcelCheckSchema.safeParse({
+        ...base,
+        outcome: 'missing_items',
+        missingItems: [{ orderItemId: line, quantityMissing: 1 }],
+      }).success,
+    ).toBe(true)
+    expect(
+      setReturnedParcelCheckSchema.safeParse({
+        ...base,
+        outcome: 'received',
+        missingItems: [{ orderItemId: line, quantityMissing: 1 }],
+      }).success,
+    ).toBe(false)
+    expect(
+      setReturnedParcelCheckSchema.safeParse({
+        ...base,
+        outcome: 'wrong_items',
+        note: '  ',
+      }).success,
+    ).toBe(false)
+    expect(
+      setReturnedParcelCheckSchema.safeParse({
+        ...base,
+        outcome: 'wrong_items',
+        note: 'Black M instead of white L',
+      }).success,
+    ).toBe(true)
+  })
 })
 
 describe('search and type filter', () => {
@@ -272,6 +352,7 @@ describe('search and type filter', () => {
     reason: 'Did not receive parcel',
     items: [
       {
+        orderItemId: 'line-1',
         name: 'Last Shot Boxy Crop Tee',
         variant: 'XL',
         quantity: 1,

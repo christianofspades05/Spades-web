@@ -31,6 +31,7 @@ import type {
   ReturnedParcelCheckRow,
 } from '#/types/entities'
 import { logStaffActivity } from './activity-log'
+import { applyMissingItemCounts } from './missing-items'
 
 /**
  * Returned Items checklist — see migration 0159 and lib/admin/returned-items.
@@ -309,6 +310,33 @@ export const setReturnedParcelCheck = createServerFn({ method: 'POST' })
     if (orderError) throw orderError
     if (!order) throw new Error('Order not found')
 
+    // "Missing items": record the units per line on the shared Missing
+    // Items data (0158), checked against what was ordered.
+    let missingLines: Parameters<typeof applyMissingItemCounts>[2] | undefined
+    if (data.missingItems) {
+      const { data: lines, error } = await admin
+        .from('order_items')
+        .select('id, variant_id, quantity, product_name_snapshot')
+        .eq('order_id', data.orderId)
+      if (error) throw error
+      const byId = new Map(lines.map((l) => [l.id, l]))
+      missingLines = data.missingItems.map((m) => {
+        const line = byId.get(m.orderItemId)
+        if (!line) throw new Error('That item is not on this order')
+        if (m.quantityMissing > line.quantity) {
+          throw new Error(
+            `Only ${line.quantity} of ${line.product_name_snapshot} were ordered`,
+          )
+        }
+        return {
+          orderId: data.orderId,
+          orderItemId: line.id,
+          variantId: line.variant_id,
+          quantityMissing: m.quantityMissing,
+        }
+      })
+    }
+
     const { data: existing, error: existingError } = await admin
       .from('returned_parcel_checks')
       .select('*')
@@ -335,6 +363,8 @@ export const setReturnedParcelCheck = createServerFn({ method: 'POST' })
       }
     }
     if (data.note !== undefined) changes.note = data.note
+
+    if (missingLines) await applyMissingItemCounts(admin, staff, missingLines)
 
     let saved: ReturnedParcelCheckRow
     if (existing) {
@@ -363,6 +393,7 @@ export const setReturnedParcelCheck = createServerFn({ method: 'POST' })
         ? { outcome: data.outcome, previous_outcome: existing?.outcome ?? null }
         : {}),
       ...(data.note !== undefined ? { note: data.note } : {}),
+      ...(data.missingItems ? { missing_items: data.missingItems } : {}),
     })
 
     const names = await staffNames(admin, [saved.checked_by])
