@@ -20,9 +20,21 @@ import tailwindcss from '@tailwindcss/vite'
 // Dependencies aren't pulled in recursively (that dragged React into the
 // admin chunk and made the storefront load it), so strictExecutionOrder
 // keeps module execution order correct across the merged chunks.
+// - vendor: the libraries every storefront page loads anyway (they were 11
+//   separate files, all preloaded on every page). Listed by name so that
+//   admin-only libraries (recharts and friends) stay in their own lazily
+//   loaded chunk; a new dependency is NOT added here automatically. This
+//   file must never import our own code (hence START_MODULE below), or its
+//   name would change on every deploy and returning shoppers would download
+//   all of it again.
 const ADMIN_MODULE =
   /[\\/]src[\\/](?:routes[\\/]admin[^?]*\?.*tsr-split|components[\\/]admin[\\/](?!Card\.|ui\.))/
-const OWN_MODULE = /[\\/]src[\\/]/
+// react-start's startup code imports our routes, so it counts as our own.
+const START_MODULE =
+  /[\\/]@tanstack[\\/](?:react-start|react-start-client|start-client-core[\\/]dist[\\/]esm[\\/]client)[\\/]/
+const OWN_MODULE = new RegExp(`[\\\\/]src[\\\\/]|${START_MODULE.source}`)
+const VENDOR_MODULE =
+  /[\\/]node_modules[\\/](?:react|react-dom|scheduler|use-sync-external-store|@tanstack[\\/][^\\/]+|seroval|seroval-plugins|cookie|cookie-es|@supabase[\\/][^\\/]+|iceberg-js|tslib|zod|lucide-react|@vercel[\\/]functions)[\\/]|vite[\\/]preload-helper/
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
@@ -35,6 +47,12 @@ const config = defineConfig({
             codeSplitting: {
               includeDependenciesRecursively: false,
               groups: [
+                {
+                  name: 'vendor',
+                  test: (id: string) =>
+                    VENDOR_MODULE.test(id) && !START_MODULE.test(id),
+                  priority: 3,
+                },
                 { name: 'admin', test: ADMIN_MODULE, priority: 2 },
                 { name: 'app', test: OWN_MODULE, priority: 1 },
               ],

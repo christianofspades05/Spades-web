@@ -45,6 +45,11 @@ function fakeAdmin(fixture: {
     product_type: string
     status: string
     tags: string[]
+    variants?: {
+      price_cents: number
+      is_active: boolean
+      inventory: { quantity_available: number }[]
+    }[]
   }[]
 }) {
   return {
@@ -78,8 +83,8 @@ function fakeAdmin(fixture: {
           select: () => ({
             overrideTypes: async () => ({
               data: fixture.products.map((p) => ({
-                ...p,
                 variants: [],
+                ...p,
               })),
               error: null,
             }),
@@ -227,5 +232,62 @@ describe('resolveCollectionScopedProductIds — cache key determinism and isolat
     )
 
     expect(result.has('prod-1')).toBe(true)
+  })
+
+  it('matches stock and price rules on active variants only, and caches totals rather than the variant list', async () => {
+    const cache = createRealisticFakeCache()
+    mockGetCache.mockReturnValue(cache)
+    const variant = (price_cents: number, stock: number, is_active = true) => ({
+      price_cents,
+      is_active,
+      inventory: [{ quantity_available: stock }],
+    })
+    const product = (id: string, variants: ReturnType<typeof variant>[]) => ({
+      id,
+      name: id,
+      product_type: 'tee',
+      status: 'active',
+      tags: [],
+      variants,
+    })
+    const admin = fakeAdmin({
+      pinsByCollection: {},
+      collections: [
+        {
+          id: 'col-a',
+          match_type: 'all',
+          rules: [
+            {
+              field: 'inventory_stock',
+              operator: 'is_greater_than',
+              value: '4',
+            },
+            { field: 'price', operator: 'is_less_than', value: '500' },
+          ],
+        },
+      ],
+      products: [
+        product('in', [variant(40000, 2), variant(90000, 3)]),
+        product('inactive-stock', [
+          variant(40000, 1),
+          variant(40000, 9, false),
+        ]),
+        product('inactive-price', [variant(90000, 9), variant(100, 0, false)]),
+        product('no-variants', []),
+      ],
+    })
+
+    const result = await resolveCollectionScopedProductIds(
+      admin as never,
+      ['col-a'],
+      ['in', 'inactive-stock', 'inactive-price', 'no-variants'],
+    )
+
+    expect([...result]).toEqual(['in'])
+    const cached = JSON.stringify(
+      cache.store.get('collections:rule-match-products:v2'),
+    )
+    expect(cached).toContain('"inventoryStock":5')
+    expect(cached).not.toContain('price_cents')
   })
 })

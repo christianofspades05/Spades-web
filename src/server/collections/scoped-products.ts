@@ -16,7 +16,7 @@ import {
 
 type Admin = ReturnType<typeof getSupabaseAdminClient>
 
-interface RuleMatchProduct {
+interface RuleMatchProductRow {
   id: string
   name: string
   product_type: string
@@ -27,6 +27,39 @@ interface RuleMatchProduct {
     is_active: boolean
     inventory: { quantity_available: number }[]
   }[]
+}
+
+/** What the rules actually look at. The per-variant prices and stock are
+ *  summed up before caching: Runtime Cache bills by size, and the full
+ *  variant list made each write ~260 KB instead of ~80 KB. */
+interface RuleMatchProduct {
+  id: string
+  name: string
+  productType: string
+  status: string
+  tags: string[]
+  inventoryStock: number
+  lowestPriceCents: number | null
+}
+
+function toRuleMatchProduct(row: RuleMatchProductRow): RuleMatchProduct {
+  const activeVariants = row.variants.filter((v) => v.is_active)
+  return {
+    id: row.id,
+    name: row.name,
+    productType: row.product_type,
+    status: row.status,
+    tags: row.tags,
+    inventoryStock: activeVariants.reduce(
+      (sum, v) =>
+        sum + v.inventory.reduce((s, inv) => s + inv.quantity_available, 0),
+      0,
+    ),
+    lowestPriceCents: activeVariants.reduce<number | null>(
+      (min, v) => (min === null || v.price_cents < min ? v.price_cents : min),
+      null,
+    ),
+  }
 }
 
 // Every product in the table, in the exact shape matchesRules needs — not
@@ -55,23 +88,28 @@ const ruleMatchProductsCache = createSharedCache<RuleMatchProduct[]>(
 )
 
 function isRuleMatchProductArray(value: unknown): value is RuleMatchProduct[] {
-  return Array.isArray(value)
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (v) => typeof v === 'object' && v !== null && 'inventoryStock' in v,
+    )
+  )
 }
 
 function fetchAllProductsForRuleMatch(
   admin: Admin,
 ): Promise<RuleMatchProduct[]> {
   return ruleMatchProductsCache.get(
-    'collections:rule-match-products:all',
+    'collections:rule-match-products:v2',
     async () => {
       const { data, error } = await admin
         .from('products')
         .select(
           'id, name, product_type, status, tags, variants:product_variants(price_cents, is_active, inventory(quantity_available))',
         )
-        .overrideTypes<RuleMatchProduct[], { merge: false }>()
+        .overrideTypes<RuleMatchProductRow[], { merge: false }>()
       if (error) throw error
-      return data
+      return data.map(toRuleMatchProduct)
     },
     { isValid: isRuleMatchProductArray },
   )
@@ -81,29 +119,8 @@ function matchesAnyRuleset(
   product: RuleMatchProduct,
   rulesets: { matchType: 'all' | 'any'; rules: CollectionRule[] }[],
 ): boolean {
-  const activeVariants = product.variants.filter((v) => v.is_active)
-  const inventoryStock = activeVariants.reduce(
-    (sum, v) =>
-      sum + v.inventory.reduce((s, inv) => s + inv.quantity_available, 0),
-    0,
-  )
-  const lowestPriceCents = activeVariants.reduce<number | null>(
-    (min, v) => (min === null || v.price_cents < min ? v.price_cents : min),
-    null,
-  )
   return rulesets.some(({ matchType, rules }) =>
-    matchesRules(
-      {
-        name: product.name,
-        productType: product.product_type,
-        status: product.status,
-        tags: product.tags,
-        inventoryStock,
-        lowestPriceCents,
-      },
-      rules,
-      matchType,
-    ),
+    matchesRules(product, rules, matchType),
   )
 }
 

@@ -92,6 +92,9 @@ export const Route = createRootRoute({
         rel: 'stylesheet',
         href: appCss,
       },
+      // Most product photos load straight from Shopify's CDN (see
+      // lib/utils/image-optimize.ts) — open that connection early.
+      { rel: 'preconnect', href: 'https://cdn.shopify.com' },
       {
         rel: 'icon',
         type: 'image/png',
