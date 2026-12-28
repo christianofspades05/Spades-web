@@ -1759,6 +1759,7 @@ function CancelOrderPanel({
               })}
               <p className="text-xs text-neutral-500">
                 The stock you set is saved when you confirm the cancellation.
+                Online Store customers are emailed that these items ran out.
               </p>
             </div>
           )}

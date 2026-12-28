@@ -747,6 +747,11 @@ function OrdersPage() {
           {bulkError && (
             <span className="text-sm text-red-600">{bulkError}</span>
           )}
+          {bulkReason === 'out_of_stock' && (
+            <span className="text-sm text-neutral-500">
+              Online Store customers will be emailed that an item ran out.
+            </span>
+          )}
           {bulkReason === 'failed_delivery' && (
             <ReturnedItemsChecklist
               orders={selectedOrdersOnPage}

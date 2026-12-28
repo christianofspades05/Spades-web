@@ -1,5 +1,6 @@
 import { chargedItemAmounts } from '#/lib/creators/money'
 import { createServerFn } from '@tanstack/react-start'
+import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
 import {
   bulkCancelOrdersSchema,
@@ -38,6 +39,10 @@ import {
   failedDeliveryEmailHtml,
   failedDeliveryEmailSubject,
 } from '#/lib/email/templates/failed-delivery'
+import {
+  outOfStockCancelledEmailHtml,
+  outOfStockCancelledEmailSubject,
+} from '#/lib/email/templates/out-of-stock-cancelled'
 import {
   orderUpdatedEmailHtml,
   orderUpdatedEmailSubject,
@@ -1973,6 +1978,95 @@ function sendFailedDeliveryEmail(
   })
 }
 
+/**
+ * Tells customers their storefront order was cancelled because something ran
+ * out. Runs after the response (waitUntil) and never fails the cancellation.
+ * One order at a time, so a big bulk cancel stays under the email provider's
+ * rate limit. Marketplace orders are skipped for the same reason as above.
+ */
+function sendOutOfStockEmails(
+  admin: ReturnType<typeof getSupabaseAdminClient>,
+  cancelled: { order: Order; outOfStockItems: string[] }[],
+): void {
+  waitUntil(
+    (async () => {
+      for (const { order, outOfStockItems } of cancelled) {
+        if (order.source !== 'storefront') continue
+        try {
+          await sendOutOfStockEmail(admin, order, outOfStockItems)
+        } catch (err) {
+          console.error(
+            `Failed to send out-of-stock email for ${order.order_number}:`,
+            err,
+          )
+        }
+      }
+    })(),
+  )
+}
+
+async function sendOutOfStockEmail(
+  admin: ReturnType<typeof getSupabaseAdminClient>,
+  order: Order,
+  outOfStockItems: string[],
+): Promise<void> {
+  const hostname = primaryHostnameFor(order.brand as Brand)
+  if (!hostname) return
+  const [
+    { data: customer, error: customerError },
+    { data: payments, error: paymentsError },
+  ] = await Promise.all([
+    admin
+      .from('customers')
+      .select('email, full_name')
+      .eq('id', order.customer_id)
+      .single(),
+    admin
+      .from('payments')
+      .select('id')
+      .eq('order_id', order.id)
+      .in('status', ['captured', 'partially_refunded'])
+      .limit(1),
+  ])
+  if (customerError) throw customerError
+  if (paymentsError) throw paymentsError
+
+  const subject = outOfStockCancelledEmailSubject(order.order_number)
+  const html = outOfStockCancelledEmailHtml({
+    orderNumber: order.order_number,
+    customerFirstName: customer.full_name?.split(' ')[0] ?? null,
+    outOfStockItems,
+    isPaid: payments.length > 0,
+    shopUrl: `https://${hostname}/`,
+  })
+  const from = withDisplayName(
+    'Spades Official Orders',
+    process.env.RESEND_FROM_EMAIL_ORDERS,
+  )
+  const sent = await sendEmail({
+    to: customer.email,
+    subject,
+    html,
+    from,
+    replyTo: inboundReplyToAddress(order.id),
+  })
+  // No id: a placeholder address, so nothing was actually sent.
+  if (!sent.id) return
+
+  const { error: insertError } = await admin
+    .from('order_email_messages')
+    .insert({
+      order_id: order.id,
+      direction: 'outbound',
+      subject,
+      body_html: html,
+      from_address: from ?? process.env.RESEND_FROM_EMAIL ?? '',
+      to_address: customer.email,
+      resend_email_id: sent.id,
+    })
+  if (insertError) throw insertError
+}
+
 export const cancelOrder = createServerFn({ method: 'POST' })
   .validator(cancelOrderSchema)
   .handler(async ({ data }): Promise<Order> => {
@@ -2044,15 +2138,14 @@ export const cancelOrder = createServerFn({ method: 'POST' })
       if (linesError) throw linesError
       outOfStockLines = lines
     }
+    const outOfStockNames = outOfStockLines.map((l) =>
+      l.variant_label_snapshot
+        ? `${l.product_name_snapshot} (${l.variant_label_snapshot})`
+        : l.product_name_snapshot,
+    )
     const cancellationDetail =
-      outOfStockLines.length > 0
-        ? `Out of stock: ${outOfStockLines
-            .map((l) =>
-              l.variant_label_snapshot
-                ? `${l.product_name_snapshot} (${l.variant_label_snapshot})`
-                : l.product_name_snapshot,
-            )
-            .join(', ')}`
+      outOfStockNames.length > 0
+        ? `Out of stock: ${outOfStockNames.join(', ')}`
         : undefined
 
     const { data: order, error } = await admin
@@ -2107,6 +2200,8 @@ export const cancelOrder = createServerFn({ method: 'POST' })
     })
     if (data.reason === 'failed_delivery') {
       sendFailedDeliveryEmail(admin, order)
+    } else if (data.reason === 'out_of_stock') {
+      sendOutOfStockEmails(admin, [{ order, outOfStockItems: outOfStockNames }])
     }
     return order
   })
@@ -2165,6 +2260,7 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
       // Each order is independent, so cancelling them one at a time bought
       // nothing but latency — a bulk selection of 20+ orders was paying a
       // full round trip per order, sequentially.
+      const outOfStockOrders: { order: Order; outOfStockItems: string[] }[] = []
       const wasCancelled: boolean[] = await Promise.all(
         orders.map(async (order) => {
           const currentStatus = order.status
@@ -2255,10 +2351,16 @@ export const bulkCancelOrders = createServerFn({ method: 'POST' })
           })
           if (data.reason === 'failed_delivery') {
             sendFailedDeliveryEmail(admin, updated)
+          } else if (data.reason === 'out_of_stock') {
+            outOfStockOrders.push({ order: updated, outOfStockItems: [] })
           }
           return true
         }),
       )
+
+      if (outOfStockOrders.length > 0) {
+        sendOutOfStockEmails(admin, outOfStockOrders)
+      }
 
       const cancelled = wasCancelled.filter(Boolean).length
       const skipped = wasCancelled.length - cancelled
