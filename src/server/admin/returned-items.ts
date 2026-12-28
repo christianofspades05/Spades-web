@@ -13,21 +13,26 @@ import {
   buildRtsParts,
   isRtsOrder,
   parcelKey,
+  parcelOutcomeFromItems,
 } from '#/lib/admin/returned-items'
 import type {
   BuyerReturnRowInput,
   OrderLineInput,
+  ReturnedItemCheck,
   ReturnedParcel,
   ReturnedParcelCheck,
   ReturnedParcelKind,
 } from '#/lib/admin/returned-items'
 import {
   getReturnedItemsSchema,
+  scanReturnedParcelSchema,
+  setReturnedItemCheckSchema,
   setReturnedParcelCheckSchema,
 } from '#/lib/validation/admin/returned-items'
 import type {
   OrderCancellationReason,
   OrderSource,
+  ReturnedItemCheckRow,
   ReturnedParcelCheckRow,
 } from '#/types/entities'
 import { logStaffActivity } from './activity-log'
@@ -91,6 +96,20 @@ async function staffNames(
   return new Map(data.map((s) => [s.id, s.full_name]))
 }
 
+function toItemCheck(
+  row: ReturnedItemCheckRow,
+  names: Map<string, string>,
+): ReturnedItemCheck {
+  return {
+    outcome: row.outcome,
+    quantityReceived: row.quantity_received,
+    restockedQuantity: row.restocked_quantity,
+    note: row.note,
+    checkedAt: row.checked_at,
+    checkedByName: row.checked_by ? (names.get(row.checked_by) ?? null) : null,
+  }
+}
+
 function toCheck(
   row: ReturnedParcelCheckRow,
   names: Map<string, string>,
@@ -110,7 +129,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     const admin = getSupabaseAdminClient()
     const { start, end } = storeRangeToUtcBounds(data.from, data.to)
 
-    const [returnRows, rtsCandidates] = await Promise.all([
+    const [returnRows, rtsCandidates, scansInRange] = await Promise.all([
       fetchAllRows((offset) =>
         admin
           .from('returns')
@@ -136,6 +155,15 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           .order('cancelled_at', { ascending: true })
           .range(offset, offset + 999),
       ),
+      fetchAllRows((offset) =>
+        admin
+          .from('returned_parcel_scans')
+          .select('order_id, tracking_number, scanned_at')
+          .gte('scanned_at', start)
+          .lte('scanned_at', end)
+          .order('scanned_at', { ascending: true })
+          .range(offset, offset + 999),
+      ),
     ])
     const rtsOrders = rtsCandidates.filter(isRtsOrder)
     const buyerReturns: BuyerReturnRowInput[] = returnRows.flatMap((r) =>
@@ -150,7 +178,11 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     }
 
     const orderIds = Array.from(
-      new Set([...returnsByOrder.keys(), ...rtsOrders.map((o) => o.id)]),
+      new Set([
+        ...returnsByOrder.keys(),
+        ...rtsOrders.map((o) => o.id),
+        ...scansInRange.map((s) => s.order_id),
+      ]),
     )
     if (orderIds.length === 0) {
       return {
@@ -170,6 +202,10 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     >()
     const missingByLine = new Map<string, number>()
     const checks: ReturnedParcelCheckRow[] = []
+    const itemChecks: ReturnedItemCheckRow[] = []
+    // Every scanned order among these (any day): a scanned order is listed
+    // on its scan day only, not again when it's later cancelled.
+    const scannedOrderIds = new Set<string>()
     let checksAvailable = true
 
     // Chunked .in() lookups — see lib/utils/paginate on why ids are never
@@ -177,35 +213,47 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     await Promise.all(
       chunkArray(orderIds, 200).map(async (chunk) => {
         const missingOrderIds = chunk.filter((id) => !orders.has(id))
-        const [ordersRes, linesRes, shipmentsRes, missingRes, checksRes] =
-          await Promise.all([
-            missingOrderIds.length > 0
-              ? admin
-                  .from('orders')
-                  .select(ORDER_COLUMNS)
-                  .in('id', missingOrderIds)
-              : Promise.resolve({ data: [] as OrderRow[], error: null }),
-            admin
-              .from('order_items')
-              .select(
-                'id, order_id, product_name_snapshot, variant_label_snapshot, quantity, line_total_cents',
-              )
-              .in('order_id', chunk)
-              .order('created_at', { ascending: true }),
-            admin
-              .from('shipments')
-              .select('order_id, carrier, tracking_number, created_at')
-              .in('order_id', chunk)
-              .order('created_at', { ascending: true }),
-            admin
-              .from('order_missing_items')
-              .select('order_item_id, quantity_missing')
-              .in('order_id', chunk),
-            admin
-              .from('returned_parcel_checks')
-              .select('*')
-              .in('order_id', chunk),
-          ])
+        const [
+          ordersRes,
+          linesRes,
+          shipmentsRes,
+          missingRes,
+          checksRes,
+          itemChecksRes,
+          scansRes,
+        ] = await Promise.all([
+          missingOrderIds.length > 0
+            ? admin
+                .from('orders')
+                .select(ORDER_COLUMNS)
+                .in('id', missingOrderIds)
+            : Promise.resolve({ data: [] as OrderRow[], error: null }),
+          admin
+            .from('order_items')
+            .select(
+              'id, order_id, product_name_snapshot, variant_label_snapshot, quantity, line_total_cents',
+            )
+            .in('order_id', chunk)
+            .order('created_at', { ascending: true }),
+          admin
+            .from('shipments')
+            .select('order_id, carrier, tracking_number, created_at')
+            .in('order_id', chunk)
+            .order('created_at', { ascending: true }),
+          admin
+            .from('order_missing_items')
+            .select('order_item_id, quantity_missing')
+            .in('order_id', chunk),
+          admin
+            .from('returned_parcel_checks')
+            .select('*')
+            .in('order_id', chunk),
+          admin.from('returned_item_checks').select('*').in('order_id', chunk),
+          admin
+            .from('returned_parcel_scans')
+            .select('order_id')
+            .in('order_id', chunk),
+        ])
         if (ordersRes.error) throw ordersRes.error
         if (linesRes.error) throw linesRes.error
         if (shipmentsRes.error) throw shipmentsRes.error
@@ -215,6 +263,19 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           checksAvailable = false
         } else {
           checks.push(...checksRes.data)
+        }
+        if (itemChecksRes.error) {
+          if (!isMissingTableError(itemChecksRes.error)) {
+            throw itemChecksRes.error
+          }
+          checksAvailable = false
+        } else {
+          itemChecks.push(...itemChecksRes.data)
+        }
+        if (scansRes.error) {
+          if (!isMissingTableError(scansRes.error)) throw scansRes.error
+        } else {
+          for (const sc of scansRes.data) scannedOrderIds.add(sc.order_id)
         }
 
         for (const o of ordersRes.data as OrderRow[]) orders.set(o.id, o)
@@ -238,13 +299,20 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
       }),
     )
 
-    const names = await staffNames(
-      admin,
-      checks.map((c) => c.checked_by),
-    )
+    const names = await staffNames(admin, [
+      ...checks.map((c) => c.checked_by),
+      ...itemChecks.map((c) => c.checked_by),
+    ])
     const checkByKey = new Map(
       checks.map((c) => [parcelKey(c.kind, c.order_id), toCheck(c, names)]),
     )
+    const itemChecksByKey = new Map<string, Map<string, ReturnedItemCheck>>()
+    for (const c of itemChecks) {
+      const key = parcelKey(c.kind, c.order_id)
+      const byLine = itemChecksByKey.get(key) ?? new Map()
+      byLine.set(c.order_item_id, toItemCheck(c, names))
+      itemChecksByKey.set(key, byLine)
+    }
 
     function base(order: OrderRow, kind: ReturnedParcelKind) {
       const shipment = shipmentByOrder.get(order.id)
@@ -264,6 +332,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           ? normalizeCarrier(shipment.carrier, order.shipping_method)
           : null,
         check: checkByKey.get(key) ?? null,
+        scanned: false,
       }
     }
 
@@ -271,7 +340,12 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     for (const [orderId, rows] of returnsByOrder) {
       const order = orders.get(orderId)
       if (!order) continue
-      const parts = buildBuyerReturnParts(rows, linesById, missingByLine)
+      const parts = buildBuyerReturnParts(
+        rows,
+        linesById,
+        missingByLine,
+        itemChecksByKey.get(parcelKey('buyer_return', orderId)),
+      )
       parcels.push({
         ...base(order, 'buyer_return'),
         ...parts,
@@ -279,16 +353,40 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
       })
     }
     for (const order of rtsOrders) {
-      if (!order.cancelled_at) continue
+      if (!order.cancelled_at || scannedOrderIds.has(order.id)) continue
       parcels.push({
         ...base(order, 'rts'),
-        ...buildRtsParts(linesByOrder.get(order.id) ?? [], missingByLine),
+        ...buildRtsParts(
+          linesByOrder.get(order.id) ?? [],
+          missingByLine,
+          itemChecksByKey.get(parcelKey('rts', order.id)),
+        ),
         reason:
           order.cancellation_reason === 'failed_delivery'
             ? 'Failed delivery'
             : (order.cancellation_detail ?? 'Failed delivery'),
         returnedAt: order.cancelled_at,
         dateKey: storeLocalDateKey(order.cancelled_at),
+      })
+    }
+    for (const scan of scansInRange) {
+      const order = orders.get(scan.order_id)
+      if (!order) continue
+      parcels.push({
+        ...base(order, 'rts'),
+        ...buildRtsParts(
+          linesByOrder.get(order.id) ?? [],
+          missingByLine,
+          itemChecksByKey.get(parcelKey('rts', order.id)),
+        ),
+        scanned: true,
+        reason: isRtsOrder(order)
+          ? 'Failed delivery'
+          : order.status === 'cancelled'
+            ? 'Scanned in · order cancelled'
+            : `Scanned in · order ${order.status.replace(/_/g, ' ')}`,
+        returnedAt: scan.scanned_at,
+        dateKey: storeLocalDateKey(scan.scanned_at),
       })
     }
     parcels.sort((a, b) => a.returnedAt.localeCompare(b.returnedAt))
@@ -398,4 +496,366 @@ export const setReturnedParcelCheck = createServerFn({ method: 'POST' })
 
     const names = await staffNames(admin, [saved.checked_by])
     return toCheck(saved, names)
+  })
+
+/** The order lines that make up a parcel: every line for a failed
+ *  delivery or scanned order, only the returned lines for a buyer return. */
+async function parcelLineIds(
+  admin: Admin,
+  orderId: string,
+  kind: ReturnedParcelKind,
+): Promise<{ id: string; quantity: number }[]> {
+  if (kind === 'rts') {
+    const { data, error } = await admin
+      .from('order_items')
+      .select('id, quantity')
+      .eq('order_id', orderId)
+    if (error) throw error
+    return data
+  }
+  const { data, error } = await admin
+    .from('returns')
+    .select('order_item_id, quantity')
+    .eq('order_id', orderId)
+    .in('status', ['refunded', 'received'])
+  if (error) throw error
+  const byLine = new Map<string, number>()
+  for (const r of data) {
+    if (!r.order_item_id) continue
+    byLine.set(r.order_item_id, (byLine.get(r.order_item_id) ?? 0) + r.quantity)
+  }
+  return Array.from(byLine, ([id, quantity]) => ({ id, quantity }))
+}
+
+export interface SetReturnedItemCheckResult {
+  item: ReturnedItemCheck | null
+  parcelCheck: ReturnedParcelCheck | null
+  /** Units put into (positive) or taken back out of (negative) stock. */
+  stockChange: number
+  missingQuantity: number
+}
+
+/**
+ * One product's check. Received units go back into stock in the same
+ * database transaction (set_returned_item_check, 0163), never twice; the
+ * shortfall of a "missing" check goes on Missing Items. The parcel's own
+ * outcome is then recomputed from all its products.
+ */
+export const setReturnedItemCheck = createServerFn({ method: 'POST' })
+  .validator(setReturnedItemCheckSchema)
+  .handler(async ({ data }): Promise<SetReturnedItemCheckResult> => {
+    const staff = await requireStaff([...MANAGE_ROLES])
+    const admin = getSupabaseAdminClient()
+
+    const [orderRes, lineRes, existingRes, parcelLines] = await Promise.all([
+      admin
+        .from('orders')
+        .select('id, order_number')
+        .eq('id', data.orderId)
+        .maybeSingle(),
+      admin
+        .from('order_items')
+        .select(
+          'id, variant_id, quantity, product_name_snapshot, variant_label_snapshot',
+        )
+        .eq('id', data.orderItemId)
+        .eq('order_id', data.orderId)
+        .maybeSingle(),
+      admin
+        .from('returned_item_checks')
+        .select('*')
+        .eq('order_id', data.orderId)
+        .eq('kind', data.kind)
+        .eq('order_item_id', data.orderItemId)
+        .maybeSingle(),
+      parcelLineIds(admin, data.orderId, data.kind),
+    ])
+    if (orderRes.error) throw orderRes.error
+    if (lineRes.error) throw lineRes.error
+    if (existingRes.error) throw existingRes.error
+    const order = orderRes.data
+    const line = lineRes.data
+    if (!order) throw new Error('Order not found')
+    if (!line) throw new Error('That item is not on this order')
+    const inParcel = parcelLines.find((l) => l.id === line.id)
+    if (!inParcel) throw new Error('That item is not in this return')
+    const expected = Math.min(inParcel.quantity, line.quantity)
+
+    const missing = data.outcome === 'missing' ? (data.quantityMissing ?? 0) : 0
+    if (missing > expected) {
+      throw new Error(
+        `Only ${expected} of ${line.product_name_snapshot} should be in this parcel`,
+      )
+    }
+    const received =
+      data.outcome === 'received'
+        ? expected
+        : data.outcome === 'missing'
+          ? expected - missing
+          : 0
+
+    const { data: stockChange, error: rpcError } = await admin.rpc(
+      'set_returned_item_check',
+      {
+        p_order_id: data.orderId,
+        p_kind: data.kind,
+        p_order_item_id: data.orderItemId,
+        p_outcome: data.outcome,
+        p_quantity_received: received,
+        p_note: data.note ?? null,
+        p_staff_id: staff.id,
+      },
+    )
+    if (rpcError) throw new Error(rpcError.message)
+
+    // Missing Items: record the shortfall, and clear one this check
+    // recorded before (never one entered elsewhere).
+    if (data.outcome === 'missing' || existingRes.data?.outcome === 'missing') {
+      await applyMissingItemCounts(admin, staff, [
+        {
+          orderId: data.orderId,
+          orderItemId: line.id,
+          variantId: line.variant_id,
+          quantityMissing: missing,
+          note: data.outcome === 'missing' ? (data.note ?? null) : null,
+        },
+      ])
+    }
+
+    // Keep the parcel's overall outcome in step (unless it's "no parcel").
+    const { data: allChecks, error: allError } = await admin
+      .from('returned_item_checks')
+      .select('*')
+      .eq('order_id', data.orderId)
+      .eq('kind', data.kind)
+    if (allError) throw allError
+    const checkByLine = new Map(allChecks.map((c) => [c.order_item_id, c]))
+    const outcome = parcelOutcomeFromItems(
+      parcelLines.map((l) => ({
+        orderItemId: l.id,
+        check: checkByLine.get(l.id) ?? null,
+      })),
+    )
+    const { data: parcelRow, error: parcelError } = await admin
+      .from('returned_parcel_checks')
+      .select('*')
+      .eq('order_id', data.orderId)
+      .eq('kind', data.kind)
+      .maybeSingle()
+    if (parcelError) throw parcelError
+    let savedParcel: ReturnedParcelCheckRow | null = parcelRow
+    if (parcelRow?.outcome !== 'no_parcel' && parcelRow?.outcome !== outcome) {
+      const now = new Date().toISOString()
+      const changes = {
+        outcome,
+        checked_at: outcome ? now : null,
+        checked_by: outcome ? staff.id : null,
+        updated_by: staff.id,
+        updated_at: now,
+      }
+      const res = parcelRow
+        ? await admin
+            .from('returned_parcel_checks')
+            .update(changes)
+            .eq('id', parcelRow.id)
+            .select('*')
+            .single()
+        : await admin
+            .from('returned_parcel_checks')
+            .insert({ order_id: data.orderId, kind: data.kind, ...changes })
+            .select('*')
+            .single()
+      if (res.error) throw res.error
+      savedParcel = res.data
+    }
+
+    await logStaffActivity(staff, 'returned_item.check', 'order', order.id, {
+      order_number: order.order_number,
+      kind: data.kind,
+      order_item_id: line.id,
+      product: line.variant_label_snapshot
+        ? `${line.product_name_snapshot} (${line.variant_label_snapshot})`
+        : line.product_name_snapshot,
+      outcome: data.outcome,
+      previous_outcome: existingRes.data?.outcome ?? null,
+      quantity_received: received,
+      quantity_missing: missing,
+      stock_change: stockChange,
+      ...(data.note ? { note: data.note } : {}),
+    })
+
+    const saved = checkByLine.get(line.id)
+    const names = await staffNames(admin, [
+      saved?.checked_by ?? null,
+      savedParcel?.checked_by ?? null,
+    ])
+    return {
+      item: saved ? toItemCheck(saved, names) : null,
+      parcelCheck: savedParcel ? toCheck(savedParcel, names) : null,
+      stockChange,
+      missingQuantity: missing,
+    }
+  })
+
+export type ScanReturnedParcelResult =
+  | {
+      status: 'found' | 'added'
+      parcelKey: string
+      orderNumber: string
+      /** Store-local day the parcel is listed under. */
+      dateKey: string
+    }
+  | { status: 'not_listed'; message: string }
+
+function ilikeExact(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`)
+}
+
+/**
+ * Staff scan a returned parcel's tracking number. A parcel already on the
+ * checklist is found (any day); a website (storefront / admin) order that
+ * isn't is added to today's list — without cancelling the order.
+ * Marketplace parcels appear once the platform marks them returned/failed.
+ */
+export const scanReturnedParcel = createServerFn({ method: 'POST' })
+  .validator(scanReturnedParcelSchema)
+  .handler(async ({ data }): Promise<ScanReturnedParcelResult> => {
+    const staff = await requireStaff([...MANAGE_ROLES])
+    const admin = getSupabaseAdminClient()
+    const tracking = data.trackingNumber
+    const pattern = ilikeExact(tracking)
+
+    const [shipmentsRes, returnsRes] = await Promise.all([
+      admin
+        .from('shipments')
+        .select('order_id, created_at')
+        .ilike('tracking_number', pattern)
+        .order('created_at', { ascending: false })
+        .limit(5),
+      admin
+        .from('returns')
+        .select('order_id, status, resolved_at')
+        .ilike('return_tracking_number', pattern)
+        .limit(20),
+    ])
+    if (shipmentsRes.error) throw shipmentsRes.error
+    if (returnsRes.error) throw returnsRes.error
+
+    async function orderNumberOf(orderId: string): Promise<string> {
+      const { data: o, error } = await admin
+        .from('orders')
+        .select('order_number')
+        .eq('id', orderId)
+        .maybeSingle()
+      if (error) throw error
+      return o?.order_number ?? 'This order'
+    }
+
+    // The buyer's own return waybill (TikTok Shop).
+    if (returnsRes.data.length > 0) {
+      const orderId = returnsRes.data[0].order_id
+      const done = returnsRes.data
+        .filter(
+          (r) =>
+            r.order_id === orderId &&
+            (r.status === 'refunded' || r.status === 'received') &&
+            r.resolved_at,
+        )
+        .map((r) => r.resolved_at as string)
+        .sort()
+      const orderNumber = await orderNumberOf(orderId)
+      if (done.length === 0) {
+        return {
+          status: 'not_listed',
+          message: `${orderNumber}: the platform hasn't completed this return yet, so it's still under Incoming Returns.`,
+        }
+      }
+      return {
+        status: 'found',
+        parcelKey: parcelKey('buyer_return', orderId),
+        orderNumber,
+        dateKey: storeLocalDateKey(done[0]),
+      }
+    }
+
+    const orderId = shipmentsRes.data[0]?.order_id
+    if (!orderId) {
+      return {
+        status: 'not_listed',
+        message: `No order has tracking number ${tracking}.`,
+      }
+    }
+    const [orderRes, scanRes, buyerReturnRes] = await Promise.all([
+      admin.from('orders').select(ORDER_COLUMNS).eq('id', orderId).single(),
+      admin
+        .from('returned_parcel_scans')
+        .select('scanned_at')
+        .eq('order_id', orderId)
+        .maybeSingle(),
+      admin
+        .from('returns')
+        .select('resolved_at')
+        .eq('order_id', orderId)
+        .in('status', ['refunded', 'received'])
+        .not('resolved_at', 'is', null)
+        .order('resolved_at', { ascending: true })
+        .limit(1),
+    ])
+    if (orderRes.error) throw orderRes.error
+    if (scanRes.error) throw scanRes.error
+    if (buyerReturnRes.error) throw buyerReturnRes.error
+    const order = orderRes.data as OrderRow
+
+    if (scanRes.data) {
+      return {
+        status: 'found',
+        parcelKey: parcelKey('rts', order.id),
+        orderNumber: order.order_number,
+        dateKey: storeLocalDateKey(scanRes.data.scanned_at),
+      }
+    }
+    if (isRtsOrder(order) && order.cancelled_at) {
+      return {
+        status: 'found',
+        parcelKey: parcelKey('rts', order.id),
+        orderNumber: order.order_number,
+        dateKey: storeLocalDateKey(order.cancelled_at),
+      }
+    }
+    const resolvedAt = buyerReturnRes.data[0]?.resolved_at
+    if (resolvedAt) {
+      return {
+        status: 'found',
+        parcelKey: parcelKey('buyer_return', order.id),
+        orderNumber: order.order_number,
+        dateKey: storeLocalDateKey(resolvedAt),
+      }
+    }
+    if (order.source !== 'storefront' && order.source !== 'admin') {
+      const channel = order.source === 'shopee' ? 'Shopee' : 'TikTok Shop'
+      return {
+        status: 'not_listed',
+        message: `${order.order_number} is a ${channel} order that ${channel} hasn't marked as returned or failed yet. It shows up here once it does.`,
+      }
+    }
+
+    const { data: scan, error: scanError } = await admin
+      .from('returned_parcel_scans')
+      .upsert(
+        { order_id: order.id, tracking_number: tracking, scanned_by: staff.id },
+        { onConflict: 'order_id', ignoreDuplicates: true },
+      )
+      .select('scanned_at')
+      .maybeSingle()
+    if (scanError) throw scanError
+    await logStaffActivity(staff, 'returned_parcel.scan', 'order', order.id, {
+      order_number: order.order_number,
+      tracking_number: tracking,
+    })
+    return {
+      status: 'added',
+      parcelKey: parcelKey('rts', order.id),
+      orderNumber: order.order_number,
+      dateKey: storeLocalDateKey(scan?.scanned_at ?? new Date().toISOString()),
+    }
   })

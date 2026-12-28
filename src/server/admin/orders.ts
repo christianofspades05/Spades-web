@@ -1803,6 +1803,34 @@ function sendOrderUpdatedEmail(
  * migrated it onto the real ('main') location, it's indistinguishable from
  * a normal line and the usual restock/release logic applies.
  */
+/** variant_id -> units the order's Returned Items checks put back in stock. */
+async function unitsRestockedByReturnedChecks(
+  admin: ReturnType<typeof getSupabaseAdminClient>,
+  orderId: string,
+): Promise<Map<string, number>> {
+  const { data, error } = await admin
+    .from('returned_item_checks')
+    .select('restocked_quantity, order_item:order_items(variant_id)')
+    .eq('order_id', orderId)
+    .eq('kind', 'rts')
+    .gt('restocked_quantity', 0)
+  // Before migration 0163 there's nothing to subtract.
+  if (error) return new Map()
+  const byVariant = new Map<string, number>()
+  for (const row of data as unknown as {
+    restocked_quantity: number
+    order_item: { variant_id: string | null } | null
+  }[]) {
+    const variantId = row.order_item?.variant_id
+    if (!variantId) continue
+    byVariant.set(
+      variantId,
+      (byVariant.get(variantId) ?? 0) + row.restocked_quantity,
+    )
+  }
+  return byVariant
+}
+
 async function restockCancelledOrder(
   admin: ReturnType<typeof getSupabaseAdminClient>,
   orderId: string,
@@ -1826,11 +1854,26 @@ async function restockCancelledOrder(
     quantity: number
     is_pre_order: boolean
   }[] = []
+  // Units staff already put back by checking them on Returns Management
+  // (a scanned website parcel, migration 0163) aren't restocked twice.
+  const alreadyBack = wasCommitted
+    ? await unitsRestockedByReturnedChecks(admin, orderId)
+    : new Map<string, number>()
   for (const item of items) {
     if (item.variant_id && !(item.stock_commit_failed && !hasShipped)) {
+      const back = Math.min(
+        item.quantity,
+        alreadyBack.get(item.variant_id) ?? 0,
+      )
+      if (back > 0)
+        alreadyBack.set(
+          item.variant_id,
+          (alreadyBack.get(item.variant_id) ?? 0) - back,
+        )
+      if (item.quantity - back <= 0) continue
       itemsWithVariant.push({
         variant_id: item.variant_id,
-        quantity: item.quantity,
+        quantity: item.quantity - back,
         is_pre_order: item.is_pre_order,
       })
     }

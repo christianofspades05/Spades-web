@@ -5,8 +5,10 @@ import {
   filterParcels,
   filterParcelsByKind,
   groupParcelsByDate,
+  isLegacyParcelCheck,
   isRtsOrder,
   matchesParcelSearch,
+  parcelOutcomeFromItems,
   shiftDateKey,
   summarizeParcels,
 } from './returned-items'
@@ -17,6 +19,7 @@ import type {
 } from './returned-items'
 import {
   getReturnedItemsSchema,
+  setReturnedItemCheckSchema,
   setReturnedParcelCheckSchema,
 } from '#/lib/validation/admin/returned-items'
 
@@ -39,6 +42,7 @@ function parcel(
     dateKey: '2026-12-26',
     valueCents: 1000,
     check: null,
+    scanned: false,
     ...overrides,
   }
 }
@@ -232,6 +236,7 @@ describe('buildBuyerReturnParts', () => {
         variant: 'M',
         quantity: 1,
         missingQuantity: 0,
+        check: null,
       },
       {
         orderItemId: 'l2',
@@ -239,6 +244,7 @@ describe('buildBuyerReturnParts', () => {
         variant: 'L',
         quantity: 2,
         missingQuantity: 1,
+        check: null,
       },
       {
         orderItemId: null,
@@ -246,6 +252,7 @@ describe('buildBuyerReturnParts', () => {
         variant: null,
         quantity: 1,
         missingQuantity: 0,
+        check: null,
       },
     ])
   })
@@ -364,6 +371,7 @@ describe('search and type filter', () => {
         variant: 'XL',
         quantity: 1,
         missingQuantity: 0,
+        check: null,
       },
     ],
     check: {
@@ -402,5 +410,90 @@ describe('search and type filter', () => {
     expect(filterParcelsByKind(list, 'buyer_return').map((x) => x.key)).toEqual(
       ['b'],
     )
+  })
+})
+
+describe('per-item checks', () => {
+  const received = { outcome: 'received' as const }
+  it('is open until every matched item is checked', () => {
+    expect(
+      parcelOutcomeFromItems([
+        { orderItemId: 'a', check: received },
+        { orderItemId: 'b', check: null },
+      ]),
+    ).toBeNull()
+    expect(parcelOutcomeFromItems([])).toBeNull()
+  })
+  it('takes the worst item outcome, ignoring unmatched rows', () => {
+    expect(
+      parcelOutcomeFromItems([
+        { orderItemId: 'a', check: received },
+        { orderItemId: null, check: null },
+      ]),
+    ).toBe('received')
+    expect(
+      parcelOutcomeFromItems([
+        { orderItemId: 'a', check: received },
+        { orderItemId: 'b', check: { outcome: 'missing' } },
+      ]),
+    ).toBe('missing_items')
+    expect(
+      parcelOutcomeFromItems([
+        { orderItemId: 'a', check: { outcome: 'wrong' } },
+        { orderItemId: 'b', check: { outcome: 'missing' } },
+      ]),
+    ).toBe('wrong_items')
+  })
+  it('spots parcels ticked as a whole before per-item checks', () => {
+    const items = [
+      {
+        orderItemId: 'a',
+        name: 'Tee',
+        variant: null,
+        quantity: 1,
+        missingQuantity: 0,
+        check: null,
+      },
+    ]
+    const old = {
+      outcome: 'received' as const,
+      note: null,
+      checkedAt: null,
+      checkedByName: null,
+    }
+    expect(isLegacyParcelCheck({ items, check: old })).toBe(true)
+    expect(
+      isLegacyParcelCheck({ items, check: { ...old, outcome: 'no_parcel' } }),
+    ).toBe(false)
+    expect(isLegacyParcelCheck({ items, check: null })).toBe(false)
+  })
+  it('validates an item check', () => {
+    const base = {
+      orderId: '11111111-1111-4111-8111-111111111111',
+      kind: 'rts' as const,
+      orderItemId: '22222222-2222-4222-8222-222222222222',
+    }
+    expect(
+      setReturnedItemCheckSchema.safeParse({ ...base, outcome: 'received' })
+        .success,
+    ).toBe(true)
+    expect(
+      setReturnedItemCheckSchema.safeParse({ ...base, outcome: 'missing' })
+        .success,
+    ).toBe(false)
+    expect(
+      setReturnedItemCheckSchema.safeParse({ ...base, outcome: 'wrong' })
+        .success,
+    ).toBe(false)
+    expect(
+      setReturnedItemCheckSchema.safeParse({
+        ...base,
+        outcome: 'received',
+        quantityMissing: 1,
+      }).success,
+    ).toBe(false)
+    expect(
+      setReturnedItemCheckSchema.safeParse({ ...base, outcome: null }).success,
+    ).toBe(true)
   })
 })

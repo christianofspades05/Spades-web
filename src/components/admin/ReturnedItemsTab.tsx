@@ -9,19 +9,25 @@ import {
   filterParcelsByKind,
   groupParcelsByDate,
   isIssueOutcome,
+  isLegacyParcelCheck,
   isParcelSettled,
   matchesParcelSearch,
+  parcelOutcomeFromItems,
   shiftDateKey,
   summarizeParcels,
 } from '#/lib/admin/returned-items'
 import type {
+  ReturnedItemOutcome,
   ReturnedItemsFilter,
   ReturnedParcel,
+  ReturnedParcelItem,
   ReturnedParcelKindFilter,
   ReturnedParcelOutcome,
 } from '#/lib/admin/returned-items'
 import {
   getReturnedItems,
+  scanReturnedParcel,
+  setReturnedItemCheck,
   setReturnedParcelCheck,
 } from '#/server/admin/returned-items'
 import type { OrderSource } from '#/types/entities'
@@ -79,6 +85,14 @@ export function ReturnedItemsTab({
   const [checksAvailable, setChecksAvailable] = useState(true)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
+  const [scanValue, setScanValue] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [scanMessage, setScanMessage] = useState<{
+    tone: 'ok' | 'warn'
+    text: string
+  } | null>(null)
+  const scanInput = useRef<HTMLInputElement>(null)
   const requestId = useRef(0)
 
   const today = todayKey()
@@ -106,7 +120,43 @@ export function ReturnedItemsTab({
         if (id === requestId.current) setLoading(false)
       })
     // range is derived from from/to only.
-  }, [range.from, range.to])
+  }, [range.from, range.to, reload])
+
+  async function submitScan() {
+    const value = scanValue.trim()
+    if (!value || scanning) return
+    setScanning(true)
+    setScanMessage(null)
+    try {
+      const result = await scanReturnedParcel({
+        data: { trackingNumber: value },
+      })
+      if (result.status === 'not_listed') {
+        setScanMessage({ tone: 'warn', text: result.message })
+      } else {
+        // Show that parcel's day, narrowed to it, ready to check.
+        setMode('day')
+        setDate(result.dateKey)
+        setKind('all')
+        setFilter('all')
+        setSearch(result.orderNumber)
+        setReload((n) => n + 1)
+        setScanMessage({
+          tone: 'ok',
+          text:
+            result.status === 'added'
+              ? `Added ${result.orderNumber} to today's list. Check each item below.`
+              : `${result.orderNumber} is on the ${formatDay(result.dateKey)} list.`,
+        })
+      }
+      setScanValue('')
+    } catch (err) {
+      setScanMessage({ tone: 'warn', text: errorMessage(err) })
+    } finally {
+      setScanning(false)
+      scanInput.current?.focus()
+    }
+  }
 
   // While another day loads, show nothing rather than the previous day's
   // parcels under the new date.
@@ -132,8 +182,7 @@ export function ReturnedItemsTab({
 
   function updateParcel(
     key: string,
-    patch: Pick<ReturnedParcel, 'check'> &
-      Partial<Pick<ReturnedParcel, 'items'>>,
+    patch: Partial<Pick<ReturnedParcel, 'check' | 'items'>>,
   ) {
     setParcels((prev) =>
       prev.map((p) => (p.key === key ? { ...p, ...patch } : p)),
@@ -143,21 +192,69 @@ export function ReturnedItemsTab({
   return (
     <div>
       <p className="mb-4 text-sm text-neutral-500">
-        Every parcel a channel says came back to us on a day: TikTok Shop and
-        Shopee returns the platform completed, plus failed deliveries (Online
-        Store failed-delivery cancels and TikTok "Package delivery failed").
-        Tick <span className="font-medium text-neutral-700">Received</span> as
-        you unpack each one, or mark{' '}
-        <span className="font-medium text-neutral-700">Missing items</span> /{' '}
-        <span className="font-medium text-neutral-700">Different items</span> if
-        it isn't right. Anything left unchecked stays on the Missing list to
-        follow up with the courier or platform.
+        Every parcel that came back on a day: TikTok Shop and Shopee returns the
+        platform completed, failed deliveries, and Online Store parcels you scan
+        in below. Tick each item as you unpack it: it goes straight back into
+        stock. Use <span className="font-medium text-neutral-700">Missing</span>{' '}
+        or <span className="font-medium text-neutral-700">Different</span> on an
+        item that isn't right. Parcels with unchecked items stay on the Missing
+        list to follow up with the courier or platform.
       </p>
+
+      <form
+        className="mb-4 rounded-lg border border-neutral-200 bg-white p-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submitScan()
+        }}
+      >
+        <label
+          htmlFor="returned-scan"
+          className="text-xs font-medium text-neutral-700"
+        >
+          Scan a returned parcel's tracking number
+        </label>
+        <div className="mt-1.5 flex gap-2">
+          <input
+            id="returned-scan"
+            ref={scanInput}
+            value={scanValue}
+            onChange={(e) => setScanValue(e.target.value)}
+            placeholder="e.g. JT0029371439390"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            enterKeyHint="go"
+            className={`${inputClassName} h-11 min-w-0 flex-1 font-mono`}
+          />
+          <button
+            type="submit"
+            disabled={scanning || !scanValue.trim() || !checksAvailable}
+            className="h-11 shrink-0 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {scanning ? 'Finding…' : 'Find'}
+          </button>
+        </div>
+        <p className="mt-1 text-[11px] text-neutral-500">
+          Finds the parcel on any day. An Online Store order not listed yet is
+          added to today's list (the order itself isn't cancelled).
+        </p>
+        {scanMessage && (
+          <p
+            role="status"
+            className={`mt-1.5 text-sm ${
+              scanMessage.tone === 'ok' ? 'text-emerald-700' : 'text-amber-700'
+            }`}
+          >
+            {scanMessage.text}
+          </p>
+        )}
+      </form>
 
       {!checksAvailable && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Ticks can't be saved yet: the database update for this checklist
-          (migration 0159) hasn't been applied.
+          (migration 0163) hasn't been applied.
         </div>
       )}
 
@@ -419,13 +516,17 @@ export function ReturnedItemsTab({
 }
 
 const OUTCOME_LABELS: Record<ReturnedParcelOutcome, string> = {
-  received: 'Received',
+  received: 'All received',
   missing_items: 'Missing items',
   wrong_items: 'Different items',
   no_parcel: 'No parcel expected',
 }
 
-type Panel = 'note' | 'missing' | 'wrong' | null
+type ItemChange = {
+  outcome: ReturnedItemOutcome | null
+  quantityMissing?: number
+  note?: string | null
+}
 
 function ParcelRow({
   parcel,
@@ -436,38 +537,27 @@ function ParcelRow({
   disabled: boolean
   onSaved: (
     key: string,
-    patch: Pick<ReturnedParcel, 'check'> &
-      Partial<Pick<ReturnedParcel, 'items'>>,
+    patch: Partial<Pick<ReturnedParcel, 'check' | 'items'>>,
   ) => void
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [panel, setPanel] = useState<Panel>(null)
+  const [noteOpen, setNoteOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState(parcel.check?.note ?? '')
-  const [missingDraft, setMissingDraft] = useState<Record<number, number>>({})
-  const settled = isParcelSettled(parcel)
   const outcome = parcel.check?.outcome ?? null
   const issue = isIssueOutcome(outcome)
-  const matchedItems = parcel.items.filter((i) => i.orderItemId)
+  const noParcel = outcome === 'no_parcel'
+  const legacy = isLegacyParcelCheck(parcel)
+  const matched = parcel.items.filter((i) => i.orderItemId)
+  const checkedCount = matched.filter((i) => i.check).length
 
-  async function save(change: {
+  async function saveParcel(change: {
     outcome?: ReturnedParcelOutcome | null
     note?: string | null
-    missingItems?: { orderItemId: string; quantityMissing: number }[]
   }) {
     const previous = parcel.check
-    const previousItems = parcel.items
     setSaving(true)
     setError(null)
-    // Optimistic: staff tick quickly while unpacking.
-    const nextItems = change.missingItems
-      ? parcel.items.map((item) => {
-          const m = change.missingItems?.find(
-            (x) => x.orderItemId === item.orderItemId,
-          )
-          return m ? { ...item, missingQuantity: m.quantityMissing } : item
-        })
-      : undefined
     onSaved(parcel.key, {
       check: {
         outcome: change.outcome !== undefined ? change.outcome : outcome,
@@ -478,7 +568,6 @@ function ParcelRow({
         checkedAt: previous?.checkedAt ?? null,
         checkedByName: previous?.checkedByName ?? null,
       },
-      ...(nextItems ? { items: nextItems } : {}),
     })
     try {
       const saved = await setReturnedParcelCheck({
@@ -487,7 +576,7 @@ function ParcelRow({
       onSaved(parcel.key, { check: saved })
       return true
     } catch (err) {
-      onSaved(parcel.key, { check: previous, items: previousItems })
+      onSaved(parcel.key, { check: previous })
       setError(errorMessage(err))
       return false
     } finally {
@@ -495,59 +584,87 @@ function ParcelRow({
     }
   }
 
-  function openPanel(next: Panel) {
+  async function saveItem(index: number, change: ItemChange) {
+    const item = parcel.items[index]
+    if (!item.orderItemId) return false
+    const previousItems = parcel.items
+    const previousCheck = parcel.check
+    setSaving(true)
     setError(null)
-    setNoteDraft(parcel.check?.note ?? '')
-    if (next === 'missing') {
-      const draft: Record<number, number> = {}
-      parcel.items.forEach((item, i) => {
-        if (item.orderItemId) draft[i] = item.missingQuantity
-      })
-      setMissingDraft(draft)
-    }
-    setPanel(next)
-  }
-
-  async function saveMissing() {
-    const missingItems = parcel.items.flatMap((item, i) =>
-      item.orderItemId
-        ? [
-            {
-              orderItemId: item.orderItemId,
-              quantityMissing: missingDraft[i] ?? 0,
-            },
-          ]
-        : [],
+    // Optimistic: staff tick quickly while unpacking.
+    const optimisticItems = parcel.items.map((it, i) =>
+      i === index
+        ? {
+            ...it,
+            check: change.outcome
+              ? {
+                  outcome: change.outcome,
+                  quantityReceived:
+                    change.outcome === 'received'
+                      ? it.quantity
+                      : change.outcome === 'missing'
+                        ? it.quantity - (change.quantityMissing ?? 0)
+                        : 0,
+                  restockedQuantity: it.check?.restockedQuantity ?? 0,
+                  note: change.note ?? null,
+                  checkedAt: it.check?.checkedAt ?? new Date().toISOString(),
+                  checkedByName: it.check?.checkedByName ?? null,
+                }
+              : null,
+          }
+        : it,
     )
-    if (!missingItems.some((m) => m.quantityMissing > 0)) {
-      setError('Enter how many units are missing')
-      return
-    }
-    const ok = await save({
-      outcome: 'missing_items',
-      missingItems,
-      ...(noteDraft.trim() !== (parcel.check?.note ?? '')
-        ? { note: noteDraft }
-        : {}),
+    const optimisticOutcome = noParcel
+      ? outcome
+      : parcelOutcomeFromItems(optimisticItems)
+    onSaved(parcel.key, {
+      items: optimisticItems,
+      check: {
+        outcome: optimisticOutcome,
+        note: previousCheck?.note ?? null,
+        checkedAt: previousCheck?.checkedAt ?? null,
+        checkedByName: previousCheck?.checkedByName ?? null,
+      },
     })
-    if (ok) setPanel(null)
-  }
-
-  async function saveWrong() {
-    if (!noteDraft.trim()) {
-      setError('Say what came back instead')
-      return
+    try {
+      const result = await setReturnedItemCheck({
+        data: {
+          orderId: parcel.orderId,
+          kind: parcel.kind,
+          orderItemId: item.orderItemId,
+          ...change,
+        },
+      })
+      const resetsMissing =
+        change.outcome === 'missing' || item.check?.outcome === 'missing'
+      onSaved(parcel.key, {
+        items: optimisticItems.map((it, i) =>
+          i === index
+            ? {
+                ...it,
+                check: result.item,
+                ...(resetsMissing
+                  ? { missingQuantity: result.missingQuantity }
+                  : {}),
+              }
+            : it,
+        ),
+        check: result.parcelCheck,
+      })
+      return true
+    } catch (err) {
+      onSaved(parcel.key, { items: previousItems, check: previousCheck })
+      setError(errorMessage(err))
+      return false
+    } finally {
+      setSaving(false)
     }
-    const ok = await save({ outcome: 'wrong_items', note: noteDraft })
-    if (ok) setPanel(null)
   }
 
-  const chipClass = (active: boolean, tone: 'neutral' | 'issue') =>
+  const chipClass = (active: boolean) =>
     `rounded-md border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${
       active
-        ? tone === 'issue'
-          ? 'border-amber-600 bg-amber-600 text-white'
-          : 'border-neutral-900 bg-neutral-900 text-white'
+        ? 'border-neutral-900 bg-neutral-900 text-white'
         : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50'
     }`
 
@@ -559,349 +676,425 @@ function ParcelRow({
             ? 'border-emerald-200 bg-emerald-50/40'
             : issue
               ? 'border-amber-200 bg-amber-50/40'
-              : outcome === 'no_parcel'
+              : noParcel
                 ? 'bg-neutral-50'
                 : ''
         }`}
       >
-        <div className="flex gap-3">
-          <label
-            className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border-2 ${
-              outcome === 'received'
-                ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-neutral-300 bg-white'
-            } ${disabled || saving ? 'cursor-not-allowed opacity-60' : ''}`}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Link
+            to="/admin/orders/$orderId"
+            params={{ orderId: parcel.orderId }}
+            className="font-semibold text-neutral-900 hover:underline"
           >
-            <input
-              type="checkbox"
-              className="sr-only"
-              aria-label={`Received ${parcel.orderNumber}`}
-              checked={outcome === 'received'}
-              disabled={disabled || saving}
-              onChange={(e) => {
-                setPanel(null)
-                void save({ outcome: e.target.checked ? 'received' : null })
-              }}
-            />
-            {outcome === 'received' && (
-              <svg viewBox="0 0 20 20" className="h-6 w-6" aria-hidden="true">
-                <path
-                  d="M4 10.5l4 4 8-9"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            )}
-            {issue && (
-              <span className="text-lg font-bold text-amber-600" aria-hidden>
-                !
-              </span>
-            )}
-          </label>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link
-                to="/admin/orders/$orderId"
-                params={{ orderId: parcel.orderId }}
-                className="font-semibold text-neutral-900 hover:underline"
-              >
-                {parcel.orderNumber}
-              </Link>
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
-                {SOURCE_LABELS[parcel.source]}
-              </span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  parcel.kind === 'rts'
-                    ? 'bg-orange-50 text-orange-700'
-                    : 'bg-purple-50 text-purple-700'
-                }`}
-              >
-                {parcel.kind === 'rts' ? 'Failed delivery' : 'Buyer return'}
-              </span>
-              <span className="ml-auto text-sm font-medium text-neutral-900">
-                {formatCentsAsPHP(parcel.valueCents)}
-              </span>
-            </div>
-
-            <p className="mt-0.5 truncate text-sm text-neutral-600">
-              {parcel.customerName}
-            </p>
-
-            <ul className="mt-1.5 space-y-0.5 text-sm text-neutral-800">
-              {parcel.items.map((item, i) => (
-                <li key={i} className="flex gap-1.5">
-                  <span className="shrink-0 font-medium">{item.quantity}×</span>
-                  <span className="min-w-0">
-                    {item.name}
-                    {item.variant && (
-                      <span className="text-neutral-500">
-                        {' '}
-                        · {item.variant}
-                      </span>
-                    )}
-                    {item.missingQuantity > 0 && (
-                      <span className="ml-1 rounded bg-red-50 px-1 text-xs text-red-700">
-                        {item.missingQuantity} recorded missing
-                      </span>
-                    )}
-                  </span>
-                </li>
-              ))}
-              {parcel.items.length === 0 && (
-                <li className="text-neutral-400">No items on this order</li>
-              )}
-            </ul>
-
-            <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 text-xs text-neutral-500 sm:grid-cols-3">
-              {parcel.returnTrackingNumber && (
-                <div className="min-w-0 sm:col-span-3">
-                  <dt className="inline">Return tracking: </dt>
-                  <dd className="inline font-mono break-all text-neutral-900 select-all">
-                    {parcel.returnTrackingNumber}
-                  </dd>
-                  {parcel.returnCarrier && (
-                    <span> ({parcel.returnCarrier})</span>
-                  )}
-                </div>
-              )}
-              <div className="min-w-0">
-                <dt className="inline">
-                  {parcel.returnTrackingNumber ? 'Original: ' : 'Tracking: '}
-                </dt>
-                <dd className="inline font-mono break-all text-neutral-700 select-all">
-                  {parcel.trackingNumber ?? '—'}
-                </dd>
-                {parcel.carrier && parcel.trackingNumber && (
-                  <span> ({parcel.carrier})</span>
-                )}
-                {parcel.kind === 'buyer_return' &&
-                  parcel.trackingNumber &&
-                  !parcel.returnTrackingNumber && <span> · outbound</span>}
-              </div>
-              <div className="min-w-0 truncate">
-                <dt className="inline">Reason: </dt>
-                <dd className="inline text-neutral-700">{parcel.reason}</dd>
-              </div>
-              <div>
-                <dt className="inline">
-                  {parcel.kind === 'rts' ? 'Marked failed: ' : 'Completed: '}
-                </dt>
-                <dd className="inline text-neutral-700">
-                  {formatTime(parcel.returnedAt)}
-                </dd>
-              </div>
-            </dl>
-
-            {settled && parcel.check?.checkedAt && (
-              <p
-                className={`mt-1.5 text-xs ${
-                  issue ? 'text-amber-700' : 'text-emerald-700'
-                }`}
-              >
-                {OUTCOME_LABELS[outcome ?? 'received']}
-                {parcel.check.checkedByName
-                  ? ` by ${parcel.check.checkedByName}`
-                  : ''}{' '}
-                · {formatTime(parcel.check.checkedAt)}
-              </p>
-            )}
-
-            {panel === null && parcel.check?.note && (
-              <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-sm whitespace-pre-wrap text-amber-900">
-                {parcel.check.note}
-              </p>
-            )}
-
-            {panel === 'note' && (
-              <div className="mt-2">
-                <textarea
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  maxLength={1000}
-                  rows={2}
-                  placeholder="e.g. box torn, courier says still in transit"
-                  aria-label={`Note for ${parcel.orderNumber}`}
-                  className={`${inputClassName} w-full`}
-                  autoFocus
-                />
-                <PanelButtons
-                  saving={saving}
-                  label="Save note"
-                  onSave={async () => {
-                    const ok = await save({ note: noteDraft })
-                    if (ok) setPanel(null)
-                  }}
-                  onCancel={() => setPanel(null)}
-                />
-              </div>
-            )}
-
-            {panel === 'missing' && (
-              <div className="mt-2 rounded-lg border border-amber-200 bg-white p-2.5">
-                <p className="text-xs font-medium text-neutral-700">
-                  How many of each are missing from the parcel?
-                </p>
-                <ul className="mt-2 space-y-2">
-                  {parcel.items.map((item, i) => (
-                    <li
-                      key={i}
-                      className="flex items-center justify-between gap-2 text-sm"
-                    >
-                      <span className="min-w-0 text-neutral-800">
-                        {item.name}
-                        {item.variant && (
-                          <span className="text-neutral-500">
-                            {' '}
-                            · {item.variant}
-                          </span>
-                        )}
-                      </span>
-                      {item.orderItemId ? (
-                        <span className="flex shrink-0 items-center gap-1">
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            max={item.quantity}
-                            aria-label={`Missing ${item.name}${
-                              item.variant ? ` ${item.variant}` : ''
-                            }`}
-                            value={missingDraft[i] ?? 0}
-                            onChange={(e) => {
-                              const n = Math.max(
-                                0,
-                                Math.min(
-                                  item.quantity,
-                                  Math.floor(Number(e.target.value) || 0),
-                                ),
-                              )
-                              setMissingDraft((d) => ({ ...d, [i]: n }))
-                            }}
-                            className={`${inputClassName} h-10 w-16 text-center`}
-                          />
-                          <span className="text-xs text-neutral-500">
-                            of {item.quantity}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="shrink-0 text-xs text-neutral-400">
-                          Open the order
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <textarea
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  maxLength={1000}
-                  rows={2}
-                  placeholder="Note (optional)"
-                  aria-label={`Note for ${parcel.orderNumber}`}
-                  className={`${inputClassName} mt-2 w-full`}
-                />
-                <PanelButtons
-                  saving={saving}
-                  label="Save missing items"
-                  onSave={() => void saveMissing()}
-                  onCancel={() => setPanel(null)}
-                />
-              </div>
-            )}
-
-            {panel === 'wrong' && (
-              <div className="mt-2 rounded-lg border border-amber-200 bg-white p-2.5">
-                <textarea
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  maxLength={1000}
-                  rows={2}
-                  placeholder="What came back instead? e.g. black M, not white L"
-                  aria-label={`What came back instead for ${parcel.orderNumber}`}
-                  className={`${inputClassName} w-full`}
-                  autoFocus
-                />
-                <PanelButtons
-                  saving={saving}
-                  label="Save different items"
-                  onSave={() => void saveWrong()}
-                  onCancel={() => setPanel(null)}
-                />
-              </div>
-            )}
-
-            {panel === null && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={disabled || saving || matchedItems.length === 0}
-                  aria-pressed={outcome === 'missing_items'}
-                  title={
-                    matchedItems.length === 0
-                      ? 'No matched order lines: record it on the order page'
-                      : 'Parcel arrived with some units missing'
-                  }
-                  onClick={() => openPanel('missing')}
-                  className={chipClass(outcome === 'missing_items', 'issue')}
-                >
-                  Missing items
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled || saving}
-                  aria-pressed={outcome === 'wrong_items'}
-                  title="Parcel arrived with different items than were sold"
-                  onClick={() => openPanel('wrong')}
-                  className={chipClass(outcome === 'wrong_items', 'issue')}
-                >
-                  Different items
-                </button>
-                {parcel.kind === 'buyer_return' && (
-                  <button
-                    type="button"
-                    disabled={disabled || saving}
-                    aria-pressed={outcome === 'no_parcel'}
-                    title="Refund-only: the buyer never shipped anything back"
-                    onClick={() =>
-                      void save({
-                        outcome: outcome === 'no_parcel' ? null : 'no_parcel',
-                      })
-                    }
-                    className={chipClass(outcome === 'no_parcel', 'neutral')}
-                  >
-                    No parcel (refund only)
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => openPanel('note')}
-                  className={chipClass(false, 'neutral')}
-                >
-                  {parcel.check?.note ? 'Edit note' : 'Add note'}
-                </button>
-                {issue && (
-                  <button
-                    type="button"
-                    disabled={disabled || saving}
-                    onClick={() => void save({ outcome: null })}
-                    className="px-1 text-xs font-medium text-neutral-500 underline-offset-2 hover:underline disabled:opacity-50"
-                  >
-                    Undo
-                  </button>
-                )}
-              </div>
-            )}
-
-            {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
-          </div>
+            {parcel.orderNumber}
+          </Link>
+          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+            {SOURCE_LABELS[parcel.source]}
+          </span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              parcel.scanned
+                ? 'bg-sky-50 text-sky-700'
+                : parcel.kind === 'rts'
+                  ? 'bg-orange-50 text-orange-700'
+                  : 'bg-purple-50 text-purple-700'
+            }`}
+          >
+            {parcel.scanned
+              ? 'Scanned in'
+              : parcel.kind === 'rts'
+                ? 'Failed delivery'
+                : 'Buyer return'}
+          </span>
+          {!noParcel && matched.length > 0 && !legacy && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                outcome === 'received'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : issue
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-neutral-100 text-neutral-600'
+              }`}
+            >
+              {checkedCount}/{matched.length} checked
+            </span>
+          )}
+          <span className="ml-auto text-sm font-medium text-neutral-900">
+            {formatCentsAsPHP(parcel.valueCents)}
+          </span>
         </div>
+
+        <p className="mt-0.5 truncate text-sm text-neutral-600">
+          {parcel.customerName}
+        </p>
+
+        <ul className="mt-2 divide-y divide-neutral-100 rounded-lg border border-neutral-200 bg-white">
+          {parcel.items.map((item, i) => (
+            <ItemRow
+              key={item.orderItemId ?? `unmatched-${i}`}
+              item={item}
+              orderNumber={parcel.orderNumber}
+              disabled={disabled || saving || noParcel}
+              onSave={(change) => saveItem(i, change)}
+            />
+          ))}
+          {parcel.items.length === 0 && (
+            <li className="px-3 py-2 text-sm text-neutral-400">
+              No items on this order
+            </li>
+          )}
+        </ul>
+
+        <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 text-xs text-neutral-500 sm:grid-cols-3">
+          {parcel.returnTrackingNumber && (
+            <div className="min-w-0 sm:col-span-3">
+              <dt className="inline">Return tracking: </dt>
+              <dd className="inline font-mono break-all text-neutral-900 select-all">
+                {parcel.returnTrackingNumber}
+              </dd>
+              {parcel.returnCarrier && <span> ({parcel.returnCarrier})</span>}
+            </div>
+          )}
+          <div className="min-w-0">
+            <dt className="inline">
+              {parcel.returnTrackingNumber ? 'Original: ' : 'Tracking: '}
+            </dt>
+            <dd className="inline font-mono break-all text-neutral-700 select-all">
+              {parcel.trackingNumber ?? '—'}
+            </dd>
+            {parcel.carrier && parcel.trackingNumber && (
+              <span> ({parcel.carrier})</span>
+            )}
+            {parcel.kind === 'buyer_return' &&
+              parcel.trackingNumber &&
+              !parcel.returnTrackingNumber && <span> · outbound</span>}
+          </div>
+          <div className="min-w-0 truncate">
+            <dt className="inline">Reason: </dt>
+            <dd className="inline text-neutral-700">{parcel.reason}</dd>
+          </div>
+          <div>
+            <dt className="inline">
+              {parcel.scanned
+                ? 'Scanned: '
+                : parcel.kind === 'rts'
+                  ? 'Marked failed: '
+                  : 'Completed: '}
+            </dt>
+            <dd className="inline text-neutral-700">
+              {formatTime(parcel.returnedAt)}
+            </dd>
+          </div>
+        </dl>
+
+        {isParcelSettled(parcel) && parcel.check?.checkedAt && (
+          <p
+            className={`mt-1.5 text-xs ${
+              issue ? 'text-amber-700' : 'text-emerald-700'
+            }`}
+          >
+            {legacy
+              ? 'Ticked as a whole parcel (no stock change)'
+              : OUTCOME_LABELS[outcome ?? 'received']}
+            {parcel.check.checkedByName
+              ? ` by ${parcel.check.checkedByName}`
+              : ''}{' '}
+            · {formatTime(parcel.check.checkedAt)}
+          </p>
+        )}
+
+        {!noteOpen && parcel.check?.note && (
+          <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-sm whitespace-pre-wrap text-amber-900">
+            {parcel.check.note}
+          </p>
+        )}
+
+        {noteOpen ? (
+          <div className="mt-2">
+            <textarea
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              maxLength={1000}
+              rows={2}
+              placeholder="e.g. box torn, courier says still in transit"
+              aria-label={`Note for ${parcel.orderNumber}`}
+              className={`${inputClassName} w-full`}
+              autoFocus
+            />
+            <PanelButtons
+              saving={saving}
+              label="Save note"
+              onSave={async () => {
+                const ok = await saveParcel({ note: noteDraft })
+                if (ok) setNoteOpen(false)
+              }}
+              onCancel={() => setNoteOpen(false)}
+            />
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {parcel.kind === 'buyer_return' && (
+              <button
+                type="button"
+                disabled={disabled || saving || (checkedCount > 0 && !noParcel)}
+                aria-pressed={noParcel}
+                title={
+                  checkedCount > 0 && !noParcel
+                    ? 'Items are already checked on this parcel'
+                    : 'Refund-only: the buyer never shipped anything back'
+                }
+                onClick={() =>
+                  void saveParcel({ outcome: noParcel ? null : 'no_parcel' })
+                }
+                className={chipClass(noParcel)}
+              >
+                No parcel (refund only)
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                setError(null)
+                setNoteDraft(parcel.check?.note ?? '')
+                setNoteOpen(true)
+              }}
+              className={chipClass(false)}
+            >
+              {parcel.check?.note ? 'Edit note' : 'Add note'}
+            </button>
+          </div>
+        )}
+
+        {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
       </Card>
+    </li>
+  )
+}
+
+function itemLabel(item: Pick<ReturnedParcelItem, 'name' | 'variant'>) {
+  return item.variant ? `${item.name} ${item.variant}` : item.name
+}
+
+function ItemRow({
+  item,
+  orderNumber,
+  disabled,
+  onSave,
+}: {
+  item: ReturnedParcelItem
+  orderNumber: string
+  disabled: boolean
+  onSave: (change: ItemChange) => Promise<boolean>
+}) {
+  const [panel, setPanel] = useState<'missing' | 'wrong' | null>(null)
+  const [missingDraft, setMissingDraft] = useState(item.quantity)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [hint, setHint] = useState<string | null>(null)
+  const check = item.check
+  const received = check?.outcome === 'received'
+  const canCheck = !!item.orderItemId && !disabled
+
+  function open(next: 'missing' | 'wrong') {
+    setMissingDraft(
+      check?.outcome === 'missing'
+        ? item.quantity - check.quantityReceived
+        : item.quantity,
+    )
+    setNoteDraft(check?.outcome === next ? (check.note ?? '') : '')
+    setHint(null)
+    setPanel(next)
+  }
+
+  return (
+    <li
+      className={`px-2.5 py-2 ${
+        received ? 'bg-emerald-50/60' : check ? 'bg-amber-50/60' : ''
+      }`}
+    >
+      <div className="flex items-start gap-2.5">
+        <label
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 ${
+            received
+              ? 'border-emerald-600 bg-emerald-600 text-white'
+              : check
+                ? 'border-amber-500 bg-amber-500 text-white'
+                : 'border-neutral-300 bg-white'
+          } ${canCheck ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+        >
+          <input
+            type="checkbox"
+            className="sr-only"
+            aria-label={`Received ${itemLabel(item)} for ${orderNumber}`}
+            checked={received}
+            disabled={!canCheck}
+            onChange={(e) => {
+              setPanel(null)
+              void onSave({ outcome: e.target.checked ? 'received' : null })
+            }}
+          />
+          {received && (
+            <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden="true">
+              <path
+                d="M4 10.5l4 4 8-9"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+          {check && !received && (
+            <span className="text-base font-bold" aria-hidden>
+              !
+            </span>
+          )}
+        </label>
+
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-neutral-800">
+            <span className="font-medium">{item.quantity}×</span> {item.name}
+            {item.variant && (
+              <span className="text-neutral-500"> · {item.variant}</span>
+            )}
+          </p>
+          {check ? (
+            <p
+              className={`text-xs ${
+                received ? 'text-emerald-700' : 'text-amber-700'
+              }`}
+            >
+              {check.outcome === 'received'
+                ? 'Received'
+                : check.outcome === 'missing'
+                  ? `${item.quantity - check.quantityReceived} missing`
+                  : `Different item: ${check.note ?? ''}`}
+              {check.restockedQuantity > 0
+                ? ` · ${check.restockedQuantity} back in stock`
+                : check.quantityReceived > 0
+                  ? ' · already in stock'
+                  : ''}
+              {check.checkedByName ? ` · ${check.checkedByName}` : ''} ·{' '}
+              {formatTime(check.checkedAt)}
+            </p>
+          ) : item.missingQuantity > 0 ? (
+            <p className="text-xs text-red-700">
+              {item.missingQuantity} recorded missing
+            </p>
+          ) : !item.orderItemId ? (
+            <p className="text-xs text-neutral-400">
+              Not linked to an order line: check it on the order page
+            </p>
+          ) : null}
+
+          {panel === 'missing' && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              {item.quantity > 1 && (
+                <span className="flex items-center gap-1 text-xs text-neutral-600">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={item.quantity}
+                    aria-label={`Missing ${itemLabel(item)}`}
+                    value={missingDraft}
+                    onChange={(e) =>
+                      setMissingDraft(
+                        Math.max(
+                          1,
+                          Math.min(
+                            item.quantity,
+                            Math.floor(Number(e.target.value) || 1),
+                          ),
+                        ),
+                      )
+                    }
+                    className={`${inputClassName} h-9 w-16 text-center`}
+                  />
+                  of {item.quantity} missing
+                </span>
+              )}
+              <PanelButtons
+                saving={disabled}
+                label={item.quantity > 1 ? 'Save' : 'Mark missing'}
+                onSave={async () => {
+                  const ok = await onSave({
+                    outcome: 'missing',
+                    quantityMissing: missingDraft,
+                  })
+                  if (ok) setPanel(null)
+                }}
+                onCancel={() => setPanel(null)}
+              />
+            </div>
+          )}
+
+          {panel === 'wrong' && (
+            <div className="mt-1.5">
+              {hint && <p className="mb-1 text-xs text-red-600">{hint}</p>}
+              <textarea
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                maxLength={1000}
+                rows={2}
+                placeholder="What came back instead? e.g. black M, not white L"
+                aria-label={`What came back instead of ${itemLabel(item)}`}
+                className={`${inputClassName} w-full`}
+                autoFocus
+              />
+              <PanelButtons
+                saving={disabled}
+                label="Save"
+                onSave={async () => {
+                  if (!noteDraft.trim()) {
+                    setHint('Say what came back instead')
+                    return
+                  }
+                  const ok = await onSave({ outcome: 'wrong', note: noteDraft })
+                  if (ok) setPanel(null)
+                }}
+                onCancel={() => setPanel(null)}
+              />
+            </div>
+          )}
+        </div>
+
+        {panel === null && item.orderItemId && (
+          <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
+            {check && !received ? (
+              <button
+                type="button"
+                disabled={!canCheck}
+                onClick={() => void onSave({ outcome: null })}
+                className="rounded-md px-2 py-1.5 text-xs font-medium text-neutral-500 hover:underline disabled:opacity-50"
+              >
+                Undo
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={!canCheck}
+                  onClick={() => open('missing')}
+                  className="rounded-md border border-neutral-200 px-2 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+                >
+                  Missing
+                </button>
+                <button
+                  type="button"
+                  disabled={!canCheck}
+                  onClick={() => open('wrong')}
+                  className="rounded-md border border-neutral-200 px-2 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+                >
+                  Different
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </li>
   )
 }

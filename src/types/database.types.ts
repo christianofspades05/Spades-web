@@ -1314,6 +1314,51 @@ export interface Database {
             },
           ]
         }
+        returned_item_checks: {
+          Row: {
+            id: string
+            order_id: string
+            kind: 'buyer_return' | 'rts'
+            order_item_id: string
+            outcome: 'received' | 'missing' | 'wrong'
+            quantity_received: number
+            restocked_quantity: number
+            note: string | null
+            checked_by: string | null
+            checked_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['returned_item_checks']['Row']
+          > & {
+            order_id: string
+            kind: 'buyer_return' | 'rts'
+            order_item_id: string
+            outcome: 'received' | 'missing' | 'wrong'
+            quantity_received: number
+          }
+          Update: Partial<
+            Database['public']['Tables']['returned_item_checks']['Row']
+          >
+          Relationships: []
+        }
+        returned_parcel_scans: {
+          Row: {
+            order_id: string
+            tracking_number: string
+            scanned_by: string | null
+            scanned_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['returned_parcel_scans']['Row']
+          > & {
+            order_id: string
+            tracking_number: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['returned_parcel_scans']['Row']
+          >
+          Relationships: []
+        }
         payments: {
           Row: {
             id: string
@@ -2275,6 +2320,18 @@ export interface Database {
           p_reference_id?: string | null
         }
         Returns: undefined
+      }
+      set_returned_item_check: {
+        Args: {
+          p_order_id: string
+          p_kind: string
+          p_order_item_id: string
+          p_outcome: string | null
+          p_quantity_received: number
+          p_note: string | null
+          p_staff_id: string
+        }
+        Returns: number
       }
       restock_variant_stock: {
         Args: {

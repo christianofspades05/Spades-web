@@ -69,6 +69,27 @@ export function isRtsOrder(order: {
   )
 }
 
+/**
+ * What staff found for one product in the parcel (migration 0163):
+ *  - received: every unit is back (and goes back into stock)
+ *  - missing: some or all units aren't in the parcel (the rest go back
+ *    into stock; the shortfall shows on Missing Items)
+ *  - wrong: a different item came back instead (note says what)
+ */
+export const RETURNED_ITEM_OUTCOMES = ['received', 'missing', 'wrong'] as const
+export type ReturnedItemOutcome = (typeof RETURNED_ITEM_OUTCOMES)[number]
+
+export interface ReturnedItemCheck {
+  outcome: ReturnedItemOutcome
+  quantityReceived: number
+  /** Units this check put back into stock — 0 when an earlier restock
+   *  (cancelling with "Restock inventory") already covered them. */
+  restockedQuantity: number
+  note: string | null
+  checkedAt: string
+  checkedByName: string | null
+}
+
 export interface ReturnedParcelItem {
   /** The order line, or null when a marketplace return row couldn't be
    *  matched to one (missing units can't be recorded against it). */
@@ -78,6 +99,7 @@ export interface ReturnedParcelItem {
   quantity: number
   /** Units already recorded missing on the Missing Items page. */
   missingQuantity: number
+  check: ReturnedItemCheck | null
 }
 
 export interface ReturnedParcelCheck {
@@ -111,6 +133,39 @@ export interface ReturnedParcel {
   dateKey: string
   valueCents: number
   check: ReturnedParcelCheck | null
+  /** A website order staff added by scanning its tracking number (the
+   *  order itself isn't cancelled by that). */
+  scanned: boolean
+}
+
+/**
+ * The parcel's overall outcome from its item checks: null until every
+ * product is checked, then the worst of them (different > missing >
+ * received). Kept in returned_parcel_checks.outcome by the server so the
+ * day's totals and filters work off one field.
+ */
+export function parcelOutcomeFromItems(
+  items: {
+    orderItemId: string | null
+    check: Pick<ReturnedItemCheck, 'outcome'> | null
+  }[],
+): ReturnedParcelOutcome | null {
+  const matched = items.filter((i) => i.orderItemId)
+  if (matched.length === 0 || matched.some((i) => !i.check)) return null
+  if (matched.some((i) => i.check?.outcome === 'wrong')) return 'wrong_items'
+  if (matched.some((i) => i.check?.outcome === 'missing')) {
+    return 'missing_items'
+  }
+  return 'received'
+}
+
+/** Ticked as a whole parcel before checks went per product (no stock was
+ *  moved by those ticks). */
+export function isLegacyParcelCheck(
+  p: Pick<ReturnedParcel, 'check' | 'items'>,
+): boolean {
+  const outcome = p.check?.outcome
+  return !!outcome && outcome !== 'no_parcel' && p.items.every((i) => !i.check)
 }
 
 export function parcelKey(kind: ReturnedParcelKind, orderId: string): string {
@@ -277,6 +332,7 @@ export function buildBuyerReturnParts(
   rows: BuyerReturnRowInput[],
   linesById: Map<string, OrderLineInput>,
   missingByLine: Map<string, number>,
+  checkByLine: Map<string, ReturnedItemCheck> = new Map(),
 ): Pick<
   ReturnedParcel,
   | 'items'
@@ -302,6 +358,7 @@ export function buildBuyerReturnParts(
             variant: line.variant_label_snapshot,
             quantity: r.quantity,
             missingQuantity: missingByLine.get(line.id) ?? 0,
+            check: checkByLine.get(line.id) ?? null,
           }
         : {
             orderItemId: null,
@@ -309,6 +366,7 @@ export function buildBuyerReturnParts(
             variant: null,
             quantity: r.quantity,
             missingQuantity: 0,
+            check: null,
           },
     )
     const reason = r.reason.trim()
@@ -330,6 +388,7 @@ export function buildBuyerReturnParts(
 export function buildRtsParts(
   lines: OrderLineInput[],
   missingByLine: Map<string, number>,
+  checkByLine: Map<string, ReturnedItemCheck> = new Map(),
 ): Pick<
   ReturnedParcel,
   'items' | 'valueCents' | 'returnTrackingNumber' | 'returnCarrier'
@@ -343,6 +402,7 @@ export function buildRtsParts(
       variant: l.variant_label_snapshot,
       quantity: l.quantity,
       missingQuantity: missingByLine.get(l.id) ?? 0,
+      check: checkByLine.get(l.id) ?? null,
     })),
     valueCents: lines.reduce((sum, l) => sum + l.line_total_cents, 0),
   }

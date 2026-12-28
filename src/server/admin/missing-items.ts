@@ -581,8 +581,27 @@ export const restockReturnedParcel = createServerFn({ method: 'POST' })
       throw new Error('This parcel was already restocked')
     }
 
+    // Lines already checked on Returns Management put their own units back
+    // (0163); only the rest is restocked here.
+    const { data: itemChecks, error: itemChecksError } = await admin
+      .from('returned_item_checks')
+      .select('order_item_id, restocked_quantity')
+      .eq('order_id', data.orderId)
+      .eq('kind', 'rts')
+    const restockedByLine = new Map(
+      (itemChecksError ? [] : itemChecks).map((c) => [
+        c.order_item_id,
+        c.restocked_quantity,
+      ]),
+    )
     const toRestock = lines
-      .map((l) => ({ line: l, qty: returnedById.get(l.id) ?? 0 }))
+      .map((l) => ({
+        line: l,
+        qty: Math.max(
+          0,
+          (returnedById.get(l.id) ?? 0) - (restockedByLine.get(l.id) ?? 0),
+        ),
+      }))
       .filter(
         (
           r,

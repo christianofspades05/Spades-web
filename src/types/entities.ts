@@ -91,6 +91,8 @@ export type WebhookEvent = Database['public']['Tables']['webhook_events']['Row']
 export type ManualExpense =
   Database['public']['Tables']['manual_expenses']['Row']
 export type SyncLog = Database['public']['Tables']['sync_logs']['Row']
+export type ReturnedItemCheckRow =
+  Database['public']['Tables']['returned_item_checks']['Row']
 
 /** A product with its variants attached — the shape most storefront pages need. */
 export interface ProductWithVariants extends Product {

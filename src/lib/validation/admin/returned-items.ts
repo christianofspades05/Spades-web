@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  RETURNED_ITEM_OUTCOMES,
   RETURNED_PARCEL_KINDS,
   RETURNED_PARCEL_OUTCOMES,
 } from '#/lib/admin/returned-items'
@@ -63,6 +64,42 @@ export const setReturnedParcelCheckSchema = z
   .refine((v) => v.outcome !== 'wrong_items' || !!v.note, {
     message: 'Say what came back instead',
   })
+
+/** One product's check (0163). outcome null un-checks it (and takes back
+ *  the units it put into stock). */
+export const setReturnedItemCheckSchema = z
+  .object({
+    orderId: z.string().uuid(),
+    kind: z.enum(RETURNED_PARCEL_KINDS),
+    orderItemId: z.string().uuid(),
+    outcome: z.enum(RETURNED_ITEM_OUTCOMES).nullable(),
+    /** With 'missing': how many units aren't in the parcel. */
+    quantityMissing: z.number().int().min(1).max(999).optional(),
+    note: z
+      .string()
+      .trim()
+      .max(1000)
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .optional(),
+  })
+  .refine((v) => v.outcome !== 'missing' || v.quantityMissing !== undefined, {
+    message: 'Enter how many are missing',
+  })
+  .refine((v) => v.quantityMissing === undefined || v.outcome === 'missing', {
+    message: 'Missing units can only be saved with "Missing"',
+  })
+  .refine((v) => v.outcome !== 'wrong' || !!v.note, {
+    message: 'Say what came back instead',
+  })
+
+export const scanReturnedParcelSchema = z.object({
+  trackingNumber: z
+    .string()
+    .trim()
+    .min(4, 'Scan or type the tracking number')
+    .max(100),
+})
 
 export type SetReturnedParcelCheckInput = z.input<
   typeof setReturnedParcelCheckSchema
