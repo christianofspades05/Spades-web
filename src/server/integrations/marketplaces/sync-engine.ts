@@ -871,6 +871,35 @@ async function syncFulfillmentInfo(
   return !shipmentUnchanged || currentStatus !== orderBefore.status
 }
 
+const PARCEL_LEFT_SHELF_SHIPMENT_STATUSES = new Set([
+  'packed',
+  'in_transit',
+  'out_for_delivery',
+  'delivered',
+  'failed',
+  'returned_to_sender',
+])
+
+/** True once a marketplace order's units are in a packed parcel or with
+ *  the courier — see syncPlatformCancellation. Exported for tests. */
+export function parcelLeftShelf(
+  orderStatus: OrderStatus,
+  shipments: { status: string; shipped_at: string | null }[],
+): boolean {
+  if (
+    orderStatus === 'packed' ||
+    orderStatus === 'shipped' ||
+    orderStatus === 'delivered'
+  ) {
+    return true
+  }
+  return shipments.some(
+    (s) =>
+      s.shipped_at !== null ||
+      PARCEL_LEFT_SHELF_SHIPMENT_STATUSES.has(s.status),
+  )
+}
+
 /**
  * Mirrors a marketplace-side cancellation onto an already-imported order —
  * the case syncFulfillmentInfo above never covers, since a cancelled order
@@ -911,6 +940,7 @@ async function syncPlatformCancellation(
   const [
     { data: fetchedItems, error: itemsError },
     { data: missing, error: missingError },
+    { data: shipments, error: shipmentsError },
   ] = await Promise.all([
     admin
       .from('order_items')
@@ -920,9 +950,34 @@ async function syncPlatformCancellation(
       .from('order_missing_items')
       .select('order_item_id, quantity_missing')
       .eq('order_id', orderId),
+    admin
+      .from('shipments')
+      .select('status, shipped_at')
+      .eq('order_id', orderId),
   ])
   if (itemsError) throw itemsError
   if (missingError) throw missingError
+  if (shipmentsError) throw shipmentsError
+
+  // Already packed or with the courier: the units are sealed in a parcel
+  // or on their way back, not on the shelf. Restocking now let the
+  // storefront sell stock nobody could find (then cancelled as out of
+  // stock), so hold it until staff confirm what came back (admin
+  // restockReturnedParcel, which clears restock_pending_since).
+  if (parcelLeftShelf(order.status, shipments)) {
+    const { error: holdError } = await admin
+      .from('orders')
+      .update({
+        status: 'cancelled',
+        cancelled_at: new Date().toISOString(),
+        cancellation_reason: 'platform_cancelled',
+        cancellation_detail: cancellationDetail,
+        restock_pending_since: new Date().toISOString(),
+      })
+      .eq('id', orderId)
+    if (holdError) throw holdError
+    return true
+  }
   // Units staff recorded missing from a returned parcel (Missing Items)
   // aren't physically here, so they're never put back.
   const missingByItem = new Map(

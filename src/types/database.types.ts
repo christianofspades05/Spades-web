@@ -988,6 +988,8 @@ export interface Database {
             cancellation_detail: string | null
             /** Set while the order is on the admin To Call list (0146). */
             call_needed_since: string | null
+            /** Set while a platform-cancelled parcel awaits staff restock (0161). */
+            restock_pending_since: string | null
             call_reason: string | null
             notes: string | null
             customer_notes: string | null

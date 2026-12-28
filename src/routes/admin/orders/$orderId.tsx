@@ -57,6 +57,7 @@ import {
   MissingItemBadge,
   MissingItemsCard,
 } from '#/components/admin/MissingItemsCard'
+import { ParcelRestockCard } from '#/components/admin/ParcelRestockCard'
 import {
   LalamoveBookingPanel,
   LalamoveLocationCard,
@@ -845,6 +846,20 @@ function OrderDetailPage() {
               </div>
             )}
           </Card>
+
+          {order.restock_pending_since && (
+            <ParcelRestockCard
+              // Re-seeds the counts when missing items change on this page.
+              key={order.missing_items
+                .map((m) => `${m.order_item_id}:${m.quantity_missing}`)
+                .join()}
+              orderId={order.id}
+              items={order.order_items}
+              missingItems={order.missing_items}
+              pendingSince={order.restock_pending_since}
+              onChanged={() => router.invalidate()}
+            />
+          )}
 
           {showMissingItems && (
             <MissingItemsCard

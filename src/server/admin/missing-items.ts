@@ -7,6 +7,7 @@ import { normalizeCarrier } from '#/lib/admin/missing-items'
 import {
   getMissingItemsAnalyticsSchema,
   recordMissingItemsSchema,
+  restockReturnedParcelSchema,
   setMissingItemReportedSchema,
   updateMissingItemNoteSchema,
 } from '#/lib/validation/admin/missing-items'
@@ -529,3 +530,154 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       orders: ordersList,
     }
   })
+
+/**
+ * A TikTok Shop / Shopee order the platform cancelled after it was packed
+ * or shipped skips the automatic restock (restock_pending_since, migration
+ * 0161). Once staff have the parcel in hand they confirm what came back:
+ * returned units go back into stock, the rest are recorded on Missing
+ * Items, and the hold is cleared. The hold is claimed first so a double
+ * submit can never restock twice.
+ */
+export const restockReturnedParcel = createServerFn({ method: 'POST' })
+  .validator(restockReturnedParcelSchema)
+  .handler(async ({ data }): Promise<{ restockedUnits: number }> => {
+    const staff = await requireStaff([...MANAGE_ROLES])
+    const admin = getSupabaseAdminClient()
+
+    const { data: lines, error } = await admin
+      .from('order_items')
+      .select(
+        'id, variant_id, quantity, product_name_snapshot, variant_label_snapshot',
+      )
+      .eq('order_id', data.orderId)
+    if (error) throw error
+    const returnedById = new Map(
+      data.items.map((i) => [i.orderItemId, i.returnedQuantity]),
+    )
+    for (const line of lines) {
+      const returned = returnedById.get(line.id)
+      if (returned === undefined) {
+        throw new Error('Count every item on the order before restocking')
+      }
+      if (returned > line.quantity) {
+        throw new Error(
+          `Only ${line.quantity} of ${line.product_name_snapshot} were ordered`,
+        )
+      }
+    }
+    if (returnedById.size !== lines.length) {
+      throw new Error('That item is not on this order')
+    }
+
+    const { data: claimed, error: claimError } = await admin
+      .from('orders')
+      .update({ restock_pending_since: null })
+      .eq('id', data.orderId)
+      .not('restock_pending_since', 'is', null)
+      .select('id')
+    if (claimError) throw claimError
+    if (claimed.length === 0) {
+      throw new Error('This parcel was already restocked')
+    }
+
+    const toRestock = lines
+      .map((l) => ({ line: l, qty: returnedById.get(l.id) ?? 0 }))
+      .filter(
+        (
+          r,
+        ): r is { line: typeof r.line & { variant_id: string }; qty: number } =>
+          r.qty > 0 && r.line.variant_id !== null,
+      )
+    await Promise.all(
+      toRestock.map(async ({ line, qty }) => {
+        const { error: rpcError } = await admin.rpc('restock_variant_stock', {
+          p_variant_id: line.variant_id,
+          p_quantity: qty,
+          p_reference_type: 'parcel_returned',
+          p_reference_id: data.orderId,
+        })
+        if (rpcError) throw rpcError
+      }),
+    )
+    await Promise.all(
+      lines.map(async (l) => {
+        const { error: lineError } = await admin
+          .from('order_items')
+          .update({ returned_quantity: returnedById.get(l.id) ?? 0 })
+          .eq('id', l.id)
+        if (lineError) throw lineError
+      }),
+    )
+    await applyMissingItemCounts(
+      admin,
+      staff,
+      lines.map((l) => ({
+        orderId: data.orderId,
+        orderItemId: l.id,
+        variantId: l.variant_id,
+        quantityMissing: l.quantity - (returnedById.get(l.id) ?? 0),
+      })),
+    )
+
+    const restockedUnits = toRestock.reduce((sum, r) => sum + r.qty, 0)
+    await logStaffActivity(
+      staff,
+      'order.parcel_restock',
+      'orders',
+      data.orderId,
+      {
+        restockedUnits,
+        items: lines.map((l) => ({
+          orderItemId: l.id,
+          product: l.variant_label_snapshot
+            ? `${l.product_name_snapshot} (${l.variant_label_snapshot})`
+            : l.product_name_snapshot,
+          ordered: l.quantity,
+          returned: returnedById.get(l.id) ?? 0,
+        })),
+      },
+    )
+    return { restockedUnits }
+  })
+
+export interface PendingRestockOrder {
+  id: string
+  orderNumber: string
+  source: OrderSource
+  cancelledAt: string | null
+  pendingSince: string
+  units: number
+  items: string[]
+}
+
+/** Platform-cancelled parcels still waiting for staff to confirm what came
+ *  back — oldest first. Small by nature (cleared as parcels are opened). */
+export const listPendingRestockOrders = createServerFn({
+  method: 'GET',
+}).handler(async (): Promise<PendingRestockOrder[]> => {
+  await requireStaff([...MANAGE_ROLES])
+  const admin = getSupabaseAdminClient()
+  const orders = await fetchAllRows((offset) =>
+    admin
+      .from('orders')
+      .select(
+        'id, order_number, source, cancelled_at, restock_pending_since, order_items(quantity, product_name_snapshot, variant_label_snapshot)',
+      )
+      .not('restock_pending_since', 'is', null)
+      .order('restock_pending_since', { ascending: true })
+      .range(offset, offset + 999),
+  )
+  return orders.map((o) => ({
+    id: o.id,
+    orderNumber: o.order_number,
+    source: o.source,
+    cancelledAt: o.cancelled_at,
+    pendingSince: o.restock_pending_since ?? '',
+    units: o.order_items.reduce((sum, i) => sum + i.quantity, 0),
+    items: o.order_items.map(
+      (i) =>
+        `${i.quantity}× ${i.product_name_snapshot}${i.variant_label_snapshot ? ` (${i.variant_label_snapshot})` : ''}`,
+    ),
+  }))
+})

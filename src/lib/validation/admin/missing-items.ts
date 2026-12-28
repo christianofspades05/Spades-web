@@ -48,3 +48,19 @@ export const getMissingItemsAnalyticsSchema = z.object({
 })
 
 export type RecordMissingItemsInput = z.infer<typeof recordMissingItemsSchema>
+
+/** Staff opened a platform-cancelled parcel whose restock was held (see
+ *  migration 0161): how many units of each line actually came back. Every
+ *  line of the order must be listed; 0 = none came back. */
+export const restockReturnedParcelSchema = z.object({
+  orderId: z.string().uuid(),
+  items: z
+    .array(
+      z.object({
+        orderItemId: z.string().uuid(),
+        returnedQuantity: z.number().int().min(0).max(999),
+      }),
+    )
+    .min(1)
+    .max(200),
+})

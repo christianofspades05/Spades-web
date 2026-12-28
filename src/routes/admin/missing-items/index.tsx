@@ -8,9 +8,11 @@ import {
 } from '@tanstack/react-router'
 import {
   getMissingItemsAnalytics,
+  listPendingRestockOrders,
   setMissingItemReported,
 } from '#/server/admin/missing-items'
 import type {
+  PendingRestockOrder,
   MissingItemsBreakdownRow,
   MissingItemsOrderLine,
 } from '#/server/admin/missing-items'
@@ -62,9 +64,13 @@ export const Route = createFileRoute('/admin/missing-items/')({
       from: deps.from,
       to: deps.to,
     })
-    return getMissingItemsAnalytics({
-      data: { ...resolved, reported: deps.reported },
-    })
+    const [analytics, pendingRestock] = await Promise.all([
+      getMissingItemsAnalytics({
+        data: { ...resolved, reported: deps.reported },
+      }),
+      listPendingRestockOrders(),
+    ])
+    return { ...analytics, pendingRestock }
   },
   component: MissingItemsPage,
 })
@@ -197,6 +203,53 @@ function LineRow({
   )
 }
 
+/** TikTok/Shopee parcels cancelled after packing/shipping whose stock is
+ *  held until staff open them (migration 0161). */
+function PendingRestockList({ orders }: { orders: PendingRestockOrder[] }) {
+  if (orders.length === 0) return null
+  const units = orders.reduce((sum, o) => sum + o.units, 0)
+  return (
+    <Card className="mb-6 border-amber-300 bg-amber-50 p-4">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-amber-800">
+        Cancelled parcels to open — {orders.length} order
+        {orders.length === 1 ? '' : 's'}, {units} unit{units === 1 ? '' : 's'}{' '}
+        on hold
+      </h2>
+      <p className="mt-1 text-xs text-amber-900">
+        The platform cancelled these after they were packed or shipped, so their
+        stock was not added back. Open each parcel (or wait for the courier to
+        return it), then confirm on the order page to add the items back to
+        stock.
+      </p>
+      <ul className="mt-3 flex flex-col divide-y divide-amber-200">
+        {orders.map((o) => (
+          <li key={o.id} className="py-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <Link
+                to="/admin/orders/$orderId"
+                params={{ orderId: o.id }}
+                className="text-sm font-semibold text-neutral-900 underline"
+              >
+                {o.orderNumber}
+              </Link>
+              <span className="text-xs text-neutral-600">
+                {SOURCE_LABELS[o.source]} · on hold since{' '}
+                {new Date(o.pendingSince).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-neutral-700">
+              {o.items.join(', ')}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function MissingItemsPage() {
   const data = Route.useLoaderData()
   const search = Route.useSearch()
@@ -254,6 +307,8 @@ function MissingItemsPage() {
           />
         }
       />
+
+      <PendingRestockList orders={data.pendingRestock} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
