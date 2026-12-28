@@ -70,7 +70,7 @@ export function isRtsOrder(order: {
 }
 
 /**
- * What staff found for one product in the parcel (migration 0163):
+ * What staff found for one product in the parcel (migration 0164):
  *  - received: every unit is back (and goes back into stock)
  *  - missing: some or all units aren't in the parcel (the rest go back
  *    into stock; the shortfall shows on Missing Items)

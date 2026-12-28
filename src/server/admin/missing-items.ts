@@ -582,7 +582,7 @@ export const restockReturnedParcel = createServerFn({ method: 'POST' })
     }
 
     // Lines already checked on Returns Management put their own units back
-    // (0163); only the rest is restocked here.
+    // (0164); only the rest is restocked here.
     const { data: itemChecks, error: itemChecksError } = await admin
       .from('returned_item_checks')
       .select('order_item_id, restocked_quantity')

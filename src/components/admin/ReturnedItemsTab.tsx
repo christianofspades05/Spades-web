@@ -254,7 +254,7 @@ export function ReturnedItemsTab({
       {!checksAvailable && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Ticks can't be saved yet: the database update for this checklist
-          (migration 0163) hasn't been applied.
+          (migration 0164) hasn't been applied.
         </div>
       )}
 

@@ -177,7 +177,7 @@ describe('ReturnedItemsTab', () => {
     render(<ReturnedItemsTab channel={undefined} />)
     const box = await screen.findByLabelText<HTMLInputElement>(TICK)
     expect(box.disabled).toBe(true)
-    expect(screen.getByText(/migration 0163/)).toBeTruthy()
+    expect(screen.getByText(/migration 0164/)).toBeTruthy()
   })
 
   it('hides the previous day while another day loads', async () => {

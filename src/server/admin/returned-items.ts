@@ -537,7 +537,7 @@ export interface SetReturnedItemCheckResult {
 
 /**
  * One product's check. Received units go back into stock in the same
- * database transaction (set_returned_item_check, 0163), never twice; the
+ * database transaction (set_returned_item_check, 0164), never twice; the
  * shortfall of a "missing" check goes on Missing Items. The parcel's own
  * outcome is then recomputed from all its products.
  */

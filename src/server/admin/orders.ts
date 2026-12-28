@@ -1814,7 +1814,7 @@ async function unitsRestockedByReturnedChecks(
     .eq('order_id', orderId)
     .eq('kind', 'rts')
     .gt('restocked_quantity', 0)
-  // Before migration 0163 there's nothing to subtract.
+  // Before migration 0164 there's nothing to subtract.
   if (error) return new Map()
   const byVariant = new Map<string, number>()
   for (const row of data as unknown as {
@@ -1855,7 +1855,7 @@ async function restockCancelledOrder(
     is_pre_order: boolean
   }[] = []
   // Units staff already put back by checking them on Returns Management
-  // (a scanned website parcel, migration 0163) aren't restocked twice.
+  // (a scanned website parcel, migration 0164) aren't restocked twice.
   const alreadyBack = wasCommitted
     ? await unitsRestockedByReturnedChecks(admin, orderId)
     : new Map<string, number>()
