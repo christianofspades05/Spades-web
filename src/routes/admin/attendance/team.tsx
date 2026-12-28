@@ -8,9 +8,12 @@ import {
   saveAttendanceEntry,
 } from '#/server/admin/attendance'
 import type { TeamAttendanceRow } from '#/server/admin/attendance'
+import { periodForDate, previousPeriod } from '#/lib/payroll/compute'
 import { getErrorMessage } from '#/lib/utils/errors'
 import {
   DATE_RANGE_PRESETS,
+  daysAgo,
+  formatDateRangeLabel,
   resolveDateRange,
   utcIsoToStoreLocalDateTimeInput,
 } from '#/lib/utils/date-range'
@@ -40,9 +43,36 @@ import {
   tableWrapperClassName,
 } from '#/components/admin/ui'
 
+/** Payroll cutoffs (1–15, 16–end of month), on top of the usual presets. */
+const CUTOFFS = ['last_cutoff', 'this_cutoff'] as const
+const TEAM_RANGES = [
+  'this_cutoff',
+  'last_cutoff',
+  ...DATE_RANGE_PRESETS,
+] as const
+type TeamRange = (typeof TEAM_RANGES)[number]
+
+function resolveTeamRange(
+  range: TeamRange,
+  custom: { from?: string; to?: string },
+): { from: string; to: string } {
+  if (range !== 'this_cutoff' && range !== 'last_cutoff') {
+    return resolveDateRange(range, custom)
+  }
+  const current = periodForDate(daysAgo(0))
+  const period = range === 'this_cutoff' ? current : previousPeriod(current)
+  return { from: period.start, to: period.end }
+}
+
+/** "Dec 16 – Dec 31" */
+function cutoffLabel(range: (typeof CUTOFFS)[number]): string {
+  const { from, to } = resolveTeamRange(range, {})
+  return formatDateRangeLabel({ from, to }).replace(/, \d{4}$/, '')
+}
+
 export const Route = createFileRoute('/admin/attendance/team')({
   validateSearch: z.object({
-    range: z.enum(DATE_RANGE_PRESETS).catch('last_7_days'),
+    range: z.enum(TEAM_RANGES).catch('this_cutoff'),
     from: z.string().optional(),
     to: z.string().optional(),
     staff: z.string().uuid().optional().catch(undefined),
@@ -50,7 +80,7 @@ export const Route = createFileRoute('/admin/attendance/team')({
   }),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
-    const range = resolveDateRange(deps.range, { from: deps.from, to: deps.to })
+    const range = resolveTeamRange(deps.range, { from: deps.from, to: deps.to })
     const data = await getTeamAttendance({
       data: {
         from: range.from,
@@ -208,8 +238,38 @@ function TeamPage() {
       )}
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex gap-2">
+          {CUTOFFS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={search.range === c}
+              onClick={() =>
+                navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    range: c,
+                    from: undefined,
+                    to: undefined,
+                  }),
+                })
+              }
+              className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium whitespace-nowrap sm:flex-none ${
+                search.range === c
+                  ? 'border-neutral-900 bg-neutral-900 text-white'
+                  : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
+              }`}
+            >
+              {cutoffLabel(c)}
+            </button>
+          ))}
+        </div>
         <DateRangePicker
-          preset={search.range}
+          preset={
+            search.range === 'this_cutoff' || search.range === 'last_cutoff'
+              ? 'custom'
+              : search.range
+          }
           from={data.range.from}
           to={data.range.to}
           onChange={(range, custom) =>

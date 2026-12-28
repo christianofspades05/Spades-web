@@ -132,6 +132,13 @@ export function periodForDate(date: string): { start: string; end: string } {
   }
 }
 
+export function previousPeriod(period: { start: string }): {
+  start: string
+  end: string
+} {
+  return periodForDate(addDays(period.start, -1))
+}
+
 export function nextPeriod(period: { end: string }): {
   start: string
   end: string

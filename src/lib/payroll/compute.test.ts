@@ -10,6 +10,7 @@ import {
   manilaDate,
   nextPeriod,
   periodForDate,
+  previousPeriod,
   perMinuteCents,
   shiftWorkedMinutes,
 } from './compute'
@@ -273,6 +274,14 @@ describe('rules', () => {
     expect(periodForDate('2026-12-15')).toEqual({
       start: '2026-12-01',
       end: '2026-12-15',
+    })
+    expect(previousPeriod({ start: '2026-12-16' })).toEqual({
+      start: '2026-12-01',
+      end: '2026-12-15',
+    })
+    expect(previousPeriod({ start: '2027-01-01' })).toEqual({
+      start: '2026-12-16',
+      end: '2026-12-31',
     })
     expect(nextPeriod({ end: '2026-12-31' })).toEqual({
       start: '2027-01-01',

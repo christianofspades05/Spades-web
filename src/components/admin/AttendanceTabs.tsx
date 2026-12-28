@@ -30,7 +30,7 @@ export function AttendanceTabs({
     `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
       isActive ? 'text-neutral-950' : 'text-neutral-400'
     }`
-  const teamSearch = { range: 'last_7_days', flagged: false } as const
+  const teamSearch = { range: 'this_cutoff', flagged: false } as const
 
   return (
     <>
