@@ -122,6 +122,11 @@ export interface NormalizedReturn {
   reason: string
   refundAmountCents: number | null
   requestedAt: string
+  /** The buyer's return parcel tracking number and courier, once they've
+   *  shipped it back (TikTok Shop reports these on the return record).
+   *  Omitted/null when the platform hasn't given one. */
+  returnTrackingNumber?: string | null
+  returnCarrier?: string | null
 }
 
 /** A category the platform requires every product to be filed under. Only leaf categories (isLeaf) are selectable when creating a product. */
@@ -211,10 +216,7 @@ export interface MarketplaceAdapter {
   exchangeCodeForTokens: (code: string, shopId?: string) => Promise<OAuthTokens>
 
   /** Uses a still-valid refresh token to get a new access token before the old one expires. `shopId` is required by platforms (Shopee) whose refresh call needs it — ignored otherwise. */
-  refreshTokens: (
-    refreshToken: string,
-    shopId?: string,
-  ) => Promise<OAuthTokens>
+  refreshTokens: (refreshToken: string, shopId?: string) => Promise<OAuthTokens>
 
   /** Pushes our current stock count for one variant to the platform. */
   pushInventory: (

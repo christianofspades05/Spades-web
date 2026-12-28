@@ -1329,13 +1329,14 @@ export interface IncomingReturn {
   source: OrderSource
   reason: string
   requestedAt: string
-  /** When our own `returns` row last changed — the closest signal we have
-   *  to "buyer shipped this around now," since neither TikTok's nor
-   *  Shopee's return API gives a tracking number or an expected-arrival
-   *  date for the return parcel itself. Not a delivery promise — a sync
-   *  timestamp, surfaced as such in the UI. */
+  /** When our own `returns` row last changed. Not a delivery promise — a
+   *  sync timestamp, surfaced as such in the UI. */
   lastSyncedAt: string
   refundAmountCents: number
+  /** The buyer's return parcel waybill and courier (TikTok Shop gives one
+   *  once the buyer ships it; see migration 0162). */
+  returnTrackingNumber: string | null
+  returnCarrier: string | null
 }
 
 // Deliberately NOT scoped by the page's date-range picker — this is a
@@ -1352,7 +1353,7 @@ export const getIncomingReturns = createServerFn({ method: 'GET' }).handler(
       admin
         .from('returns')
         .select(
-          'id, order_id, reason, requested_at, updated_at, refund_amount_cents',
+          'id, order_id, reason, requested_at, updated_at, refund_amount_cents, return_tracking_number, return_carrier',
         )
         .eq('status', 'approved')
         .order('updated_at', { ascending: false })
@@ -1390,6 +1391,8 @@ export const getIncomingReturns = createServerFn({ method: 'GET' }).handler(
           requestedAt: r.requested_at,
           lastSyncedAt: r.updated_at,
           refundAmountCents: r.refund_amount_cents ?? 0,
+          returnTrackingNumber: r.return_tracking_number,
+          returnCarrier: r.return_carrier,
         },
       ]
     })

@@ -226,6 +226,10 @@ interface TikTokReturn {
   return_reason_text?: string
   refund_amount?: { refund_total?: string }
   return_line_items?: { sku_id: string }[]
+  /** Confirmed live: set once the buyer ships the return (e.g. status
+   *  BUYER_SHIPPED_ITEM) — a new J&T etc. waybill, not the order's own. */
+  return_tracking_number?: string
+  return_provider_name?: string
 }
 
 const TIKTOK_RETURN_STATUS_MAP = new Map<string, NormalizedReturnStatus>([
@@ -753,6 +757,8 @@ export const tiktokShopAdapter: MarketplaceAdapter = {
       reason,
       refundAmountCents,
       requestedAt,
+      returnTrackingNumber: ret.return_tracking_number?.trim() || null,
+      returnCarrier: ret.return_provider_name?.trim() || null,
     }))
   },
 

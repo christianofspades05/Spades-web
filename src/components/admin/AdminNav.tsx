@@ -25,6 +25,7 @@ import {
   MessageCircle,
   Package,
   PackageSearch,
+  PackageOpen,
   PackageX,
   PartyPopper,
   Plug,
@@ -827,6 +828,20 @@ export function AdminNav({
         >
           <MapPinOff size={17} strokeWidth={2} className="shrink-0" />
           {!collapsed && 'COD Restrictions'}
+        </Link>
+
+        <Link
+          to="/admin/returns"
+          search={{ tab: 'returned' }}
+          onClick={onNavigate}
+          title={collapsed ? 'Returns Management' : undefined}
+          className={navLinkClassName(
+            pathname.startsWith('/admin/returns'),
+            collapsed,
+          )}
+        >
+          <PackageOpen size={17} strokeWidth={2} className="shrink-0" />
+          {!collapsed && 'Returns Management'}
         </Link>
 
         <Link

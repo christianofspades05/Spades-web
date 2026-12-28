@@ -101,6 +101,7 @@ import { Route as AdminProductsProductIdRouteImport } from './routes/admin/produ
 import { Route as AdminProductsBulkEditRouteImport } from './routes/admin/products/bulk-edit'
 import { Route as AdminProductsNewRouteImport } from './routes/admin/products/new'
 import { Route as AdminRestockIndexRouteImport } from './routes/admin/restock/index'
+import { Route as AdminReturnsIndexRouteImport } from './routes/admin/returns/index'
 import { Route as AdminReviewsIndexRouteImport } from './routes/admin/reviews/index'
 import { Route as AdminSettingsIndexRouteImport } from './routes/admin/settings/index'
 import { Route as AdminStockAuditIndexRouteImport } from './routes/admin/stock-audit/index'
@@ -604,6 +605,11 @@ const AdminRestockIndexRoute = AdminRestockIndexRouteImport.update({
   path: '/restock/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReturnsIndexRoute = AdminReturnsIndexRouteImport.update({
+  id: '/returns/',
+  path: '/returns/',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminReviewsIndexRoute = AdminReviewsIndexRouteImport.update({
   id: '/reviews/',
   path: '/reviews/',
@@ -864,6 +870,7 @@ export interface FileRoutesByFullPath {
   '/admin/pre-orders/': typeof AdminPreOrdersIndexRoute
   '/admin/products/': typeof AdminProductsIndexRoute
   '/admin/restock/': typeof AdminRestockIndexRoute
+  '/admin/returns/': typeof AdminReturnsIndexRoute
   '/admin/reviews/': typeof AdminReviewsIndexRoute
   '/admin/settings/': typeof AdminSettingsIndexRoute
   '/admin/stock-audit/': typeof AdminStockAuditIndexRoute
@@ -983,6 +990,7 @@ export interface FileRoutesByTo {
   '/admin/pre-orders': typeof AdminPreOrdersIndexRoute
   '/admin/products': typeof AdminProductsIndexRoute
   '/admin/restock': typeof AdminRestockIndexRoute
+  '/admin/returns': typeof AdminReturnsIndexRoute
   '/admin/reviews': typeof AdminReviewsIndexRoute
   '/admin/settings': typeof AdminSettingsIndexRoute
   '/admin/stock-audit': typeof AdminStockAuditIndexRoute
@@ -1106,6 +1114,7 @@ export interface FileRoutesById {
   '/admin/pre-orders/': typeof AdminPreOrdersIndexRoute
   '/admin/products/': typeof AdminProductsIndexRoute
   '/admin/restock/': typeof AdminRestockIndexRoute
+  '/admin/returns/': typeof AdminReturnsIndexRoute
   '/admin/reviews/': typeof AdminReviewsIndexRoute
   '/admin/settings/': typeof AdminSettingsIndexRoute
   '/admin/stock-audit/': typeof AdminStockAuditIndexRoute
@@ -1230,6 +1239,7 @@ export interface FileRouteTypes {
     | '/admin/pre-orders/'
     | '/admin/products/'
     | '/admin/restock/'
+    | '/admin/returns/'
     | '/admin/reviews/'
     | '/admin/settings/'
     | '/admin/stock-audit/'
@@ -1349,6 +1359,7 @@ export interface FileRouteTypes {
     | '/admin/pre-orders'
     | '/admin/products'
     | '/admin/restock'
+    | '/admin/returns'
     | '/admin/reviews'
     | '/admin/settings'
     | '/admin/stock-audit'
@@ -1471,6 +1482,7 @@ export interface FileRouteTypes {
     | '/admin/pre-orders/'
     | '/admin/products/'
     | '/admin/restock/'
+    | '/admin/returns/'
     | '/admin/reviews/'
     | '/admin/settings/'
     | '/admin/stock-audit/'
@@ -2182,6 +2194,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRestockIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/returns/': {
+      id: '/admin/returns/'
+      path: '/returns'
+      fullPath: '/admin/returns/'
+      preLoaderRoute: typeof AdminReturnsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/reviews/': {
       id: '/admin/reviews/'
       path: '/reviews'
@@ -2442,6 +2461,7 @@ interface AdminRouteChildren {
   AdminPreOrdersIndexRoute: typeof AdminPreOrdersIndexRoute
   AdminProductsIndexRoute: typeof AdminProductsIndexRoute
   AdminRestockIndexRoute: typeof AdminRestockIndexRoute
+  AdminReturnsIndexRoute: typeof AdminReturnsIndexRoute
   AdminReviewsIndexRoute: typeof AdminReviewsIndexRoute
   AdminSettingsIndexRoute: typeof AdminSettingsIndexRoute
   AdminStockAuditIndexRoute: typeof AdminStockAuditIndexRoute
@@ -2509,6 +2529,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPreOrdersIndexRoute: AdminPreOrdersIndexRoute,
   AdminProductsIndexRoute: AdminProductsIndexRoute,
   AdminRestockIndexRoute: AdminRestockIndexRoute,
+  AdminReturnsIndexRoute: AdminReturnsIndexRoute,
   AdminReviewsIndexRoute: AdminReviewsIndexRoute,
   AdminSettingsIndexRoute: AdminSettingsIndexRoute,
   AdminStockAuditIndexRoute: AdminStockAuditIndexRoute,

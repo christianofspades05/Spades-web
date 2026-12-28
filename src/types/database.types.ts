@@ -1346,6 +1346,9 @@ export interface Database {
             requested_at: string
             resolved_at: string | null
             external_return_id: string | null
+            /** Buyer's return parcel waybill (TikTok Shop), see 0162. */
+            return_tracking_number: string | null
+            return_carrier: string | null
             created_at: string
             updated_at: string
           }

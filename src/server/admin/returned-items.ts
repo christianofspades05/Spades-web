@@ -115,7 +115,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
         admin
           .from('returns')
           .select(
-            'id, order_id, order_item_id, reason, quantity, refund_amount_cents, resolved_at',
+            'id, order_id, order_item_id, reason, quantity, refund_amount_cents, resolved_at, return_tracking_number, return_carrier',
           )
           .in('status', ['refunded', 'received'])
           .gte('resolved_at', start)

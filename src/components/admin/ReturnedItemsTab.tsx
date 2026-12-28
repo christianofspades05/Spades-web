@@ -658,17 +658,30 @@ function ParcelRow({
             </ul>
 
             <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 text-xs text-neutral-500 sm:grid-cols-3">
+              {parcel.returnTrackingNumber && (
+                <div className="min-w-0 sm:col-span-3">
+                  <dt className="inline">Return tracking: </dt>
+                  <dd className="inline font-mono break-all text-neutral-900 select-all">
+                    {parcel.returnTrackingNumber}
+                  </dd>
+                  {parcel.returnCarrier && (
+                    <span> ({parcel.returnCarrier})</span>
+                  )}
+                </div>
+              )}
               <div className="min-w-0">
-                <dt className="inline">Tracking: </dt>
+                <dt className="inline">
+                  {parcel.returnTrackingNumber ? 'Original: ' : 'Tracking: '}
+                </dt>
                 <dd className="inline font-mono break-all text-neutral-700 select-all">
                   {parcel.trackingNumber ?? '—'}
                 </dd>
                 {parcel.carrier && parcel.trackingNumber && (
                   <span> ({parcel.carrier})</span>
                 )}
-                {parcel.kind === 'buyer_return' && parcel.trackingNumber && (
-                  <span> · outbound</span>
-                )}
+                {parcel.kind === 'buyer_return' &&
+                  parcel.trackingNumber &&
+                  !parcel.returnTrackingNumber && <span> · outbound</span>}
               </div>
               <div className="min-w-0 truncate">
                 <dt className="inline">Reason: </dt>

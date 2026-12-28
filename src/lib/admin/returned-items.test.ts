@@ -32,6 +32,8 @@ function parcel(
     items: [],
     trackingNumber: null,
     carrier: null,
+    returnTrackingNumber: null,
+    returnCarrier: null,
     reason: 'Failed delivery',
     returnedAt: '2026-12-26T02:00:00.000Z',
     dateKey: '2026-12-26',
@@ -195,6 +197,8 @@ describe('buildBuyerReturnParts', () => {
           resolved_at: '2026-12-26T06:00:00Z',
         },
         {
+          return_tracking_number: '672127502109',
+          return_carrier: 'J&T Express',
           id: 'r2',
           order_id: 'o1',
           order_item_id: 'l2',
@@ -219,6 +223,8 @@ describe('buildBuyerReturnParts', () => {
     expect(parts.valueCents).toBe(75000)
     expect(parts.returnedAt).toBe('2026-12-26T03:00:00Z')
     expect(parts.reason).toBe('Wrong size · Damaged')
+    expect(parts.returnTrackingNumber).toBe('672127502109')
+    expect(parts.returnCarrier).toBe('J&T Express')
     expect(parts.items).toEqual([
       {
         orderItemId: 'l1',
@@ -252,6 +258,7 @@ describe('buildRtsParts', () => {
       new Map([['l1', 2]]),
     )
     expect(parts.valueCents).toBe(80000)
+    expect(parts.returnTrackingNumber).toBeNull()
     expect(parts.items.map((i) => [i.quantity, i.missingQuantity])).toEqual([
       [2, 2],
       [1, 0],
@@ -365,6 +372,15 @@ describe('search and type filter', () => {
       checkedAt: null,
       checkedByName: null,
     },
+  })
+
+  it('finds a parcel by its return tracking number', () => {
+    expect(
+      matchesParcelSearch(
+        { ...p, returnTrackingNumber: '672127502109' },
+        '6721275',
+      ),
+    ).toBe(true)
   })
 
   it('matches every word anywhere, case-insensitively', () => {

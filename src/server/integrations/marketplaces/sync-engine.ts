@@ -1713,6 +1713,14 @@ async function importReturn(
               : null,
         }),
     external_return_id: ret.externalReturnId,
+    // Only written when the platform gives one, so a later pull without
+    // it never wipes a tracking number we already have.
+    ...(ret.returnTrackingNumber
+      ? {
+          return_tracking_number: ret.returnTrackingNumber,
+          return_carrier: ret.returnCarrier ?? null,
+        }
+      : {}),
   }
 
   if (existing) {

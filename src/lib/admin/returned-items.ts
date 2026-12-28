@@ -96,8 +96,14 @@ export interface ReturnedParcel {
   source: OrderSource
   customerName: string
   items: ReturnedParcelItem[]
+  /** The order's own shipment tracking (outbound waybill). */
   trackingNumber: string | null
   carrier: string | null
+  /** Buyer returns only: the buyer's return parcel waybill, which differs
+   *  from the order's own (TikTok Shop gives it once the buyer ships).
+   *  Failed deliveries come back under the original tracking. */
+  returnTrackingNumber: string | null
+  returnCarrier: string | null
   reason: string
   /** When the channel says it came back (resolved_at / cancelled_at). */
   returnedAt: string
@@ -190,6 +196,7 @@ export function matchesParcelSearch(
     | 'orderNumber'
     | 'customerName'
     | 'trackingNumber'
+    | 'returnTrackingNumber'
     | 'items'
     | 'reason'
     | 'check'
@@ -202,6 +209,7 @@ export function matchesParcelSearch(
     p.orderNumber,
     p.customerName,
     p.trackingNumber ?? '',
+    p.returnTrackingNumber ?? '',
     p.reason,
     p.check?.note ?? '',
     ...p.items.flatMap((i) => [i.name, i.variant ?? '']),
@@ -247,6 +255,8 @@ export interface BuyerReturnRowInput {
   quantity: number
   refund_amount_cents: number | null
   resolved_at: string
+  return_tracking_number?: string | null
+  return_carrier?: string | null
 }
 
 export interface OrderLineInput {
@@ -267,8 +277,18 @@ export function buildBuyerReturnParts(
   rows: BuyerReturnRowInput[],
   linesById: Map<string, OrderLineInput>,
   missingByLine: Map<string, number>,
-): Pick<ReturnedParcel, 'items' | 'reason' | 'returnedAt' | 'valueCents'> {
+): Pick<
+  ReturnedParcel,
+  | 'items'
+  | 'reason'
+  | 'returnedAt'
+  | 'valueCents'
+  | 'returnTrackingNumber'
+  | 'returnCarrier'
+> {
   const items: ReturnedParcelItem[] = []
+  // Every SKU row of one return shares the buyer's single return parcel.
+  const withTracking = rows.find((r) => r.return_tracking_number)
   const reasons: string[] = []
   let returnedAt = rows[0]?.resolved_at ?? ''
   let valueCents = 0
@@ -301,6 +321,8 @@ export function buildBuyerReturnParts(
     reason: reasons.join(' · ') || 'Return',
     returnedAt,
     valueCents,
+    returnTrackingNumber: withTracking?.return_tracking_number ?? null,
+    returnCarrier: withTracking?.return_carrier ?? null,
   }
 }
 
@@ -308,8 +330,13 @@ export function buildBuyerReturnParts(
 export function buildRtsParts(
   lines: OrderLineInput[],
   missingByLine: Map<string, number>,
-): Pick<ReturnedParcel, 'items' | 'valueCents'> {
+): Pick<
+  ReturnedParcel,
+  'items' | 'valueCents' | 'returnTrackingNumber' | 'returnCarrier'
+> {
   return {
+    returnTrackingNumber: null,
+    returnCarrier: null,
     items: lines.map((l) => ({
       orderItemId: l.id,
       name: l.product_name_snapshot,
