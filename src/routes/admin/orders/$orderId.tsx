@@ -53,6 +53,7 @@ import { Card } from '#/components/admin/Card'
 import { Badge, StatusBadge } from '#/components/admin/Badge'
 import { CopyButton } from '#/components/admin/CopyButton'
 import { OrderItemsEditor } from '#/components/admin/OrderItemsEditor'
+import { PackingPhotoCard } from '#/components/admin/PackingPhotoCard'
 import {
   MissingItemBadge,
   MissingItemsCard,
@@ -868,6 +869,10 @@ function OrderDetailPage() {
               missingItems={order.missing_items}
               onChanged={() => router.invalidate()}
             />
+          )}
+
+          {order.packing_photo && (
+            <PackingPhotoCard message={order.packing_photo} />
           )}
 
           <OrderNotesCard

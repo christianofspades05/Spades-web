@@ -77,6 +77,7 @@ import type {
   OrderItem,
   OrderSource,
   OrderStatus,
+  PackingPhotoMessage,
   Payment,
   ReturnStatus,
   Shipment,
@@ -155,6 +156,11 @@ export interface OrderWithDetails extends Order {
   returns: OrderReturn[]
   /** Units missing from the returned parcel, per line (0158). */
   missing_items: OrderMissingItemWithStaff[]
+  /** Packing photo sent to the TikTok buyer (0163); null = never tried. */
+  packing_photo: Pick<
+    PackingPhotoMessage,
+    'status' | 'error' | 'sent_at' | 'attempted_at'
+  > | null
   /** Null when no discount was applied, or the discount itself was since
    *  deleted (orders.discount_id is ON DELETE SET NULL) — lets staff see
    *  which promo (Clearance Sale, Birthday, an abandoned-cart code, etc.)
@@ -949,6 +955,7 @@ export const getOrderById = createServerFn({ method: 'GET' })
       discount,
       marketplacePriceMarkupPercent,
       missingItems,
+      { data: packingPhoto, error: packingPhotoError },
     ] = await Promise.all([
       getVariantProductInfo(admin, variantIds),
       admin
@@ -979,8 +986,14 @@ export const getOrderById = createServerFn({ method: 'GET' })
             .then((r) => r.data?.price_markup_percent ?? null)
         : Promise.resolve(null),
       loadOrderMissingItems(admin, data.id),
+      admin
+        .from('packing_photo_messages')
+        .select('status, error, sent_at, attempted_at')
+        .eq('order_id', data.id)
+        .maybeSingle(),
     ])
     if (customerOrdersError) throw customerOrdersError
+    if (packingPhotoError) throw packingPhotoError
     if (returnsError) throw returnsError
 
     const failedDeliveryCount = customerOrders.filter(
@@ -1003,6 +1016,7 @@ export const getOrderById = createServerFn({ method: 'GET' })
       }),
       returns,
       missing_items: missingItems,
+      packing_photo: packingPhoto,
       discount,
       customerStats: {
         ordersCount: customerOrders.length,

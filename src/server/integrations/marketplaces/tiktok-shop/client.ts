@@ -175,6 +175,8 @@ export async function callTikTokApi<T>(
 export interface MultipartRequestOptions {
   path: string
   accessToken: string
+  /** Buyer-chat images need it; product images reject it. */
+  shopCipher?: string
   /** Field name the file goes under (e.g. "data" for images/upload). */
   fieldName: string
   fileName: string
@@ -201,7 +203,11 @@ export async function callTikTokApiMultipart<T>(
 ): Promise<T> {
   assertServerOnly()
   const timestamp = Math.floor(Date.now() / 1000).toString()
-  const query: Record<string, string> = { app_key: getAppKey(), timestamp }
+  const query: Record<string, string> = {
+    app_key: getAppKey(),
+    timestamp,
+    ...(options.shopCipher ? { shop_cipher: options.shopCipher } : {}),
+  }
   query.sign = sign(options.path, query, '')
 
   const url = new URL(`${API_BASE}${options.path}`)

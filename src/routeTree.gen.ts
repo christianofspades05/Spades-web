@@ -118,6 +118,7 @@ import { Route as ApiCronSyncExchangeRatesRouteImport } from './routes/api/cron/
 import { Route as ApiCronSyncGrossProfitToSheetRouteImport } from './routes/api/cron/sync-gross-profit-to-sheet'
 import { Route as ApiCronSyncInventoryRouteImport } from './routes/api/cron/sync-inventory'
 import { Route as ApiFeedProductsRouteImport } from './routes/api/feed/products'
+import { Route as ApiShipmatePackingPhotoRouteImport } from './routes/api/shipmate/packing-photo'
 import { Route as ApiTrackCheckoutRouteImport } from './routes/api/track/checkout'
 import { Route as ApiTrackEventsRouteImport } from './routes/api/track/events'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
@@ -695,6 +696,11 @@ const ApiFeedProductsRoute = ApiFeedProductsRouteImport.update({
   path: '/api/feed/products',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShipmatePackingPhotoRoute = ApiShipmatePackingPhotoRouteImport.update({
+  id: '/api/shipmate/packing-photo',
+  path: '/api/shipmate/packing-photo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTrackCheckoutRoute = ApiTrackCheckoutRouteImport.update({
   id: '/api/track/checkout',
   path: '/api/track/checkout',
@@ -842,6 +848,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/sync-gross-profit-to-sheet': typeof ApiCronSyncGrossProfitToSheetRoute
   '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
+  '/api/shipmate/packing-photo': typeof ApiShipmatePackingPhotoRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
   '/api/track/events': typeof ApiTrackEventsRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
@@ -962,6 +969,7 @@ export interface FileRoutesByTo {
   '/api/cron/sync-gross-profit-to-sheet': typeof ApiCronSyncGrossProfitToSheetRoute
   '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
+  '/api/shipmate/packing-photo': typeof ApiShipmatePackingPhotoRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
   '/api/track/events': typeof ApiTrackEventsRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
@@ -1086,6 +1094,7 @@ export interface FileRoutesById {
   '/api/cron/sync-gross-profit-to-sheet': typeof ApiCronSyncGrossProfitToSheetRoute
   '/api/cron/sync-inventory': typeof ApiCronSyncInventoryRoute
   '/api/feed/products': typeof ApiFeedProductsRoute
+  '/api/shipmate/packing-photo': typeof ApiShipmatePackingPhotoRoute
   '/api/track/checkout': typeof ApiTrackCheckoutRoute
   '/api/track/events': typeof ApiTrackEventsRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
@@ -1211,6 +1220,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-gross-profit-to-sheet'
     | '/api/cron/sync-inventory'
     | '/api/feed/products'
+    | '/api/shipmate/packing-photo'
     | '/api/track/checkout'
     | '/api/track/events'
     | '/api/webhooks/paypal'
@@ -1331,6 +1341,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-gross-profit-to-sheet'
     | '/api/cron/sync-inventory'
     | '/api/feed/products'
+    | '/api/shipmate/packing-photo'
     | '/api/track/checkout'
     | '/api/track/events'
     | '/api/webhooks/paypal'
@@ -1454,6 +1465,7 @@ export interface FileRouteTypes {
     | '/api/cron/sync-gross-profit-to-sheet'
     | '/api/cron/sync-inventory'
     | '/api/feed/products'
+    | '/api/shipmate/packing-photo'
     | '/api/track/checkout'
     | '/api/track/events'
     | '/api/webhooks/paypal'
@@ -1534,6 +1546,7 @@ export interface RootRouteChildren {
   ApiCronSyncGrossProfitToSheetRoute: typeof ApiCronSyncGrossProfitToSheetRoute
   ApiCronSyncInventoryRoute: typeof ApiCronSyncInventoryRoute
   ApiFeedProductsRoute: typeof ApiFeedProductsRoute
+  ApiShipmatePackingPhotoRoute: typeof ApiShipmatePackingPhotoRoute
   ApiTrackCheckoutRoute: typeof ApiTrackCheckoutRoute
   ApiTrackEventsRoute: typeof ApiTrackEventsRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
@@ -2313,6 +2326,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFeedProductsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shipmate/packing-photo': {
+      id: '/api/shipmate/packing-photo'
+      path: '/api/shipmate/packing-photo'
+      fullPath: '/api/shipmate/packing-photo'
+      preLoaderRoute: typeof ApiShipmatePackingPhotoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/track/checkout': {
       id: '/api/track/checkout'
       path: '/api/track/checkout'
@@ -2607,6 +2627,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronSyncGrossProfitToSheetRoute: ApiCronSyncGrossProfitToSheetRoute,
   ApiCronSyncInventoryRoute: ApiCronSyncInventoryRoute,
   ApiFeedProductsRoute: ApiFeedProductsRoute,
+  ApiShipmatePackingPhotoRoute: ApiShipmatePackingPhotoRoute,
   ApiTrackCheckoutRoute: ApiTrackCheckoutRoute,
   ApiTrackEventsRoute: ApiTrackEventsRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,

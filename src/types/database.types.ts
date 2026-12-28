@@ -1248,6 +1248,38 @@ export interface Database {
             },
           ]
         }
+        /** Packing photo sent to a TikTok buyer, one row per order (0163). */
+        packing_photo_messages: {
+          Row: {
+            id: string
+            order_id: string
+            status: 'sending' | 'sent' | 'failed'
+            text_message_id: string | null
+            image_message_id: string | null
+            error: string | null
+            attempted_at: string
+            sent_at: string | null
+            created_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['packing_photo_messages']['Row']
+          > & {
+            order_id: string
+            status: 'sending' | 'sent' | 'failed'
+          }
+          Update: Partial<
+            Database['public']['Tables']['packing_photo_messages']['Row']
+          >
+          Relationships: [
+            {
+              foreignKeyName: 'packing_photo_messages_order_id_fkey'
+              columns: ['order_id']
+              isOneToOne: true
+              referencedRelation: 'orders'
+              referencedColumns: ['id']
+            },
+          ]
+        }
         returned_parcel_checks: {
           Row: {
             id: string
