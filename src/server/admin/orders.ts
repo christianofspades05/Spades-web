@@ -281,6 +281,9 @@ const listOrdersFilterSchema = z.object({
    *  same reasoning as preOrder's sibling filters that only have one
    *  meaningful direction. */
   fbclid: z.enum(['yes']).optional(),
+  /** The Orders page's "Hide cancelled" button — combines with every other
+   *  filter. */
+  hideCancelled: z.boolean().optional(),
 })
 
 const STALE_UNFULFILLED_DAYS = 7
@@ -588,6 +591,7 @@ export const listOrders = createServerFn({ method: 'GET' })
         q = q.eq('has_pre_order_items', data.preOrder === 'yes')
       }
       if (data.fbclid) q = q.not('fbclid', 'is', null)
+      if (data.hideCancelled) q = q.neq('status', 'cancelled')
       if (data.staleUnfulfilled) {
         const cutoff = new Date(
           Date.now() - STALE_UNFULFILLED_DAYS * 24 * 60 * 60 * 1000,
@@ -731,6 +735,7 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
         q = q.eq('has_pre_order_items', data.preOrder === 'yes')
       }
       if (data.fbclid) q = q.not('fbclid', 'is', null)
+      if (data.hideCancelled) q = q.neq('status', 'cancelled')
       if (data.staleUnfulfilled) {
         const cutoff = new Date(
           Date.now() - STALE_UNFULFILLED_DAYS * 24 * 60 * 60 * 1000,

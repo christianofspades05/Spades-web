@@ -6,7 +6,13 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Search, TriangleAlert } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  Search,
+  TriangleAlert,
+} from 'lucide-react'
 import {
   bulkCancelOrders,
   getOrdersCount,
@@ -168,6 +174,7 @@ export const Route = createFileRoute('/admin/orders/')({
       .optional(),
     preOrder: z.enum(['yes', 'no']).optional(),
     fbclid: z.enum(['yes']).optional(),
+    hideCancelled: z.boolean().optional(),
     q: z.string().optional(),
     staleUnfulfilled: z.boolean().optional(),
     staleTiktokAwaitingShipment: z.boolean().optional(),
@@ -190,6 +197,7 @@ export const Route = createFileRoute('/admin/orders/')({
       zone: deps.zone,
       preOrder: deps.preOrder,
       fbclid: deps.fbclid,
+      hideCancelled: deps.hideCancelled,
       q: deps.q,
       staleUnfulfilled: deps.staleUnfulfilled,
       staleTiktokAwaitingShipment: deps.staleTiktokAwaitingShipment,
@@ -508,7 +516,17 @@ function OrdersPage() {
             value={search.status}
             options={PAYMENT_STATUS_OPTIONS}
             onChange={(status) =>
-              navigate({ search: (prev) => ({ ...prev, status, page: 1 }) })
+              navigate({
+                search: (prev) => ({
+                  ...prev,
+                  status,
+                  // Asking for cancelled orders while hiding them would
+                  // always show an empty list.
+                  hideCancelled:
+                    status === 'cancelled' ? undefined : prev.hideCancelled,
+                  page: 1,
+                }),
+              })
             }
           />
           <FilterDropdown
@@ -561,6 +579,31 @@ function OrdersPage() {
               navigate({ search: (prev) => ({ ...prev, fbclid, page: 1 }) })
             }
           />
+          <button
+            type="button"
+            aria-pressed={Boolean(search.hideCancelled)}
+            onClick={() =>
+              navigate({
+                search: (prev) => ({
+                  ...prev,
+                  hideCancelled: prev.hideCancelled ? undefined : true,
+                  status:
+                    !prev.hideCancelled && prev.status === 'cancelled'
+                      ? undefined
+                      : prev.status,
+                  page: 1,
+                }),
+              })
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+              search.hideCancelled
+                ? 'bg-neutral-900 text-white hover:bg-neutral-800'
+                : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+            }`}
+          >
+            <EyeOff size={13} />
+            Hide cancelled
+          </button>
           <button
             type="button"
             title="Online Store orders placed more than 7 days ago with no shipment created yet — marketplace orders aren't included, since their fulfillment SLA is the marketplace's own."
