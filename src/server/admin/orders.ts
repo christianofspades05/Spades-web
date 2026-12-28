@@ -260,6 +260,7 @@ const listOrdersFilterSchema = z.object({
   q: z.string().optional(),
   /** The Orders page's "Notice" button — Online Store orders placed more
    *  than STALE_UNFULFILLED_DAYS ago with no shipment created at all yet.
+   *  Cancelled orders are left out: nobody needs to ship them.
    *  Marketplace orders (TikTok Shop, Shopee, Lazada) are deliberately
    *  excluded: their fulfillment SLA is the marketplace's own, outside our
    *  control, so flagging those here would just be noise. */
@@ -269,7 +270,8 @@ const listOrdersFilterSchema = z.object({
    *  TikTok's AWAITING_SHIPMENT status (our 'pending' shipment status,
    *  shown elsewhere as "Awaiting Shipment" — TikTok Seller Center's own
    *  "awaiting arrangement," i.e. staff still needs to arrange/print the
-   *  shipping label). Unlike staleUnfulfilled above, this one exists
+   *  shipping label). Cancelled orders are left out (their shipment row
+   *  stays 'pending' forever). Unlike staleUnfulfilled above, this one exists
    *  specifically because staff can forget a TikTok order sits outside the
    *  Online Store fulfillment workflow they check by habit. */
   staleTiktokAwaitingShipment: z.boolean().optional(),
@@ -592,6 +594,7 @@ export const listOrders = createServerFn({ method: 'GET' })
         ).toISOString()
         q = q
           .eq('source', 'storefront')
+          .neq('status', 'cancelled')
           .eq('has_shipment', false)
           .lte('placed_at', cutoff)
       }
@@ -601,6 +604,7 @@ export const listOrders = createServerFn({ method: 'GET' })
         ).toISOString()
         q = q
           .eq('source', 'tiktok_shop')
+          .neq('status', 'cancelled')
           .lte('placed_at', cutoff)
           .eq('shipments.status', 'pending')
       }
@@ -733,6 +737,7 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
         ).toISOString()
         q = q
           .eq('source', 'storefront')
+          .neq('status', 'cancelled')
           .eq('has_shipment', false)
           .lte('placed_at', cutoff)
       }
@@ -742,6 +747,7 @@ export const getOrdersCount = createServerFn({ method: 'GET' })
         ).toISOString()
         q = q
           .eq('source', 'tiktok_shop')
+          .neq('status', 'cancelled')
           .lte('placed_at', cutoff)
           .eq('shipments.status', 'pending')
       }
