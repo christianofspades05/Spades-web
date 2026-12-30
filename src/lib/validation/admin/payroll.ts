@@ -74,6 +74,14 @@ export const getPayrollSchema = z.object({
   periodId: z.string().uuid().optional(),
 })
 
+export const getPayCalendarSchema = z.object({
+  employeeId: z.string().uuid().optional(),
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .optional(),
+})
+
 export const adjustmentSchema = z.object({
   label: z.string().trim().min(1).max(80),
   amount_cents: z

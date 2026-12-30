@@ -33,6 +33,8 @@ import {
 import { ATTENDANCE_PHOTO_BUCKET } from '#/lib/payroll/photos'
 import { logStaffActivity } from './activity-log'
 import { requirePayrollOwner } from './payroll-access'
+import { groupShiftsByDate } from '#/lib/payroll/calendar'
+import type { DayShift } from '#/lib/payroll/calendar'
 import type { DayPay } from '#/lib/payroll/compute'
 import type { Database } from '#/types/database.types'
 
@@ -107,18 +109,7 @@ async function findOwnEmployee(staffUserId: string) {
 // My time (every staff login)
 // ---------------------------------------------------------------------------
 
-export type MyDay = DayPay & {
-  shifts: Array<{
-    id: string
-    clockInAt: string
-    clockOutAt: string | null
-    edited: boolean
-    /** Break taken with the Break button (or set by the owner); null = the
-     *  automatic unpaid break. */
-    breakMinutes: number | null
-    onBreak: boolean
-  }>
-}
+export type MyDay = DayPay & { shifts: DayShift[] }
 
 export interface MyAttendance {
   canManagePayroll: boolean
@@ -241,19 +232,7 @@ export const getMyAttendance = createServerFn({ method: 'GET' })
       }))
       .sort((a, b) => b.periodStart.localeCompare(a.periodStart))
 
-    const shiftsByDate = new Map<string, MyDay['shifts']>()
-    for (const sh of [...shiftsRes.data].reverse()) {
-      const list = shiftsByDate.get(sh.work_date) ?? []
-      list.push({
-        id: sh.id,
-        clockInAt: sh.clock_in_at,
-        clockOutAt: sh.clock_out_at,
-        edited: sh.source === 'manual',
-        breakMinutes: sh.break_minutes,
-        onBreak: sh.break_started_at !== null && sh.clock_out_at === null,
-      })
-      shiftsByDate.set(sh.work_date, list)
-    }
+    const shiftsByDate = groupShiftsByDate([...shiftsRes.data].reverse())
     const days = dailyPay({
       employeeId: employee.id,
       period,

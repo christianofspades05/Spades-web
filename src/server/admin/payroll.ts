@@ -11,12 +11,15 @@ import { storeLocalDateKey } from '#/lib/utils/date-range'
 import {
   addDays,
   computePayrollItem,
+  dailyPay,
   nextPeriod,
   periodForDate,
   totals,
 } from '#/lib/payroll/compute'
 import type { PayrollWarning } from '#/lib/payroll/compute'
+import { groupShiftsByDate, monthRange } from '#/lib/payroll/calendar'
 import {
+  getPayCalendarSchema,
   getPayrollSchema,
   periodIdSchema,
   saveDayMarkSchema,
@@ -29,6 +32,7 @@ import { logStaffActivity } from './activity-log'
 import { requirePayrollOwner } from './payroll-access'
 import type {
   AttendanceLog,
+  MyDay,
   PayProfileRow,
   PayrollEmployee,
 } from './attendance'
@@ -650,4 +654,95 @@ export const markPayrollPaid = createServerFn({ method: 'POST' })
       data.periodId,
     )
     return { ok: true }
+  })
+
+// ---------------------------------------------------------------------------
+// Pay calendar
+// ---------------------------------------------------------------------------
+
+export type PayCalendarDay = MyDay
+
+export interface PayCalendar {
+  month: string
+  /** Last date of the month. */
+  end: string
+  today: string
+  employees: Array<{ id: string; name: string; isActive: boolean }>
+  employeeId: string | null
+  days: PayCalendarDay[]
+  /** Upcoming ones included. */
+  holidays: Array<{ date: string; name: string }>
+}
+
+/** One person's month: hours and pay per day, from the same daily math as
+ *  My Time and Compute. Read-only. */
+export const getPayCalendar = createServerFn({ method: 'GET' })
+  .validator(getPayCalendarSchema)
+  .handler(async ({ data }): Promise<PayCalendar> => {
+    await requirePayrollOwner()
+    const admin = getSupabaseAdminClient()
+    const today = storeLocalDateKey(new Date().toISOString())
+    const month = data.month ?? today.slice(0, 7)
+    const { start, end } = monthRange(month)
+
+    const { data: staff, error } = await admin
+      .from('payroll_employees')
+      .select('id, full_name, is_active')
+      .order('is_active', { ascending: false })
+      .order('full_name')
+    if (error) throw error
+    const employee =
+      staff.find((e) => e.id === data.employeeId) ?? staff.at(0) ?? null
+    const base = {
+      month,
+      end,
+      today,
+      employees: staff.map((e) => ({
+        id: e.id,
+        name: e.full_name,
+        isActive: e.is_active,
+      })),
+      employeeId: employee?.id ?? null,
+    }
+    if (!employee) return { ...base, days: [], holidays: [] }
+
+    const [profRes, marksRes, shiftsRes] = await Promise.all([
+      admin
+        .from('staff_pay_profiles')
+        .select('*')
+        .eq('employee_id', employee.id),
+      admin
+        .from('attendance_day_marks')
+        .select('*')
+        .or(`employee_id.is.null,employee_id.eq.${employee.id}`)
+        .gte('mark_date', start)
+        .lte('mark_date', end),
+      admin
+        .from('attendance_logs')
+        .select('*')
+        .eq('employee_id', employee.id)
+        .gte('work_date', start)
+        .lte('work_date', end)
+        .order('clock_in_at'),
+    ])
+    if (profRes.error) throw profRes.error
+    if (marksRes.error) throw marksRes.error
+    if (shiftsRes.error) throw shiftsRes.error
+
+    const shiftsByDate = groupShiftsByDate(shiftsRes.data)
+    return {
+      ...base,
+      days: dailyPay({
+        employeeId: employee.id,
+        period: { start, end },
+        profiles: profRes.data.map(normalizeProfile),
+        shifts: shiftsRes.data,
+        dayMarks: marksRes.data,
+        today,
+        isActive: employee.is_active,
+      }).map((d) => ({ ...d, shifts: shiftsByDate.get(d.date) ?? [] })),
+      holidays: marksRes.data
+        .filter((m) => m.kind === 'holiday')
+        .map((m) => ({ date: m.mark_date, name: m.note ?? 'Holiday' })),
+    }
   })

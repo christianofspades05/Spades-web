@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import { Clock, Coins, UserCog, Users } from 'lucide-react'
+import { CalendarDays, Clock, Coins, UserCog, Users } from 'lucide-react'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { PageHeader } from './PageHeader'
 
-type TabKey = 'mine' | 'team' | 'payroll' | 'staff'
+type TabKey = 'mine' | 'team' | 'calendar' | 'payroll' | 'staff'
 
-/** Tabs for Attendance & Payroll. Team, Payroll and Pay Rates are
+/** Tabs for Attendance & Payroll. Team, Calendar, Payroll and Pay Rates are
  *  owner-only (staff_users.can_manage_payroll), so for everyone else there
  *  are no tabs at all.
  *
@@ -46,6 +46,12 @@ export function AttendanceTabs({
           Team
         </Link>
         <Link
+          to="/admin/attendance/calendar"
+          className={top(active === 'calendar')}
+        >
+          Calendar
+        </Link>
+        <Link
           to="/admin/attendance/payroll"
           className={top(active === 'payroll')}
         >
@@ -68,6 +74,16 @@ export function AttendanceTabs({
         >
           <Users size={20} strokeWidth={active === 'team' ? 2.5 : 2} />
           Team
+        </Link>
+        <Link
+          to="/admin/attendance/calendar"
+          className={bottom(active === 'calendar')}
+        >
+          <CalendarDays
+            size={20}
+            strokeWidth={active === 'calendar' ? 2.5 : 2}
+          />
+          Calendar
         </Link>
         <Link
           to="/admin/attendance/payroll"

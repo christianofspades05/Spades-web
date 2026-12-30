@@ -56,6 +56,7 @@ import { Route as AdminAnalyticsSalesRouteImport } from './routes/admin/analytic
 import { Route as AdminAnalyticsTiktokFinanceRouteImport } from './routes/admin/analytics/tiktok-finance'
 import { Route as AdminAnalyticsVisitorsRouteImport } from './routes/admin/analytics/visitors'
 import { Route as AdminAttendanceIndexRouteImport } from './routes/admin/attendance/index'
+import { Route as AdminAttendanceCalendarRouteImport } from './routes/admin/attendance/calendar'
 import { Route as AdminAttendancePayrollRouteImport } from './routes/admin/attendance/payroll'
 import { Route as AdminAttendanceStaffRouteImport } from './routes/admin/attendance/staff'
 import { Route as AdminAttendanceTeamRouteImport } from './routes/admin/attendance/team'
@@ -372,6 +373,11 @@ const AdminAnalyticsVisitorsRoute = AdminAnalyticsVisitorsRouteImport.update({
 const AdminAttendanceIndexRoute = AdminAttendanceIndexRouteImport.update({
   id: '/attendance/',
   path: '/attendance/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAttendanceCalendarRoute = AdminAttendanceCalendarRouteImport.update({
+  id: '/attendance/calendar',
+  path: '/attendance/calendar',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAttendancePayrollRoute = AdminAttendancePayrollRouteImport.update({
@@ -811,6 +817,7 @@ export interface FileRoutesByFullPath {
   '/admin/analytics/sales': typeof AdminAnalyticsSalesRoute
   '/admin/analytics/tiktok-finance': typeof AdminAnalyticsTiktokFinanceRoute
   '/admin/analytics/visitors': typeof AdminAnalyticsVisitorsRoute
+  '/admin/attendance/calendar': typeof AdminAttendanceCalendarRoute
   '/admin/attendance/payroll': typeof AdminAttendancePayrollRoute
   '/admin/attendance/staff': typeof AdminAttendanceStaffRoute
   '/admin/attendance/team': typeof AdminAttendanceTeamRoute
@@ -932,6 +939,7 @@ export interface FileRoutesByTo {
   '/admin/analytics/sales': typeof AdminAnalyticsSalesRoute
   '/admin/analytics/tiktok-finance': typeof AdminAnalyticsTiktokFinanceRoute
   '/admin/analytics/visitors': typeof AdminAnalyticsVisitorsRoute
+  '/admin/attendance/calendar': typeof AdminAttendanceCalendarRoute
   '/admin/attendance/payroll': typeof AdminAttendancePayrollRoute
   '/admin/attendance/staff': typeof AdminAttendanceStaffRoute
   '/admin/attendance/team': typeof AdminAttendanceTeamRoute
@@ -1057,6 +1065,7 @@ export interface FileRoutesById {
   '/admin/analytics/sales': typeof AdminAnalyticsSalesRoute
   '/admin/analytics/tiktok-finance': typeof AdminAnalyticsTiktokFinanceRoute
   '/admin/analytics/visitors': typeof AdminAnalyticsVisitorsRoute
+  '/admin/attendance/calendar': typeof AdminAttendanceCalendarRoute
   '/admin/attendance/payroll': typeof AdminAttendancePayrollRoute
   '/admin/attendance/staff': typeof AdminAttendanceStaffRoute
   '/admin/attendance/team': typeof AdminAttendanceTeamRoute
@@ -1183,6 +1192,7 @@ export interface FileRouteTypes {
     | '/admin/analytics/sales'
     | '/admin/analytics/tiktok-finance'
     | '/admin/analytics/visitors'
+    | '/admin/attendance/calendar'
     | '/admin/attendance/payroll'
     | '/admin/attendance/staff'
     | '/admin/attendance/team'
@@ -1304,6 +1314,7 @@ export interface FileRouteTypes {
     | '/admin/analytics/sales'
     | '/admin/analytics/tiktok-finance'
     | '/admin/analytics/visitors'
+    | '/admin/attendance/calendar'
     | '/admin/attendance/payroll'
     | '/admin/attendance/staff'
     | '/admin/attendance/team'
@@ -1428,6 +1439,7 @@ export interface FileRouteTypes {
     | '/admin/analytics/sales'
     | '/admin/analytics/tiktok-finance'
     | '/admin/analytics/visitors'
+    | '/admin/attendance/calendar'
     | '/admin/attendance/payroll'
     | '/admin/attendance/staff'
     | '/admin/attendance/team'
@@ -1890,6 +1902,13 @@ declare module '@tanstack/react-router' {
       path: '/attendance'
       fullPath: '/admin/attendance/'
       preLoaderRoute: typeof AdminAttendanceIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/attendance/calendar': {
+      id: '/admin/attendance/calendar'
+      path: '/attendance/calendar'
+      fullPath: '/admin/attendance/calendar'
+      preLoaderRoute: typeof AdminAttendanceCalendarRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/attendance/payroll': {
@@ -2434,6 +2453,7 @@ interface AdminRouteChildren {
   AdminAnalyticsSalesRoute: typeof AdminAnalyticsSalesRoute
   AdminAnalyticsTiktokFinanceRoute: typeof AdminAnalyticsTiktokFinanceRoute
   AdminAnalyticsVisitorsRoute: typeof AdminAnalyticsVisitorsRoute
+  AdminAttendanceCalendarRoute: typeof AdminAttendanceCalendarRoute
   AdminAttendancePayrollRoute: typeof AdminAttendancePayrollRoute
   AdminAttendanceStaffRoute: typeof AdminAttendanceStaffRoute
   AdminAttendanceTeamRoute: typeof AdminAttendanceTeamRoute
@@ -2502,6 +2522,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsSalesRoute: AdminAnalyticsSalesRoute,
   AdminAnalyticsTiktokFinanceRoute: AdminAnalyticsTiktokFinanceRoute,
   AdminAnalyticsVisitorsRoute: AdminAnalyticsVisitorsRoute,
+  AdminAttendanceCalendarRoute: AdminAttendanceCalendarRoute,
   AdminAttendancePayrollRoute: AdminAttendancePayrollRoute,
   AdminAttendanceStaffRoute: AdminAttendanceStaffRoute,
   AdminAttendanceTeamRoute: AdminAttendanceTeamRoute,
