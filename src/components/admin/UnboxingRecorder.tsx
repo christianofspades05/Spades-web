@@ -480,7 +480,8 @@ export function UnboxingPanel({
           {status === 'recording' && (
             <p className="text-xs text-neutral-500">
               Unpack the parcel in front of the webcam. Stops by itself once
-              every item is checked.
+              every item is checked. Kept only if an item is missing or
+              different.
             </p>
           )}
           {error && <p className="text-xs text-red-600">{error}</p>}

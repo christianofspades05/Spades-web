@@ -1189,7 +1189,13 @@ function ParcelRow({
   )
 }
 
-/** Watch links for the parcel's unboxing videos (kept 30 days). */
+function isExpired(createdAt: string): boolean {
+  const ageDays = (Date.now() - new Date(createdAt).getTime()) / 86_400_000
+  return ageDays >= RETURNED_PARCEL_VIDEO_RETENTION_DAYS - 1
+}
+
+/** Watch links for the parcel's unboxing videos: kept 30 days when an item
+ *  is missing or different, deleted the next day when all came back fine. */
 function ParcelVideos({ videos }: { videos: ReturnedParcelVideo[] }) {
   const [opening, setOpening] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -1219,8 +1225,11 @@ function ParcelVideos({ videos }: { videos: ReturnedParcelVideo[] }) {
         <span key={v.id} className="text-neutral-600">
           {v.deleted ? (
             <span className="text-neutral-400">
-              Unboxing video {formatDuration(v.durationSeconds)} (deleted after{' '}
-              {RETURNED_PARCEL_VIDEO_RETENTION_DAYS} days)
+              Unboxing video {formatDuration(v.durationSeconds)} (
+              {isExpired(v.createdAt)
+                ? `deleted after ${RETURNED_PARCEL_VIDEO_RETENTION_DAYS} days`
+                : 'deleted: all items came back fine'}
+              )
             </span>
           ) : (
             <button
