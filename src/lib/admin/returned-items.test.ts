@@ -9,6 +9,7 @@ import {
   isRtsOrder,
   matchesParcelSearch,
   parcelOutcomeFromItems,
+  progressByDay,
   shiftDateKey,
   summarizeParcels,
 } from './returned-items'
@@ -495,5 +496,31 @@ describe('per-item checks', () => {
     expect(
       setReturnedItemCheckSchema.safeParse({ ...base, outcome: null }).success,
     ).toBe(true)
+  })
+})
+
+describe('progressByDay', () => {
+  it('counts checked/expected per day, keeping empty days', () => {
+    const checked = {
+      outcome: 'received' as const,
+      note: null,
+      checkedAt: null,
+      checkedByName: null,
+    }
+    expect(
+      progressByDay(
+        [
+          { dateKey: '2026-12-30', check: null },
+          { dateKey: '2026-12-30', check: checked },
+          { dateKey: '2026-12-29', check: checked },
+          { dateKey: '2026-11-01', check: null },
+        ],
+        ['2026-12-30', '2026-12-29', '2026-12-28'],
+      ),
+    ).toEqual([
+      { dateKey: '2026-12-30', expected: 2, checked: 1 },
+      { dateKey: '2026-12-29', expected: 1, checked: 1 },
+      { dateKey: '2026-12-28', expected: 0, checked: 0 },
+    ])
   })
 })

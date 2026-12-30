@@ -13,6 +13,7 @@ import {
   isParcelSettled,
   matchesParcelSearch,
   parcelOutcomeFromItems,
+  progressByDay,
   shiftDateKey,
   summarizeParcels,
 } from '#/lib/admin/returned-items'
@@ -39,6 +40,9 @@ const SOURCE_LABELS: Record<OrderSource, string> = {
   shopee: 'Shopee',
   lazada: 'Lazada',
 }
+
+/** Days shown in the recent-days strip, today included. */
+const RECENT_DAYS = 14
 
 const MISSING_DAY_OPTIONS = [7, 14, 30] as const
 type MissingDays = (typeof MISSING_DAY_OPTIONS)[number]
@@ -122,6 +126,34 @@ export function ReturnedItemsTab({
     // range is derived from from/to only.
   }, [range.from, range.to, reload])
 
+  // The recent-days strip: every parcel of the last two weeks, so staff see
+  // at a glance which earlier days still have unchecked parcels.
+  const [recent, setRecent] = useState<ReturnedParcel[] | null>(null)
+  const recentFrom = shiftDateKey(today, -(RECENT_DAYS - 1))
+  useEffect(() => {
+    let cancelled = false
+    getReturnedItems({ data: { from: recentFrom, to: today } })
+      .then((result) => {
+        if (!cancelled) setRecent(result.parcels)
+      })
+      .catch(() => {
+        if (!cancelled) setRecent(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [recentFrom, today, reload])
+  const recentDays = useMemo(() => {
+    const keys = Array.from({ length: RECENT_DAYS }, (_, i) =>
+      shiftDateKey(today, -i),
+    )
+    const list = recent ?? []
+    return progressByDay(
+      channel ? list.filter((p) => p.source === channel) : list,
+      keys,
+    )
+  }, [recent, channel, today])
+
   async function submitScan() {
     const value = scanValue.trim()
     if (!value || scanning) return
@@ -186,6 +218,9 @@ export function ReturnedItemsTab({
   ) {
     setParcels((prev) =>
       prev.map((p) => (p.key === key ? { ...p, ...patch } : p)),
+    )
+    setRecent((prev) =>
+      prev ? prev.map((p) => (p.key === key ? { ...p, ...patch } : p)) : prev,
     )
   }
 
@@ -338,6 +373,17 @@ export function ReturnedItemsTab({
           </label>
         )}
       </div>
+
+      <RecentDaysStrip
+        days={recentDays}
+        loading={recent === null}
+        today={today}
+        selected={mode === 'day' ? date : null}
+        onSelect={(d) => {
+          setMode('day')
+          setDate(d)
+        }}
+      />
 
       {/* Totals */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
@@ -511,6 +557,93 @@ export function ReturnedItemsTab({
           </section>
         ))}
       </div>
+    </div>
+  )
+}
+
+function stripLabel(dateKey: string, today: string): string {
+  if (dateKey === today) return 'Today'
+  if (dateKey === shiftDateKey(today, -1)) return 'Yesterday'
+  return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/** One compact chip per recent day: "checked/expected", red while a day
+ *  still has unchecked parcels, green once all are checked. */
+function RecentDaysStrip({
+  days,
+  loading,
+  today,
+  selected,
+  onSelect,
+}: {
+  days: { dateKey: string; expected: number; checked: number }[]
+  loading: boolean
+  today: string
+  selected: string | null
+  onSelect: (dateKey: string) => void
+}) {
+  const behind = days.filter((d) => d.checked < d.expected)
+  return (
+    <div className="mb-4">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <p className="text-xs font-medium text-neutral-700">Last 14 days</p>
+        {!loading && (
+          <p
+            className={`text-[11px] ${
+              behind.length > 0 ? 'text-red-600' : 'text-emerald-700'
+            }`}
+          >
+            {behind.length > 0
+              ? `${behind.length} ${behind.length === 1 ? 'day' : 'days'} not finished`
+              : 'All days checked'}
+          </p>
+        )}
+      </div>
+      <ul
+        className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+        aria-label="Checked parcels per day"
+      >
+        {days.map((d) => {
+          const done = d.expected > 0 && d.checked === d.expected
+          const open = d.checked < d.expected
+          const active = selected === d.dateKey
+          const label = stripLabel(d.dateKey, today)
+          return (
+            <li key={d.dateKey} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => onSelect(d.dateKey)}
+                aria-pressed={active}
+                aria-label={`${formatDay(d.dateKey)}: ${d.checked} of ${d.expected} checked`}
+                className={`flex w-[4.5rem] flex-col items-center rounded-md border px-1 py-1 leading-tight ${
+                  active
+                    ? 'border-neutral-900 ring-1 ring-neutral-900'
+                    : 'border-neutral-200'
+                } ${open ? 'bg-red-50' : done ? 'bg-emerald-50' : 'bg-white'}`}
+              >
+                <span className="text-[11px] text-neutral-500">{label}</span>
+                <span
+                  className={`text-sm font-semibold tabular-nums ${
+                    loading
+                      ? 'text-neutral-300'
+                      : open
+                        ? 'text-red-700'
+                        : done
+                          ? 'text-emerald-700'
+                          : 'text-neutral-300'
+                  }`}
+                >
+                  {loading ? '…' : `${d.checked}/${d.expected}`}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

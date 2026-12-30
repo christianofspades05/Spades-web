@@ -8,6 +8,8 @@ import {
   screen,
 } from '@testing-library/react'
 import type { ReturnedParcel } from '#/lib/admin/returned-items'
+import { shiftDateKey } from '#/lib/admin/returned-items'
+import { storeLocalDateKey } from '#/lib/utils/date-range'
 
 const getReturnedItems = vi.fn()
 const setReturnedParcelCheck = vi.fn()
@@ -181,8 +183,10 @@ describe('ReturnedItemsTab', () => {
   })
 
   it('hides the previous day while another day loads', async () => {
+    getReturnedItems.mockReturnValue(new Promise(() => {}))
+    // The day's list first, then the recent-days strip.
     getReturnedItems.mockResolvedValueOnce(day([parcel('1')]))
-    getReturnedItems.mockReturnValueOnce(new Promise(() => {}))
+    getReturnedItems.mockResolvedValueOnce(day([parcel('1')]))
 
     render(<ReturnedItemsTab channel={undefined} />)
     await screen.findByText('SP-1')
@@ -339,5 +343,39 @@ describe('ReturnedItemsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find' }))
     await screen.findByText('No order has tracking number X123.')
     expect(screen.getByText('SP-1')).toBeTruthy()
+  })
+
+  it('shows each recent day as checked/expected and opens a day', async () => {
+    const today = storeLocalDateKey(new Date().toISOString())
+    const yesterday = shiftDateKey(today, -1)
+    getReturnedItems.mockResolvedValue(
+      day([
+        parcel('1', { dateKey: today }),
+        parcel('9', {
+          dateKey: yesterday,
+          check: {
+            outcome: 'received',
+            note: null,
+            checkedAt: null,
+            checkedByName: null,
+          },
+        }),
+      ]),
+    )
+    render(<ReturnedItemsTab channel={undefined} />)
+    const strip = await screen.findByRole('list', {
+      name: 'Checked parcels per day',
+    })
+    expect(strip.querySelectorAll('button').length).toBe(14)
+    await screen.findByRole('button', { name: /: 0 of 1 checked$/ })
+    expect(screen.getByText('Today')).toBeTruthy()
+    expect(screen.getByText('1 day not finished')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /: 1 of 1 checked$/ }))
+    await waitFor(() =>
+      expect(getReturnedItems).toHaveBeenCalledWith({
+        data: { from: yesterday, to: yesterday },
+      }),
+    )
   })
 })

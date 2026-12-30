@@ -295,6 +295,30 @@ export function groupParcelsByDate<T extends ReturnedParcel>(
     }))
 }
 
+export interface DayProgress {
+  dateKey: string
+  expected: number
+  checked: number
+}
+
+/** Checked / expected parcels for each of the given days (days with no
+ *  parcels included, as 0/0), in the order given. */
+export function progressByDay(
+  parcels: Pick<ReturnedParcel, 'dateKey' | 'check'>[],
+  dateKeys: string[],
+): DayProgress[] {
+  const byDay = new Map(
+    dateKeys.map((d) => [d, { dateKey: d, expected: 0, checked: 0 }]),
+  )
+  for (const p of parcels) {
+    const day = byDay.get(p.dateKey)
+    if (!day) continue
+    day.expected += 1
+    if (isParcelSettled(p)) day.checked += 1
+  }
+  return dateKeys.map((d) => byDay.get(d) as DayProgress)
+}
+
 /** YYYY-MM-DD shifted by whole days (calendar math, no timezone). */
 export function shiftDateKey(dateKey: string, days: number): string {
   const d = new Date(`${dateKey}T00:00:00Z`)
