@@ -524,3 +524,23 @@ describe('progressByDay', () => {
     ])
   })
 })
+
+describe('isRtsOrder: Shopee cancelled after shipping', () => {
+  const shopee = {
+    source: 'shopee',
+    status: 'cancelled',
+    cancellation_reason: 'platform_cancelled' as const,
+    cancellation_detail: null,
+  }
+  it('is a failed delivery only when it had shipped first', () => {
+    expect(isRtsOrder(shopee, true)).toBe(true)
+    expect(isRtsOrder(shopee, false)).toBe(false)
+    expect(isRtsOrder(shopee)).toBe(false)
+  })
+  it('leaves other cancellations alone', () => {
+    expect(isRtsOrder({ ...shopee, source: 'storefront' }, true)).toBe(false)
+    expect(
+      isRtsOrder({ ...shopee, cancellation_reason: 'customer_request' }, true),
+    ).toBe(false)
+  })
+})

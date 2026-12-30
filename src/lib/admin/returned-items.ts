@@ -56,16 +56,40 @@ export type ReturnedItemsFilter = (typeof RETURNED_ITEMS_FILTERS)[number]
  *  signal (see classifyOrderOutcome in server/admin/analytics.ts). */
 export const TIKTOK_FAILED_DELIVERY_DETAIL = 'Package delivery failed'
 
-export function isRtsOrder(order: {
-  status: string
-  cancellation_reason: OrderCancellationReason | null
-  cancellation_detail: string | null
-}): boolean {
+export function isRtsOrder(
+  order: {
+    source?: string
+    status: string
+    cancellation_reason: OrderCancellationReason | null
+    cancellation_detail: string | null
+  },
+  /** The order had shipped before it was cancelled. */
+  shippedBeforeCancel = false,
+): boolean {
   if (order.status !== 'cancelled') return false
   return (
     order.cancellation_reason === 'failed_delivery' ||
     (order.cancellation_reason === 'platform_cancelled' &&
-      order.cancellation_detail === TIKTOK_FAILED_DELIVERY_DETAIL)
+      (order.cancellation_detail === TIKTOK_FAILED_DELIVERY_DETAIL ||
+        isShopeeShippedCancel(order, shippedBeforeCancel)))
+  )
+}
+
+/**
+ * Shopee gives no reason when it cancels an order, but one it cancels after
+ * the parcel shipped is a failed delivery coming back to the warehouse.
+ */
+export function isShopeeShippedCancel(
+  order: {
+    source?: string
+    cancellation_reason: OrderCancellationReason | null
+  },
+  shippedBeforeCancel: boolean,
+): boolean {
+  return (
+    order.source === 'shopee' &&
+    order.cancellation_reason === 'platform_cancelled' &&
+    shippedBeforeCancel
   )
 }
 

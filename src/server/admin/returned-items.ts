@@ -12,6 +12,7 @@ import {
   buildBuyerReturnParts,
   buildRtsParts,
   isRtsOrder,
+  isShopeeShippedCancel,
   parcelKey,
   parcelOutcomeFromItems,
 } from '#/lib/admin/returned-items'
@@ -73,6 +74,31 @@ interface OrderRow {
 
 const ORDER_COLUMNS =
   'id, order_number, source, status, cancellation_reason, cancellation_detail, cancelled_at, shipping_method, customer:customers(full_name, email)'
+
+/**
+ * Which of these cancelled orders had shipped before they were cancelled
+ * (chunked — see lib/utils/paginate on large .in() lists).
+ */
+async function shippedBeforeCancelIds(
+  admin: ReturnType<typeof getSupabaseAdminClient>,
+  candidates: Pick<OrderRow, 'id' | 'cancelled_at'>[],
+): Promise<Set<string>> {
+  const shipped = new Set<string>()
+  const cancelledAt = new Map(candidates.map((o) => [o.id, o.cancelled_at]))
+  for (const chunk of chunkArray(Array.from(cancelledAt.keys()), 200)) {
+    const { data, error } = await admin
+      .from('shipments')
+      .select('order_id, shipped_at')
+      .in('order_id', chunk)
+      .not('shipped_at', 'is', null)
+    if (error) throw error
+    for (const sh of data) {
+      const at = cancelledAt.get(sh.order_id)
+      if (sh.shipped_at && (!at || sh.shipped_at < at)) shipped.add(sh.order_id)
+    }
+  }
+  return shipped
+}
 
 function isMissingTableError(error: { code?: string; message?: string }) {
   return (
@@ -150,7 +176,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           .gte('cancelled_at', start)
           .lte('cancelled_at', end)
           .or(
-            `cancellation_reason.eq.failed_delivery,cancellation_detail.eq."${TIKTOK_FAILED_DELIVERY_DETAIL}"`,
+            `cancellation_reason.eq.failed_delivery,cancellation_detail.eq."${TIKTOK_FAILED_DELIVERY_DETAIL}",and(source.eq.shopee,cancellation_reason.eq.platform_cancelled)`,
           )
           .order('cancelled_at', { ascending: true })
           .range(offset, offset + 999),
@@ -165,7 +191,13 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           .range(offset, offset + 999),
       ),
     ])
-    const rtsOrders = rtsCandidates.filter(isRtsOrder)
+    const shopeeShipped = await shippedBeforeCancelIds(
+      admin,
+      rtsCandidates.filter((o) => isShopeeShippedCancel(o, true)),
+    )
+    const rtsOrders = rtsCandidates.filter((o) =>
+      isRtsOrder(o, shopeeShipped.has(o.id)),
+    )
     const buyerReturns: BuyerReturnRowInput[] = returnRows.flatMap((r) =>
       r.resolved_at ? [{ ...r, resolved_at: r.resolved_at }] : [],
     )
@@ -422,7 +454,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           itemChecksByKey.get(parcelKey('rts', order.id)),
         ),
         scanned: true,
-        reason: isRtsOrder(order)
+        reason: isRtsOrder(order, true)
           ? 'Failed delivery'
           : order.status === 'cancelled'
             ? 'Scanned in · order cancelled'
@@ -824,7 +856,14 @@ export const scanReturnedParcel = createServerFn({ method: 'POST' })
         dateKey: storeLocalDateKey(scanRes.data.scanned_at),
       }
     }
-    if (kind === 'rts' && isRtsOrder(order) && order.cancelled_at) {
+    const shippedFirst =
+      isShopeeShippedCancel(order, true) &&
+      (await shippedBeforeCancelIds(admin, [order])).has(order.id)
+    if (
+      kind === 'rts' &&
+      isRtsOrder(order, shippedFirst) &&
+      order.cancelled_at
+    ) {
       return {
         status: 'found',
         parcelKey: parcelKey('rts', order.id),
