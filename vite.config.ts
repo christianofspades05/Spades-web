@@ -36,6 +36,18 @@ const OWN_MODULE = new RegExp(`[\\\\/]src[\\\\/]|${START_MODULE.source}`)
 const VENDOR_MODULE =
   /[\\/]node_modules[\\/](?:react|react-dom|scheduler|use-sync-external-store|@tanstack[\\/][^\\/]+|seroval|seroval-plugins|cookie|cookie-es|@supabase[\\/][^\\/]+|iceberg-js|tslib|zod|lucide-react|@vercel[\\/]functions)[\\/]|vite[\\/]preload-helper/
 
+/** Home, product and collection pages. See the route that uses it. */
+const AD_TAG_FREE_PAGES = '^/(?:(?:products|collections)/[^/]+)?$'
+const AD_TAGS = [
+  'fbclid',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'utm_id',
+]
+
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
   environments: {
@@ -116,6 +128,24 @@ const config = defineConfig({
                 'cache-control':
                   'public, max-age=604800, stale-while-revalidate=86400',
               },
+              continue: true,
+            },
+            // Every Facebook click has its own ?fbclid=, which made each ad
+            // visitor a separate page to render. The server never reads
+            // these tags, so drop them from the request Vercel handles and
+            // let ad visitors share the same saved copy as everyone else.
+            // The shopper's own address bar is untouched: the Meta Pixel,
+            // FbclidCapture and VisitTracker read them there.
+            // Only pages that never redirect may be listed. /products and
+            // /collections (exactly) redirect, which would lose the tags
+            // for good.
+            {
+              src: AD_TAG_FREE_PAGES,
+              transforms: AD_TAGS.map((key) => ({
+                type: 'request.query' as const,
+                op: 'delete' as const,
+                target: { key },
+              })),
               continue: true,
             },
           ],

@@ -30,11 +30,26 @@ import {
   PRICING_DATA_LOCAL_TTL_SECONDS,
 } from '#/lib/utils/shared-cache'
 import { getReviewStatsSnapshot } from '#/server/reviews/stats'
-import type { ProductWithVariants } from '#/types/entities'
+import type {
+  Product,
+  ProductVariant,
+  ProductWithVariants,
+} from '#/types/entities'
 import type { Database, ProductBrand } from '#/types/database.types'
 
-export type StorefrontListingProduct =
+type ListingRow =
   Database['public']['Views']['storefront_product_listing']['Row']
+
+/** What product cards need. The long texts (description in particular) are
+ *  left out: no card shows them, yet they were about a third of every
+ *  listing the database, the paid cache and the shopper's phone handled. */
+export type StorefrontListingProduct = Omit<
+  ListingRow,
+  'description' | 'name_search' | 'updated_at'
+>
+
+const LISTING_COLUMNS =
+  'id, slug, name, product_type, images, tags, created_at, min_price_cents, total_stock, brand, has_pre_order_stock, sizes'
 
 /** salePriceCents is null when no active Store/Collection sale currently beats this product's regular price — the common case, so every listing/detail read below attaches it rather than making callers opt in. */
 export interface WithSalePrice {
@@ -81,9 +96,9 @@ async function attachSalePrices<
 }
 
 /** Same as attachSalePrices, but for a full product+variants shape (used by listActiveProducts, which — unlike the storefront_product_listing view — has no precomputed min_price_cents of its own). */
-async function withSalePrices<T extends ProductWithVariants>(
-  products: T[],
-): Promise<(T & WithSalePrice)[]> {
+async function withSalePrices<
+  T extends { id: string; variants: { price_cents: number }[] },
+>(products: T[]): Promise<(T & WithSalePrice)[]> {
   const sales = await attachSalePrices(
     products.map((p) => ({
       id: p.id,
@@ -101,10 +116,34 @@ async function withSalePrices<T extends ProductWithVariants>(
   }))
 }
 
-interface ProductWithStock extends ProductWithVariants {
-  variants: (ProductWithVariants['variants'][number] & {
-    inventory: { quantity_available: number }[]
-  })[]
+// Only what a product card shows and what sorting/collection rules look at.
+// This used to be every column of every active product (~2.4 MB, over a
+// third of it descriptions in four languages) and is refetched thousands of
+// times a day, so it alone used most of the monthly Supabase egress quota.
+// Need another field in a grid? Add it here and to the type below.
+const GRID_PRODUCT_COLUMNS =
+  'id, slug, name, product_type, status, brand, tags, images, created_at, variants:product_variants(price_cents, size, is_active, is_pre_order, pre_order_available, inventory(quantity_available))'
+
+export type GridProduct = Pick<
+  Product,
+  | 'id'
+  | 'slug'
+  | 'name'
+  | 'product_type'
+  | 'status'
+  | 'brand'
+  | 'tags'
+  | 'images'
+  | 'created_at'
+> & {
+  variants: (Pick<
+    ProductVariant,
+    | 'price_cents'
+    | 'size'
+    | 'is_active'
+    | 'is_pre_order'
+    | 'pre_order_available'
+  > & { inventory: { quantity_available: number }[] })[]
 }
 
 // Every product_grid section on a page independently needed "every active
@@ -126,23 +165,23 @@ interface ProductWithStock extends ProductWithVariants {
 const ACTIVE_PRODUCTS_CACHE_TTL_MS = 15_000
 const activeProductsByBrand = new Map<
   ProductBrand,
-  { expiresAt: number; promise: Promise<ProductWithStock[]> }
+  { expiresAt: number; promise: Promise<GridProduct[]> }
 >()
 
 function getActiveProductsForBrand(
   supabase: ReturnType<typeof getSupabaseServerClient>,
   brand: ProductBrand,
-): Promise<ProductWithStock[]> {
+): Promise<GridProduct[]> {
   const cached = activeProductsByBrand.get(brand)
   if (cached && cached.expiresAt > Date.now()) return cached.promise
 
   const promise = (async () => {
     const { data: products, error } = await supabase
       .from('products')
-      .select('*, variants:product_variants(*, inventory(quantity_available))')
+      .select(GRID_PRODUCT_COLUMNS)
       .eq('status', 'active')
       .eq('brand', brand)
-      .overrideTypes<ProductWithStock[], { merge: false }>()
+      .overrideTypes<GridProduct[], { merge: false }>()
     if (error) throw error
     return products
   })()
@@ -166,7 +205,7 @@ function getActiveProductsForBrand(
 // inventory-based auto-match rule (Clearance Sale, Jersey, Blanks, Long
 // Sleeve) — confirmed live: a zero-real-stock pre-order product was
 // silently disappearing from any collection gating on this.
-function inventoryStockOf(product: ProductWithStock): number {
+function inventoryStockOf(product: GridProduct): number {
   return product.variants.reduce(
     (sum, v) =>
       sum +
@@ -176,7 +215,7 @@ function inventoryStockOf(product: ProductWithStock): number {
   )
 }
 
-function lowestPriceCentsOf(product: ProductWithStock): number | null {
+function lowestPriceCentsOf(product: GridProduct): number | null {
   return product.variants.reduce<number | null>(
     (min, v) => (min === null || v.price_cents < min ? v.price_cents : min),
     null,
@@ -184,9 +223,9 @@ function lowestPriceCentsOf(product: ProductWithStock): number | null {
 }
 
 function sortProducts(
-  products: ProductWithStock[],
+  products: GridProduct[],
   sortBy: SortOption,
-): ProductWithStock[] {
+): GridProduct[] {
   const withPrice = products.map((p) => ({
     product: p,
     price: lowestPriceCentsOf(p) ?? 0,
@@ -358,87 +397,83 @@ export const listActiveProducts = createServerFn({ method: 'GET' })
       limit: z.number().int().min(1).max(100).default(24),
     }),
   )
-  .handler(
-    async ({ data }): Promise<(ProductWithVariants & WithSalePrice)[]> => {
-      allowPublicCdnCacheForServerFn()
-      const supabase = getSupabaseServerClient()
+  .handler(async ({ data }): Promise<(GridProduct & WithSalePrice)[]> => {
+    allowPublicCdnCacheForServerFn()
+    const supabase = getSupabaseServerClient()
 
-      if (!data.collectionSlug) {
-        const { data: products, error } = await supabase
-          .from('products')
-          .select('*, variants:product_variants(*)')
-          .eq('status', 'active')
-          .limit(data.limit)
-        if (error) throw error
-        return withSalePrices(products)
-      }
-      const collectionSlug = data.collectionSlug
+    if (!data.collectionSlug) {
+      const { data: products, error } = await supabase
+        .from('products')
+        .select(GRID_PRODUCT_COLUMNS)
+        .eq('status', 'active')
+        .limit(data.limit)
+        .overrideTypes<GridProduct[], { merge: false }>()
+      if (error) throw error
+      return withSalePrices(products)
+    }
+    const collectionSlug = data.collectionSlug
 
-      const { collection, memberships } = await getCollectionListingScope(
-        supabase,
-        collectionSlug,
-      )
-      if (!collection) return []
+    const { collection, memberships } = await getCollectionListingScope(
+      supabase,
+      collectionSlug,
+    )
+    if (!collection) return []
 
-      const products = await getActiveProductsForBrand(
-        supabase,
-        collection.brand,
-      )
+    const products = await getActiveProductsForBrand(supabase, collection.brand)
 
-      // Manually pinned products always stay in, regardless of `rules` — they
-      // lead the list in their drag order, then rule-matched products fill in
-      // after (deduped), sorted by `sort_by`.
-      const orderById = new Map(
-        memberships.map((m) => [m.product_id, m.sort_order]),
-      )
-      const manual = products
-        .filter((p) => orderById.has(p.id))
-        .sort((a, b) => orderById.get(a.id)! - orderById.get(b.id)!)
+    // Manually pinned products always stay in, regardless of `rules` — they
+    // lead the list in their drag order, then rule-matched products fill in
+    // after (deduped), sorted by `sort_by`.
+    const orderById = new Map(
+      memberships.map((m) => [m.product_id, m.sort_order]),
+    )
+    const manual = products
+      .filter((p) => orderById.has(p.id))
+      .sort((a, b) => orderById.get(a.id)! - orderById.get(b.id)!)
 
-      const rules = z.array(collectionRuleSchema).parse(collection.rules)
-      const autoMatched = sortProducts(
-        products.filter(
-          (p) =>
-            !orderById.has(p.id) &&
-            // Unlike manual pins (never excluded — a deliberate override),
-            // auto-matched products are scoped to the collection's own
-            // brand. products.brand and collections.brand share the same
-            // three values (spades/ysrael/aspire365) but there's no
-            // relational tie between them — without this, a Spades-side
-            // collection with e.g. a bare "status = active" rule would pull
-            // in Ysrael/Aspire 365 products too, since they all live in one
-            // shared products table.
-            p.brand === collection.brand &&
-            matchesRules(
-              {
-                name: p.name,
-                productType: p.product_type,
-                status: p.status,
-                tags: p.tags,
-                inventoryStock: inventoryStockOf(p),
-                lowestPriceCents: lowestPriceCentsOf(p),
-              },
-              rules,
-              collection.match_type,
-            ),
-        ),
-        collection.sort_by as SortOption,
-      )
+    const rules = z.array(collectionRuleSchema).parse(collection.rules)
+    const autoMatched = sortProducts(
+      products.filter(
+        (p) =>
+          !orderById.has(p.id) &&
+          // Unlike manual pins (never excluded — a deliberate override),
+          // auto-matched products are scoped to the collection's own
+          // brand. products.brand and collections.brand share the same
+          // three values (spades/ysrael/aspire365) but there's no
+          // relational tie between them — without this, a Spades-side
+          // collection with e.g. a bare "status = active" rule would pull
+          // in Ysrael/Aspire 365 products too, since they all live in one
+          // shared products table.
+          p.brand === collection.brand &&
+          matchesRules(
+            {
+              name: p.name,
+              productType: p.product_type,
+              status: p.status,
+              tags: p.tags,
+              inventoryStock: inventoryStockOf(p),
+              lowestPriceCents: lowestPriceCentsOf(p),
+            },
+            rules,
+            collection.match_type,
+          ),
+      ),
+      collection.sort_by as SortOption,
+    )
 
-      let matching = [...manual, ...autoMatched]
-      if (collection.hide_out_of_stock_products) {
-        matching = matching.filter((p) => inventoryStockOf(p) > 0)
-      }
-      // Manual pins always take the first slots; max_products (e.g. a "New
-      // Arrivals" collection capped at 6) trims from the auto-matched tail.
-      const cap =
-        collection.max_products !== null
-          ? Math.min(collection.max_products, data.limit)
-          : data.limit
+    let matching = [...manual, ...autoMatched]
+    if (collection.hide_out_of_stock_products) {
+      matching = matching.filter((p) => inventoryStockOf(p) > 0)
+    }
+    // Manual pins always take the first slots; max_products (e.g. a "New
+    // Arrivals" collection capped at 6) trims from the auto-matched tail.
+    const cap =
+      collection.max_products !== null
+        ? Math.min(collection.max_products, data.limit)
+        : data.limit
 
-      return withSalePrices(matching.slice(0, cap))
-    },
-  )
+    return withSalePrices(matching.slice(0, cap))
+  })
 
 export type VariantWithSalePrice = ProductWithVariants['variants'][number] & {
   inventory: { quantity_available: number }[]
@@ -654,7 +689,7 @@ export const listStorefrontProducts = createServerFn({ method: 'GET' })
         async () => {
           let query = supabase
             .from('storefront_product_listing')
-            .select('*', { count: 'exact' })
+            .select(LISTING_COLUMNS, { count: 'exact' })
             .eq('brand', data.brand)
 
           if (data.type) query = query.eq('product_type', data.type)
@@ -752,7 +787,7 @@ export const quickSearchProducts = createServerFn({ method: 'GET' })
       const normalizedQuery = normalizeSearchTerm(data.q)
       const query = supabase
         .from('storefront_product_listing')
-        .select('*')
+        .select(LISTING_COLUMNS)
         .eq('brand', data.brand)
         .or(`name_search.ilike.%${normalizedQuery}%,tags.cs.{${data.q}}`)
         .order('created_at', { ascending: false })
@@ -785,7 +820,7 @@ export const resolveRelatedProducts = createServerOnlyFn(
 
     const query = supabase
       .from('storefront_product_listing')
-      .select('*')
+      .select(LISTING_COLUMNS)
       .eq('brand', input.brand)
       .eq('product_type', input.productType)
       .neq('id', input.excludeProductId)

@@ -51,6 +51,23 @@ describe('queueStorefrontVisit', () => {
     expect(body.events[0].ageMs).toBe(4000)
   })
 
+  it('waits longer between later batches, so several pages share one request', () => {
+    queueStorefrontVisit({ visitorId: VISITOR, path: '/' })
+    vi.advanceTimersByTime(4000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    queueStorefrontVisit({ visitorId: VISITOR, path: '/products/a' })
+    vi.advanceTimersByTime(12_000)
+    queueStorefrontVisit({ visitorId: VISITOR, path: '/products/b' })
+    vi.advanceTimersByTime(7999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const body = sentBodies(fetchMock)[1]
+    expect(body.events.map((e) => e.ageMs)).toEqual([20_000, 8000])
+  })
+
   it('sends straight away once a full batch is waiting', () => {
     for (let i = 0; i < MAX_BATCH_SIZE; i++) {
       queueStorefrontVisit({ visitorId: VISITOR, path: `/p/${i}` })

@@ -34,7 +34,15 @@ import { isRedirect } from '@tanstack/react-router'
 import { getRootLoaderData } from '#/server/storefront/root-loader'
 import type { RootLoaderData } from '#/server/storefront/root-loader'
 
-const TTL_MS = 10_000
+/**
+ * How long a tab keeps using the shop data it last fetched. It was 10
+ * seconds, i.e. a server call on almost every tap; none of these settings
+ * need to reach someone mid-visit that fast. Turning maintenance mode or a
+ * banner on still applies immediately to every new page load, and to people
+ * already browsing within this time. Orders, prices and stock don't come
+ * from here.
+ */
+const TTL_MS = 5 * 60_000
 
 let cached: { data: RootLoaderData; resolvedAt: number } | null = null
 let inFlight: Promise<RootLoaderData> | null = null

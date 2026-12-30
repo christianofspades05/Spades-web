@@ -56,20 +56,20 @@ describe('getRootLoaderDataCached', () => {
     expect(result).toEqual(fakeRootData())
   })
 
-  it('2. second call within 10s: serverFn does NOT execute again', async () => {
+  it('2. second call within 5 minutes: serverFn does NOT execute again', async () => {
     vi.useFakeTimers()
     mockGetRootLoaderData.mockResolvedValue(fakeRootData())
     const { getRootLoaderDataCached } = await freshModule()
 
     const first = await getRootLoaderDataCached()
-    vi.advanceTimersByTime(5_000)
+    vi.advanceTimersByTime(4 * 60_000)
     const second = await getRootLoaderDataCached()
 
     expect(mockGetRootLoaderData).toHaveBeenCalledTimes(1)
     expect(second).toEqual(first)
   })
 
-  it('3. call after 10s: serverFn executes again', async () => {
+  it('3. call after 5 minutes: serverFn executes again', async () => {
     vi.useFakeTimers()
     mockGetRootLoaderData
       .mockResolvedValueOnce(fakeRootData({ maintenanceMode: false }))
@@ -77,7 +77,7 @@ describe('getRootLoaderDataCached', () => {
     const { getRootLoaderDataCached } = await freshModule()
 
     const first = await getRootLoaderDataCached()
-    vi.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(5 * 60_000)
     const second = await getRootLoaderDataCached()
 
     expect(mockGetRootLoaderData).toHaveBeenCalledTimes(2)
@@ -186,7 +186,7 @@ describe('getRootLoaderDataCached', () => {
     rememberRootLoaderData(fakeRootData({ geoCountry: 'PH' }))
 
     await getRootLoaderDataCached()
-    vi.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(5 * 60_000)
 
     expect(await getRootLoaderDataCached()).toEqual(newest)
     warn.mockRestore()
