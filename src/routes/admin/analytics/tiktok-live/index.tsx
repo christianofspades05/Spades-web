@@ -15,12 +15,14 @@ import {
 import {
   LIVE_SESSIONS,
   LIVE_SESSION_IDS,
-  liveSessionOf,
+  placeLive,
 } from '#/lib/analytics/live-sessions'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { DATE_RANGE_PRESETS, resolveDateRange } from '#/lib/utils/date-range'
 import { Card } from '#/components/admin/Card'
 import { LineChart } from '#/components/admin/LineChart'
+import { LiveSellerSelect } from '#/components/admin/LiveSellerSelect'
+import { LiveTabs } from '#/components/admin/LiveTabs'
 import { PageHeader } from '#/components/admin/PageHeader'
 import { DateRangePicker } from '#/components/admin/DateRangePicker'
 import {
@@ -37,12 +39,15 @@ const SORTS = {
   real: 'Highest real sales',
 } as const
 
-export const Route = createFileRoute('/admin/analytics/tiktok-live')({
+export const Route = createFileRoute('/admin/analytics/tiktok-live/')({
   validateSearch: z.object({
     range: z.enum(DATE_RANGE_PRESETS).catch('last_30_days'),
     from: z.string().optional(),
     to: z.string().optional(),
-    session: z.enum(LIVE_SESSION_IDS).optional().catch(undefined),
+    session: z
+      .enum([...LIVE_SESSION_IDS, 'custom'])
+      .optional()
+      .catch(undefined),
   }),
   // Not `session`: switching tabs filters what is already loaded.
   loaderDeps: ({ search: { range, from, to } }) => ({ range, from, to }),
@@ -88,7 +93,12 @@ function StatCard({
 }
 
 function TikTokLivePage() {
-  const { lives: allLives, updatedAt } = Route.useLoaderData()
+  const {
+    lives: allLives,
+    updatedAt,
+    sellers,
+    isPayrollOwner,
+  } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const router = useRouter()
@@ -98,10 +108,13 @@ function TikTokLivePage() {
   const [updating, setUpdating] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
-  const bySession = LIVE_SESSIONS.map((session) => ({
+  const bySession = [
+    ...LIVE_SESSIONS,
+    { id: 'custom' as const, label: 'Custom hours' },
+  ].map((session) => ({
     ...session,
     lives: allLives.filter(
-      (l) => liveSessionOf(l.startedAt, l.endedAt) === session.id,
+      (l) => placeLive(l.startedAt, l.endedAt).session === session.id,
     ),
   }))
   const lives =
@@ -180,6 +193,8 @@ function TikTokLivePage() {
           </div>
         }
       />
+
+      <LiveTabs active="lives" isOwner={isPayrollOwner} />
 
       <p role="status" className="-mt-3 mb-4 text-xs text-neutral-500">
         {message ??
@@ -322,6 +337,7 @@ function TikTokLivePage() {
               <thead>
                 <tr>
                   <th className={tableHeadClassName}>LIVE</th>
+                  <th className={tableHeadClassName}>Seller</th>
                   {[
                     'TikTok sales',
                     'Cancelled',
@@ -379,6 +395,18 @@ function TikTokLivePage() {
                             </span>
                           </button>
                         </td>
+                        <td className={tableCellClassName}>
+                          {live.seller ? (
+                            <LiveSellerSelect
+                              slotKey={live.seller.slotKey}
+                              sellerId={live.seller.id}
+                              sellers={sellers}
+                              disabled={!live.seller.canChange}
+                            />
+                          ) : (
+                            '—'
+                          )}
+                        </td>
                         <td className={right}>
                           {formatCentsAsPHP(live.tiktokCents)}
                         </td>
@@ -406,7 +434,7 @@ function TikTokLivePage() {
                       </tr>
                       {open && (
                         <tr>
-                          <td colSpan={7} className="bg-neutral-50 px-4 py-5">
+                          <td colSpan={8} className="bg-neutral-50 px-4 py-5">
                             <LiveDetail live={live} />
                           </td>
                         </tr>

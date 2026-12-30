@@ -1,0 +1,551 @@
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { z } from 'zod'
+import {
+  getLivePayroll,
+  markLiveSellerPaid,
+  saveLiveSeller,
+  setLiveSessionSeller,
+  setLiveSlotHours,
+  undoLiveSellerPaid,
+} from '#/server/admin/live-payroll'
+import type { LivePayrollData } from '#/server/admin/live-payroll'
+import type { LiveSeller } from '#/server/admin/live-slots'
+import { LIVE_SESSIONS } from '#/lib/analytics/live-sessions'
+import { sumPay } from '#/lib/live-pay/compute'
+import type { SlotFlag } from '#/lib/live-pay/compute'
+import { nextPeriod, previousPeriod } from '#/lib/payroll/compute'
+import {
+  formatManilaDate,
+  formatManilaTime,
+  formatPeriod,
+} from '#/lib/payroll/format'
+import { getErrorMessage } from '#/lib/utils/errors'
+import { formatCentsAsPHP } from '#/lib/utils/money'
+import { Card } from '#/components/admin/Card'
+import {
+  LiveSellerSelect,
+  SellerOptions,
+} from '#/components/admin/LiveSellerSelect'
+import { LiveTabs } from '#/components/admin/LiveTabs'
+import { OwnerOnlyError } from '#/components/admin/AttendanceTabs'
+import { PageHeader } from '#/components/admin/PageHeader'
+import {
+  buttonPrimaryClassName,
+  buttonSecondaryClassName,
+  inputClassName,
+  labelClassName,
+  tableCellClassName,
+  tableHeadClassName,
+  tableRowClassName,
+  tableWrapperClassName,
+} from '#/components/admin/ui'
+
+export const Route = createFileRoute('/admin/analytics/tiktok-live/payroll')({
+  validateSearch: z.object({
+    date: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
+      .optional()
+      .catch(undefined),
+  }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => getLivePayroll({ data: deps }),
+  component: LivePayrollPage,
+  errorComponent: OwnerOnlyError,
+})
+
+type Slot = LivePayrollData['slots'][number]
+type Run = (action: () => Promise<unknown>) => Promise<boolean>
+
+const FLAG_TEXT: Record<SlotFlag, string> = {
+  short: 'Under 30 minutes, not paid',
+  ended_early: 'Ended early, check the hours',
+  no_sales_data: 'Too old to know the real sales',
+}
+
+function LivePayrollPage() {
+  const { slots, sellers, period, today, usualSellers } = Route.useLoaderData()
+  const navigate = Route.useNavigate()
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const run: Run = async (action) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      await router.invalidate()
+      return true
+    } catch (err) {
+      setError(getErrorMessage(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const unassigned = slots.filter((s) => !s.sellerId && s.payCents > 0)
+  const assigned = slots.filter((s) => s.sellerId)
+  const paySheets = sellers
+    .map((seller) => ({
+      seller,
+      slots: assigned.filter((s) => s.sellerId === seller.id),
+    }))
+    .filter((p) => p.slots.length > 0)
+  const total = sumPay(assigned).payCents
+  const paid = sumPay(assigned.filter((s) => s.paid)).payCents
+  const goTo = (date: string) => navigate({ search: { date } })
+
+  return (
+    <div className="w-full px-4 py-6 sm:px-8 sm:py-10">
+      <PageHeader
+        title="TikTok LIVE"
+        subtitle="₱175 an hour. ₱300 more at ₱20,000 real sales, and ₱800 more at ₱30,000."
+      />
+      <LiveTabs active="payroll" isOwner />
+
+      <div className="mb-4 flex items-center gap-2">
+        <button
+          type="button"
+          aria-label="Previous cutoff"
+          className={buttonSecondaryClassName}
+          onClick={() => goTo(previousPeriod(period).start)}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <h2 className="min-w-48 text-center text-base font-semibold text-neutral-900">
+          {formatPeriod(period.start, period.end)}
+        </h2>
+        <button
+          type="button"
+          aria-label="Next cutoff"
+          className={buttonSecondaryClassName}
+          onClick={() => goTo(nextPeriod(period).start)}
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <Stat label="Total pay" value={formatCentsAsPHP(total)} />
+        <Stat label="Paid" value={formatCentsAsPHP(paid)} />
+        <Stat label="Left to pay" value={formatCentsAsPHP(total - paid)} />
+      </div>
+
+      <div className="mb-8 grid gap-4 lg:grid-cols-2">
+        <SessionSellers
+          key={period.start}
+          periodStart={period.start}
+          usualSellers={usualSellers}
+          sellers={sellers}
+          busy={busy}
+          run={run}
+        />
+        <Sellers sellers={sellers} busy={busy} run={run} />
+      </div>
+
+      {unassigned.length > 0 && (
+        <Section
+          title={`Needs a seller (${unassigned.length})`}
+          note="Choose who did these LIVEs. They aren't in the total yet."
+        >
+          <SlotTable slots={unassigned} sellers={sellers} run={run} />
+        </Section>
+      )}
+
+      {paySheets.map(({ seller, slots: own }) => {
+        const sum = sumPay(own)
+        const due = own.filter((s) => !s.paid)
+        const dueCents = sumPay(due).payCents
+        const target = { sellerId: seller.id, periodStart: period.start }
+        return (
+          <Section
+            key={seller.id}
+            title={`${seller.name} · ${formatCentsAsPHP(sum.payCents)}`}
+            note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${sum.hours} hours ${formatCentsAsPHP(sum.hourlyCents)} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                {due.length < own.length && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={buttonSecondaryClassName}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Undo the payment for ${seller.name}? The pay will be worked out again from the latest sales.`,
+                        )
+                      )
+                        void run(() => undoLiveSellerPaid({ data: target }))
+                    }}
+                  >
+                    Undo paid
+                  </button>
+                )}
+                {due.length === 0 ? (
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700">
+                    Paid
+                  </span>
+                ) : period.end >= today ? (
+                  <span className="text-xs text-neutral-500">
+                    You can mark this paid after the cutoff ends.
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={buttonPrimaryClassName}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Mark ${formatCentsAsPHP(dueCents)} as paid to ${seller.name}? This only records it. It doesn't send money.`,
+                        )
+                      )
+                        void run(() =>
+                          markLiveSellerPaid({
+                            data: { ...target, expectedCents: dueCents },
+                          }),
+                        )
+                    }}
+                  >
+                    Mark {formatCentsAsPHP(dueCents)} paid
+                  </button>
+                )}
+              </div>
+            }
+          >
+            <SlotTable slots={own} sellers={sellers} run={run} />
+          </Section>
+        )
+      })}
+
+      {slots.length === 0 && (
+        <p className="text-sm text-neutral-500">No LIVEs in this cutoff yet.</p>
+      )}
+
+      <p className="mt-6 text-xs text-neutral-500">
+        Real sales leave out cancelled orders and failed deliveries, so a bonus
+        can still go down until you mark it paid. Sales that TikTok doesn&apos;t
+        link to an order in the LIVE aren&apos;t counted. TikTok&apos;s data
+        runs up to yesterday.
+      </p>
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <Card className="p-5">
+      <p className="text-sm font-medium text-neutral-500">{label}</p>
+      <p className="mt-2 text-xl font-semibold text-neutral-900">{value}</p>
+    </Card>
+  )
+}
+
+function Section({
+  title,
+  note,
+  action,
+  children,
+}: {
+  title: string
+  note: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="mb-8">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-neutral-900">{title}</h3>
+          <p className="text-sm text-neutral-500">{note}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function SessionSellers({
+  periodStart,
+  usualSellers,
+  sellers,
+  busy,
+  run,
+}: {
+  periodStart: string
+  usualSellers: LivePayrollData['usualSellers']
+  sellers: LiveSeller[]
+  busy: boolean
+  run: Run
+}) {
+  const [from, setFrom] = useState(periodStart)
+  return (
+    <Card className="p-5">
+      <h3 className="font-semibold text-neutral-900">Usual seller</h3>
+      <p className="mb-3 text-sm text-neutral-500">
+        Their LIVEs in that session are filled in for you.
+      </p>
+      <label className={`${labelClassName} mb-3`}>
+        Changes start on
+        <input
+          type="date"
+          required
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+          className={`${inputClassName} w-fit`}
+        />
+      </label>
+      {usualSellers.map(({ session, sellerId }) => (
+        <label
+          key={session}
+          className="flex items-center justify-between gap-3 border-t border-neutral-100 py-2 text-sm text-neutral-700"
+        >
+          {LIVE_SESSIONS.find((s) => s.id === session)?.label}
+          <select
+            value={sellerId ?? ''}
+            disabled={busy || !from}
+            onChange={(e) => {
+              const next = e.target.value || null
+              void run(() =>
+                setLiveSessionSeller({
+                  data: { session, sellerId: next, from },
+                }),
+              )
+            }}
+            className={inputClassName}
+          >
+            <option value="">No usual seller</option>
+            <SellerOptions sellers={sellers} sellerId={sellerId} />
+          </select>
+        </label>
+      ))}
+    </Card>
+  )
+}
+
+function Sellers({
+  sellers,
+  busy,
+  run,
+}: {
+  sellers: LiveSeller[]
+  busy: boolean
+  run: Run
+}) {
+  const [name, setName] = useState('')
+  return (
+    <Card className="p-5">
+      <h3 className="font-semibold text-neutral-900">LIVE sellers</h3>
+      <p className="mb-3 text-sm text-neutral-500">
+        They don&apos;t need an admin login.
+      </p>
+      <form
+        className="mb-3 flex gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (
+            await run(() => saveLiveSeller({ data: { name, isActive: true } }))
+          )
+            setName('')
+        }}
+      >
+        <input
+          aria-label="Seller name"
+          placeholder="Name, like Cosmo"
+          required
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className={`${inputClassName} min-w-0 flex-1`}
+        />
+        <button
+          type="submit"
+          disabled={busy || !name.trim()}
+          className={buttonPrimaryClassName}
+        >
+          Add seller
+        </button>
+      </form>
+      {sellers.map((s) => (
+        <div
+          key={s.id}
+          className="flex items-center gap-4 border-t border-neutral-100 py-2 text-sm"
+        >
+          <span
+            className={`mr-auto ${s.isActive ? 'text-neutral-900' : 'text-neutral-400'}`}
+          >
+            {s.name}
+            {!s.isActive && ' (inactive)'}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            className="text-neutral-600 underline"
+            onClick={() => {
+              const next = window.prompt('Seller name', s.name)?.trim()
+              if (next && next !== s.name)
+                void run(() =>
+                  saveLiveSeller({
+                    data: { id: s.id, name: next, isActive: s.isActive },
+                  }),
+                )
+            }}
+          >
+            Rename
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="text-neutral-600 underline"
+            onClick={() =>
+              void run(() =>
+                saveLiveSeller({
+                  data: { id: s.id, name: s.name, isActive: !s.isActive },
+                }),
+              )
+            }
+          >
+            {s.isActive ? 'Deactivate' : 'Activate'}
+          </button>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+function SlotTable({
+  slots,
+  sellers,
+  run,
+}: {
+  slots: Slot[]
+  sellers: LiveSeller[]
+  run: Run
+}) {
+  const right = `${tableCellClassName} text-right whitespace-nowrap`
+  return (
+    <div className={tableWrapperClassName}>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr>
+              <th className={tableHeadClassName}>Session</th>
+              <th className={tableHeadClassName}>Seller</th>
+              {['Hours', 'Hourly pay', 'Real sales', 'Bonus', 'Pay'].map(
+                (h) => (
+                  <th
+                    key={h}
+                    className={`${tableHeadClassName} text-right whitespace-nowrap`}
+                  >
+                    {h}
+                  </th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {slots.map((slot) => (
+              <tr key={slot.key} className={tableRowClassName}>
+                <td className={tableCellClassName}>
+                  <span className="block font-medium whitespace-nowrap">
+                    {formatManilaDate(slot.date)} · {slot.label}
+                  </span>
+                  <span className="block text-xs text-neutral-500">
+                    {[
+                      slot.session === 'custom' && 'Custom hours',
+                      `LIVE ${formatManilaTime(slot.startedAt)} – ${slot.endedAt ? formatManilaTime(slot.endedAt) : 'now'}`,
+                      slot.liveIds.length > 1 &&
+                        `${slot.liveIds.length} LIVEs joined`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  {slot.lateMinutes > 10 && (
+                    <span className="block text-xs text-red-600">
+                      {slot.lateMinutes} minutes late
+                    </span>
+                  )}
+                  {slot.flags.map((f) => (
+                    <span key={f} className="block text-xs text-amber-700">
+                      {FLAG_TEXT[f]}
+                    </span>
+                  ))}
+                </td>
+                <td className={tableCellClassName}>
+                  <LiveSellerSelect
+                    slotKey={slot.key}
+                    sellerId={slot.sellerId}
+                    sellers={sellers}
+                    disabled={slot.paid}
+                  />
+                </td>
+                <td className={right}>
+                  <HoursCell key={slot.hours} slot={slot} run={run} />
+                </td>
+                <td className={right}>{formatCentsAsPHP(slot.hourlyCents)}</td>
+                <td className={right}>{formatCentsAsPHP(slot.realCents)}</td>
+                <td className={right}>
+                  {slot.bonusCents > 0
+                    ? formatCentsAsPHP(slot.bonusCents)
+                    : '—'}
+                </td>
+                <td className={`${right} font-semibold`}>
+                  {formatCentsAsPHP(slot.payCents)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function HoursCell({ slot, run }: { slot: Slot; run: Run }) {
+  const [value, setValue] = useState(String(slot.hours))
+  if (slot.paid) return slot.hours
+  const save = (hours: number | null) =>
+    run(() => setLiveSlotHours({ data: { slotKey: slot.key, hours } }))
+  return (
+    <>
+      <input
+        type="number"
+        aria-label="Paid hours"
+        min={0}
+        max={24}
+        step={0.25}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onBlur={async (e) => {
+          const valid = value !== '' && e.currentTarget.validity.valid
+          if (valid && Number(value) === slot.hours) return
+          if (!valid || !(await save(Number(value))))
+            setValue(String(slot.hours))
+        }}
+        className="w-18 rounded-md border border-neutral-300 px-2 py-1 text-right text-sm"
+      />
+      {slot.hoursEdited && (
+        <button
+          type="button"
+          onClick={() => void save(null)}
+          className="mt-1 ml-auto block text-xs text-neutral-500 underline"
+        >
+          Edited, reset
+        </button>
+      )}
+    </>
+  )
+}

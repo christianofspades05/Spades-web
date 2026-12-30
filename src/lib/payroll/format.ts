@@ -29,6 +29,15 @@ export function formatPeriod(start: string, end: string): string {
   return `${f(start, false)} – ${f(end, true)}`
 }
 
+/** '2026-12' → "December 2026". */
+export function formatMonth(month: string): string {
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'UTC',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(`${month}-01T00:00:00Z`))
+}
+
 /** 485 → "8h 5m". */
 export function formatMinutes(minutes: number): string {
   const m = Math.round(minutes)

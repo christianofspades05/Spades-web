@@ -54,7 +54,6 @@ import { Route as AdminAnalyticsProductAnalyticsRouteImport } from './routes/adm
 import { Route as AdminAnalyticsProfitRouteImport } from './routes/admin/analytics/profit'
 import { Route as AdminAnalyticsSalesRouteImport } from './routes/admin/analytics/sales'
 import { Route as AdminAnalyticsTiktokFinanceRouteImport } from './routes/admin/analytics/tiktok-finance'
-import { Route as AdminAnalyticsTiktokLiveRouteImport } from './routes/admin/analytics/tiktok-live'
 import { Route as AdminAnalyticsVisitorsRouteImport } from './routes/admin/analytics/visitors'
 import { Route as AdminAttendanceIndexRouteImport } from './routes/admin/attendance/index'
 import { Route as AdminAttendanceCalendarRouteImport } from './routes/admin/attendance/calendar'
@@ -129,6 +128,9 @@ import { Route as ApiWebhooksXenditRouteImport } from './routes/api/webhooks/xen
 import { Route as CartResumeTokenRouteImport } from './routes/cart/resume/$token'
 import { Route as EventsCancelTokenRouteImport } from './routes/events/cancel/$token'
 import { Route as AccountOrdersOrderIdReviewRouteImport } from './routes/account/orders/$orderId/review'
+import { Route as AdminAnalyticsTiktokLiveIndexRouteImport } from './routes/admin/analytics/tiktok-live/index'
+import { Route as AdminAnalyticsTiktokLiveCalendarRouteImport } from './routes/admin/analytics/tiktok-live/calendar'
+import { Route as AdminAnalyticsTiktokLivePayrollRouteImport } from './routes/admin/analytics/tiktok-live/payroll'
 import { Route as ApiOauthShopeeCallbackRouteImport } from './routes/api/oauth/shopee/callback'
 import { Route as ApiOauthShopeeConnectRouteImport } from './routes/api/oauth/shopee/connect'
 import { Route as ApiOauthTiktokCallbackRouteImport } from './routes/api/oauth/tiktok/callback'
@@ -364,12 +366,6 @@ const AdminAnalyticsTiktokFinanceRoute =
   AdminAnalyticsTiktokFinanceRouteImport.update({
     id: '/analytics/tiktok-finance',
     path: '/analytics/tiktok-finance',
-    getParentRoute: () => AdminRoute,
-  } as any)
-const AdminAnalyticsTiktokLiveRoute =
-  AdminAnalyticsTiktokLiveRouteImport.update({
-    id: '/analytics/tiktok-live',
-    path: '/analytics/tiktok-live',
     getParentRoute: () => AdminRoute,
   } as any)
 const AdminAnalyticsVisitorsRoute = AdminAnalyticsVisitorsRouteImport.update({
@@ -756,6 +752,24 @@ const AccountOrdersOrderIdReviewRoute =
     path: '/account/orders/$orderId/review',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AdminAnalyticsTiktokLiveIndexRoute =
+  AdminAnalyticsTiktokLiveIndexRouteImport.update({
+    id: '/analytics/tiktok-live/',
+    path: '/analytics/tiktok-live/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminAnalyticsTiktokLiveCalendarRoute =
+  AdminAnalyticsTiktokLiveCalendarRouteImport.update({
+    id: '/analytics/tiktok-live/calendar',
+    path: '/analytics/tiktok-live/calendar',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminAnalyticsTiktokLivePayrollRoute =
+  AdminAnalyticsTiktokLivePayrollRouteImport.update({
+    id: '/analytics/tiktok-live/payroll',
+    path: '/analytics/tiktok-live/payroll',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const ApiOauthShopeeCallbackRoute = ApiOauthShopeeCallbackRouteImport.update({
   id: '/api/oauth/shopee/callback',
   path: '/api/oauth/shopee/callback',
@@ -823,7 +837,6 @@ export interface FileRoutesByFullPath {
   '/admin/analytics/profit': typeof AdminAnalyticsProfitRoute
   '/admin/analytics/sales': typeof AdminAnalyticsSalesRoute
   '/admin/analytics/tiktok-finance': typeof AdminAnalyticsTiktokFinanceRoute
-  '/admin/analytics/tiktok-live': typeof AdminAnalyticsTiktokLiveRoute
   '/admin/analytics/visitors': typeof AdminAnalyticsVisitorsRoute
   '/admin/attendance/calendar': typeof AdminAttendanceCalendarRoute
   '/admin/attendance/payroll': typeof AdminAttendancePayrollRoute
@@ -898,10 +911,13 @@ export interface FileRoutesByFullPath {
   '/admin/stock-audit/': typeof AdminStockAuditIndexRoute
   '/admin/storefront/': typeof AdminStorefrontIndexRoute
   '/account/orders/$orderId/review': typeof AccountOrdersOrderIdReviewRoute
+  '/admin/analytics/tiktok-live/calendar': typeof AdminAnalyticsTiktokLiveCalendarRoute
+  '/admin/analytics/tiktok-live/payroll': typeof AdminAnalyticsTiktokLivePayrollRoute
   '/api/oauth/shopee/callback': typeof ApiOauthShopeeCallbackRoute
   '/api/oauth/shopee/connect': typeof ApiOauthShopeeConnectRoute
   '/api/oauth/tiktok/callback': typeof ApiOauthTiktokCallbackRoute
   '/api/oauth/tiktok/connect': typeof ApiOauthTiktokConnectRoute
+  '/admin/analytics/tiktok-live/': typeof AdminAnalyticsTiktokLiveIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -946,7 +962,6 @@ export interface FileRoutesByTo {
   '/admin/analytics/profit': typeof AdminAnalyticsProfitRoute
   '/admin/analytics/sales': typeof AdminAnalyticsSalesRoute
   '/admin/analytics/tiktok-finance': typeof AdminAnalyticsTiktokFinanceRoute
-  '/admin/analytics/tiktok-live': typeof AdminAnalyticsTiktokLiveRoute
   '/admin/analytics/visitors': typeof AdminAnalyticsVisitorsRoute
   '/admin/attendance/calendar': typeof AdminAttendanceCalendarRoute
   '/admin/attendance/payroll': typeof AdminAttendancePayrollRoute
@@ -1021,10 +1036,13 @@ export interface FileRoutesByTo {
   '/admin/stock-audit': typeof AdminStockAuditIndexRoute
   '/admin/storefront': typeof AdminStorefrontIndexRoute
   '/account/orders/$orderId/review': typeof AccountOrdersOrderIdReviewRoute
+  '/admin/analytics/tiktok-live/calendar': typeof AdminAnalyticsTiktokLiveCalendarRoute
+  '/admin/analytics/tiktok-live/payroll': typeof AdminAnalyticsTiktokLivePayrollRoute
   '/api/oauth/shopee/callback': typeof ApiOauthShopeeCallbackRoute
   '/api/oauth/shopee/connect': typeof ApiOauthShopeeConnectRoute
   '/api/oauth/tiktok/callback': typeof ApiOauthTiktokCallbackRoute
   '/api/oauth/tiktok/connect': typeof ApiOauthTiktokConnectRoute
+  '/admin/analytics/tiktok-live': typeof AdminAnalyticsTiktokLiveIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1073,7 +1091,6 @@ export interface FileRoutesById {
   '/admin/analytics/profit': typeof AdminAnalyticsProfitRoute
   '/admin/analytics/sales': typeof AdminAnalyticsSalesRoute
   '/admin/analytics/tiktok-finance': typeof AdminAnalyticsTiktokFinanceRoute
-  '/admin/analytics/tiktok-live': typeof AdminAnalyticsTiktokLiveRoute
   '/admin/analytics/visitors': typeof AdminAnalyticsVisitorsRoute
   '/admin/attendance/calendar': typeof AdminAttendanceCalendarRoute
   '/admin/attendance/payroll': typeof AdminAttendancePayrollRoute
@@ -1148,10 +1165,13 @@ export interface FileRoutesById {
   '/admin/stock-audit/': typeof AdminStockAuditIndexRoute
   '/admin/storefront/': typeof AdminStorefrontIndexRoute
   '/account/orders/$orderId/review': typeof AccountOrdersOrderIdReviewRoute
+  '/admin/analytics/tiktok-live/calendar': typeof AdminAnalyticsTiktokLiveCalendarRoute
+  '/admin/analytics/tiktok-live/payroll': typeof AdminAnalyticsTiktokLivePayrollRoute
   '/api/oauth/shopee/callback': typeof ApiOauthShopeeCallbackRoute
   '/api/oauth/shopee/connect': typeof ApiOauthShopeeConnectRoute
   '/api/oauth/tiktok/callback': typeof ApiOauthTiktokCallbackRoute
   '/api/oauth/tiktok/connect': typeof ApiOauthTiktokConnectRoute
+  '/admin/analytics/tiktok-live/': typeof AdminAnalyticsTiktokLiveIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1201,7 +1221,6 @@ export interface FileRouteTypes {
     | '/admin/analytics/profit'
     | '/admin/analytics/sales'
     | '/admin/analytics/tiktok-finance'
-    | '/admin/analytics/tiktok-live'
     | '/admin/analytics/visitors'
     | '/admin/attendance/calendar'
     | '/admin/attendance/payroll'
@@ -1276,10 +1295,13 @@ export interface FileRouteTypes {
     | '/admin/stock-audit/'
     | '/admin/storefront/'
     | '/account/orders/$orderId/review'
+    | '/admin/analytics/tiktok-live/calendar'
+    | '/admin/analytics/tiktok-live/payroll'
     | '/api/oauth/shopee/callback'
     | '/api/oauth/shopee/connect'
     | '/api/oauth/tiktok/callback'
     | '/api/oauth/tiktok/connect'
+    | '/admin/analytics/tiktok-live/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1324,7 +1346,6 @@ export interface FileRouteTypes {
     | '/admin/analytics/profit'
     | '/admin/analytics/sales'
     | '/admin/analytics/tiktok-finance'
-    | '/admin/analytics/tiktok-live'
     | '/admin/analytics/visitors'
     | '/admin/attendance/calendar'
     | '/admin/attendance/payroll'
@@ -1399,10 +1420,13 @@ export interface FileRouteTypes {
     | '/admin/stock-audit'
     | '/admin/storefront'
     | '/account/orders/$orderId/review'
+    | '/admin/analytics/tiktok-live/calendar'
+    | '/admin/analytics/tiktok-live/payroll'
     | '/api/oauth/shopee/callback'
     | '/api/oauth/shopee/connect'
     | '/api/oauth/tiktok/callback'
     | '/api/oauth/tiktok/connect'
+    | '/admin/analytics/tiktok-live'
   id:
     | '__root__'
     | '/'
@@ -1450,7 +1474,6 @@ export interface FileRouteTypes {
     | '/admin/analytics/profit'
     | '/admin/analytics/sales'
     | '/admin/analytics/tiktok-finance'
-    | '/admin/analytics/tiktok-live'
     | '/admin/analytics/visitors'
     | '/admin/attendance/calendar'
     | '/admin/attendance/payroll'
@@ -1525,10 +1548,13 @@ export interface FileRouteTypes {
     | '/admin/stock-audit/'
     | '/admin/storefront/'
     | '/account/orders/$orderId/review'
+    | '/admin/analytics/tiktok-live/calendar'
+    | '/admin/analytics/tiktok-live/payroll'
     | '/api/oauth/shopee/callback'
     | '/api/oauth/shopee/connect'
     | '/api/oauth/tiktok/callback'
     | '/api/oauth/tiktok/connect'
+    | '/admin/analytics/tiktok-live/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1901,13 +1927,6 @@ declare module '@tanstack/react-router' {
       path: '/analytics/tiktok-finance'
       fullPath: '/admin/analytics/tiktok-finance'
       preLoaderRoute: typeof AdminAnalyticsTiktokFinanceRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/analytics/tiktok-live': {
-      id: '/admin/analytics/tiktok-live'
-      path: '/analytics/tiktok-live'
-      fullPath: '/admin/analytics/tiktok-live'
-      preLoaderRoute: typeof AdminAnalyticsTiktokLiveRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/analytics/visitors': {
@@ -2428,6 +2447,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountOrdersOrderIdReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/analytics/tiktok-live/': {
+      id: '/admin/analytics/tiktok-live/'
+      path: '/analytics/tiktok-live'
+      fullPath: '/admin/analytics/tiktok-live/'
+      preLoaderRoute: typeof AdminAnalyticsTiktokLiveIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/analytics/tiktok-live/calendar': {
+      id: '/admin/analytics/tiktok-live/calendar'
+      path: '/analytics/tiktok-live/calendar'
+      fullPath: '/admin/analytics/tiktok-live/calendar'
+      preLoaderRoute: typeof AdminAnalyticsTiktokLiveCalendarRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/analytics/tiktok-live/payroll': {
+      id: '/admin/analytics/tiktok-live/payroll'
+      path: '/analytics/tiktok-live/payroll'
+      fullPath: '/admin/analytics/tiktok-live/payroll'
+      preLoaderRoute: typeof AdminAnalyticsTiktokLivePayrollRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/api/oauth/shopee/callback': {
       id: '/api/oauth/shopee/callback'
       path: '/api/oauth/shopee/callback'
@@ -2472,7 +2512,6 @@ interface AdminRouteChildren {
   AdminAnalyticsProfitRoute: typeof AdminAnalyticsProfitRoute
   AdminAnalyticsSalesRoute: typeof AdminAnalyticsSalesRoute
   AdminAnalyticsTiktokFinanceRoute: typeof AdminAnalyticsTiktokFinanceRoute
-  AdminAnalyticsTiktokLiveRoute: typeof AdminAnalyticsTiktokLiveRoute
   AdminAnalyticsVisitorsRoute: typeof AdminAnalyticsVisitorsRoute
   AdminAttendanceCalendarRoute: typeof AdminAttendanceCalendarRoute
   AdminAttendancePayrollRoute: typeof AdminAttendancePayrollRoute
@@ -2527,6 +2566,9 @@ interface AdminRouteChildren {
   AdminSettingsIndexRoute: typeof AdminSettingsIndexRoute
   AdminStockAuditIndexRoute: typeof AdminStockAuditIndexRoute
   AdminStorefrontIndexRoute: typeof AdminStorefrontIndexRoute
+  AdminAnalyticsTiktokLiveCalendarRoute: typeof AdminAnalyticsTiktokLiveCalendarRoute
+  AdminAnalyticsTiktokLivePayrollRoute: typeof AdminAnalyticsTiktokLivePayrollRoute
+  AdminAnalyticsTiktokLiveIndexRoute: typeof AdminAnalyticsTiktokLiveIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
@@ -2542,7 +2584,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsProfitRoute: AdminAnalyticsProfitRoute,
   AdminAnalyticsSalesRoute: AdminAnalyticsSalesRoute,
   AdminAnalyticsTiktokFinanceRoute: AdminAnalyticsTiktokFinanceRoute,
-  AdminAnalyticsTiktokLiveRoute: AdminAnalyticsTiktokLiveRoute,
   AdminAnalyticsVisitorsRoute: AdminAnalyticsVisitorsRoute,
   AdminAttendanceCalendarRoute: AdminAttendanceCalendarRoute,
   AdminAttendancePayrollRoute: AdminAttendancePayrollRoute,
@@ -2597,6 +2638,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminSettingsIndexRoute: AdminSettingsIndexRoute,
   AdminStockAuditIndexRoute: AdminStockAuditIndexRoute,
   AdminStorefrontIndexRoute: AdminStorefrontIndexRoute,
+  AdminAnalyticsTiktokLiveCalendarRoute: AdminAnalyticsTiktokLiveCalendarRoute,
+  AdminAnalyticsTiktokLivePayrollRoute: AdminAnalyticsTiktokLivePayrollRoute,
+  AdminAnalyticsTiktokLiveIndexRoute: AdminAnalyticsTiktokLiveIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)

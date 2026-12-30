@@ -3,6 +3,7 @@ import type {
   TikTokLiveMinute,
   TikTokLiveProduct,
 } from '#/server/integrations/marketplaces/tiktok-shop/live-analytics'
+import type { LiveSlot } from '#/lib/live-pay/compute'
 import type { CreatorTables } from './creators'
 import type { LivePlannerTables } from './live-planner'
 import type {
@@ -1287,6 +1288,84 @@ export interface Database {
               referencedColumns: ['id']
             },
           ]
+        }
+        live_sellers: {
+          Row: {
+            id: string
+            full_name: string
+            is_active: boolean
+            created_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['live_sellers']['Row']
+          > & {
+            full_name: string
+          }
+          Update: Partial<Database['public']['Tables']['live_sellers']['Row']>
+          Relationships: []
+        }
+        live_session_sellers: {
+          Row: {
+            session: string
+            effective_from: string
+            seller_id: string | null
+            created_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['live_session_sellers']['Row']
+          > & {
+            session: string
+            effective_from: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['live_session_sellers']['Row']
+          >
+          Relationships: []
+        }
+        live_slot_changes: {
+          Row: {
+            slot_key: string
+            slot_date: string
+            seller_set: boolean
+            seller_id: string | null
+            hours: number | null
+            updated_by: string | null
+            updated_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['live_slot_changes']['Row']
+          > & {
+            slot_key: string
+            slot_date: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['live_slot_changes']['Row']
+          >
+          Relationships: []
+        }
+        live_paid_slots: {
+          Row: {
+            slot_key: string
+            slot_date: string
+            seller_id: string
+            pay_cents: number
+            slot: LiveSlot
+            paid_at: string
+            paid_by: string | null
+          }
+          Insert: Partial<
+            Database['public']['Tables']['live_paid_slots']['Row']
+          > & {
+            slot_key: string
+            slot_date: string
+            seller_id: string
+            pay_cents: number
+            slot: LiveSlot
+          }
+          Update: Partial<
+            Database['public']['Tables']['live_paid_slots']['Row']
+          >
+          Relationships: []
         }
         tiktok_lives: {
           Row: {

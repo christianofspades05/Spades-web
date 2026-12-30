@@ -11,6 +11,7 @@ import {
   formatManilaDate,
   formatManilaTime,
   formatMinutes,
+  formatMonth,
 } from '#/lib/payroll/format'
 import {
   ATTENDANCE_PAGE_CLASS,
@@ -41,14 +42,6 @@ const STATUS_TEXT: Partial<Record<PayCalendarDay['status'], string>> = {
   absent: 'Absent',
   leave: 'Leave',
   no_rate: 'No pay rate yet',
-}
-
-function monthLabel(month: string) {
-  return new Intl.DateTimeFormat('en-PH', {
-    timeZone: 'UTC',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(`${month}-01T00:00:00Z`))
 }
 
 /** "₱1,040" — whole pesos where there are no centavos, to fit a day box. */
@@ -150,7 +143,7 @@ function PayCalendarPage() {
             <ChevronLeft size={16} />
           </button>
           <h2 className="min-w-40 text-center text-base font-semibold text-neutral-900">
-            {monthLabel(month)}
+            {formatMonth(month)}
           </h2>
           <button
             type="button"

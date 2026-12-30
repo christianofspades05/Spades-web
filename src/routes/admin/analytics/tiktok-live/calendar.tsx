@@ -1,0 +1,240 @@
+import { useState } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { z } from 'zod'
+import { getLivePayCalendar } from '#/server/admin/live-payroll'
+import type { LivePayCalendar } from '#/server/admin/live-payroll'
+import { sumPay } from '#/lib/live-pay/compute'
+import { monthRange, monthWeeks, shiftMonth } from '#/lib/payroll/calendar'
+import { WEEKDAYS, formatManilaDate, formatMonth } from '#/lib/payroll/format'
+import { formatCentsAsPHP } from '#/lib/utils/money'
+import { Card } from '#/components/admin/Card'
+import { LiveTabs } from '#/components/admin/LiveTabs'
+import { OwnerOnlyError } from '#/components/admin/AttendanceTabs'
+import { PageHeader } from '#/components/admin/PageHeader'
+import { buttonSecondaryClassName, inputClassName } from '#/components/admin/ui'
+
+export const Route = createFileRoute('/admin/analytics/tiktok-live/calendar')({
+  validateSearch: z.object({
+    month: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+      .optional()
+      .catch(undefined),
+    seller: z.string().uuid().optional().catch(undefined),
+  }),
+  // Not `seller`: that filters what is already loaded.
+  loaderDeps: ({ search: { month } }) => ({ month }),
+  loader: ({ deps }) => getLivePayCalendar({ data: deps }),
+  component: LivePayCalendarPage,
+  errorComponent: OwnerOnlyError,
+})
+
+type Slot = LivePayCalendar['slots'][number]
+
+const shortPay = (cents: number) => formatCentsAsPHP(cents).replace(/\.00$/, '')
+
+function LivePayCalendarPage() {
+  const { slots: allSlots, sellers, month, today } = Route.useLoaderData()
+  const { seller } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const [picked, setPicked] = useState<string | null>(null)
+
+  const nameOf = new Map(sellers.map((s) => [s.id, s.name]))
+  const slots = allSlots.filter((s) =>
+    seller ? s.sellerId === seller : s.payCents > 0,
+  )
+  const byDate = new Map<string, Slot[]>()
+  for (const s of slots) byDate.set(s.date, [...(byDate.get(s.date) ?? []), s])
+  const selected = picked?.startsWith(month)
+    ? picked
+    : today.startsWith(month)
+      ? today
+      : null
+
+  const { start, end } = monthRange(month)
+  // LIVEs with no seller yet aren't anyone's pay.
+  const payable = slots.filter((s) => s.sellerId)
+  const totals = [
+    { label: '1 – 15', from: start, to: `${month}-15` },
+    { label: `16 – ${end.slice(8)}`, from: `${month}-16`, to: end },
+    { label: 'Whole month', from: start, to: end },
+  ].map(({ label, from, to }) => ({
+    label,
+    ...sumPay(payable.filter((s) => s.date >= from && s.date <= to)),
+  }))
+
+  const details = (list: Slot[]) =>
+    list.map((s) => (
+      <div
+        key={s.key}
+        className={`rounded px-1.5 py-1 ${
+          !s.sellerId
+            ? 'bg-amber-50 text-amber-800'
+            : s.paid
+              ? 'bg-emerald-50 text-emerald-900'
+              : 'bg-neutral-100 text-neutral-900'
+        }`}
+      >
+        <p className="font-medium">
+          {s.sellerId ? nameOf.get(s.sellerId) : 'No seller'}
+        </p>
+        <p className="text-neutral-600">{s.label}</p>
+        <p>
+          {shortPay(s.payCents)}
+          {s.bonusCents > 0 && ` (${shortPay(s.bonusCents)} bonus)`}
+        </p>
+      </div>
+    ))
+
+  return (
+    <div className="w-full px-4 py-6 sm:px-8 sm:py-10">
+      <PageHeader
+        title="TikTok LIVE"
+        subtitle="LIVE seller pay for each day."
+      />
+      <LiveTabs active="calendar" isOwner />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-label="Previous month"
+          className={buttonSecondaryClassName}
+          onClick={() =>
+            navigate({
+              search: (s) => ({ ...s, month: shiftMonth(month, -1) }),
+            })
+          }
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <h2 className="min-w-40 text-center text-base font-semibold text-neutral-900">
+          {formatMonth(month)}
+        </h2>
+        <button
+          type="button"
+          aria-label="Next month"
+          className={buttonSecondaryClassName}
+          onClick={() =>
+            navigate({ search: (s) => ({ ...s, month: shiftMonth(month, 1) }) })
+          }
+        >
+          <ChevronRight size={16} />
+        </button>
+        <select
+          aria-label="Seller"
+          value={seller ?? ''}
+          onChange={(e) =>
+            navigate({
+              search: (s) => ({ ...s, seller: e.target.value || undefined }),
+            })
+          }
+          className={`${inputClassName} w-full sm:ml-auto sm:w-auto`}
+        >
+          <option value="">All sellers</option>
+          {sellers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+              {s.isActive ? '' : ' (inactive)'}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="mb-4 grid grid-cols-3 gap-2 md:gap-4">
+        {totals.map((t) => (
+          <Card key={t.label} className="p-3 md:p-4">
+            <p className="text-xs text-neutral-500">{t.label}</p>
+            <p className="text-sm font-semibold text-neutral-900 md:text-lg">
+              {shortPay(t.payCents)}
+            </p>
+            <p className="text-xs text-neutral-500">{t.hours} hours</p>
+          </Card>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+        <div className="grid grid-cols-7 bg-neutral-50">
+          {WEEKDAYS.map((w) => (
+            <div
+              key={w}
+              className="py-2 text-center text-xs font-medium text-neutral-500"
+            >
+              {w}
+            </div>
+          ))}
+        </div>
+        {monthWeeks(month).map((week, i) => (
+          <div key={i} className="grid grid-cols-7 border-t border-neutral-200">
+            {week.map((date, j) => {
+              const edge = j > 0 ? 'border-l border-neutral-200' : ''
+              if (!date)
+                return <div key={j} className={`${edge} bg-neutral-50`} />
+              const day = byDate.get(date) ?? []
+              const number = (
+                <span
+                  className={`inline-flex size-6 items-center justify-center rounded-full text-xs font-medium ${
+                    date === today
+                      ? 'bg-neutral-900 text-white'
+                      : 'text-neutral-700'
+                  }`}
+                >
+                  {Number(date.slice(8))}
+                </span>
+              )
+              return (
+                <div key={date} className={`${edge} min-w-0`}>
+                  {/* Phones: the day's pay; tap for who and when. */}
+                  <button
+                    type="button"
+                    aria-label={formatManilaDate(date)}
+                    aria-pressed={date === selected}
+                    onClick={() => setPicked(date)}
+                    className={`flex h-16 w-full flex-col items-center gap-0.5 pt-1 text-[10px] md:hidden ${
+                      date === selected
+                        ? 'ring-2 ring-neutral-900 ring-inset'
+                        : ''
+                    }`}
+                  >
+                    {number}
+                    {day.some((s) => s.sellerId) && (
+                      <span className="font-semibold text-neutral-900">
+                        {shortPay(
+                          sumPay(day.filter((s) => s.sellerId)).payCents,
+                        )}
+                      </span>
+                    )}
+                    {day.some((s) => !s.sellerId) && (
+                      <span className="size-1.5 rounded-full bg-amber-500" />
+                    )}
+                  </button>
+                  <div className="hidden min-h-28 space-y-1 p-1.5 text-xs md:block">
+                    {number}
+                    {details(day)}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+
+      {selected && (
+        <Card className="mt-3 space-y-2 p-4 text-sm md:hidden">
+          <p className="font-semibold text-neutral-900">
+            {formatManilaDate(selected)}
+          </p>
+          {byDate.has(selected) ? (
+            details(byDate.get(selected)!)
+          ) : (
+            <p className="text-neutral-500">No LIVEs this day.</p>
+          )}
+        </Card>
+      )}
+
+      <p className="mt-3 text-xs text-neutral-500">
+        Green is paid. Yellow still needs a seller and isn&apos;t in the totals.
+      </p>
+    </div>
+  )
+}
