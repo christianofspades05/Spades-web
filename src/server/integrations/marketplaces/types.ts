@@ -127,6 +127,10 @@ export interface NormalizedReturn {
    *  Omitted/null when the platform hasn't given one. */
   returnTrackingNumber?: string | null
   returnCarrier?: string | null
+  /** When the platform finished the return (refunded/rejected), if it says
+   *  so. Used as the "came back" date instead of the sync time, so a late
+   *  or catch-up pull doesn't put old returns on today's list. */
+  resolvedAt?: string | null
 }
 
 /** A category the platform requires every product to be filed under. Only leaf categories (isLeaf) are selectable when creating a product. */

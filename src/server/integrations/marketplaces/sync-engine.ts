@@ -1709,7 +1709,7 @@ async function importReturn(
       : {
           resolved_at:
             ret.status === 'refunded' || ret.status === 'rejected'
-              ? new Date().toISOString()
+              ? (ret.resolvedAt ?? new Date().toISOString())
               : null,
         }),
     external_return_id: ret.externalReturnId,

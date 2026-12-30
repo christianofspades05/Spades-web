@@ -214,31 +214,42 @@ const SHOPEE_STATUS_TO_FULFILLMENT = new Map<string, ImportedFulfillmentStatus>(
   ],
 )
 
-/** UNVERIFIED shape — see the "UNVERIFIED" comment on pullReturns below. */
+/** Confirmed live (Dec 2026) against /api/v2/returns/get_return_list —
+ *  only the fields this adapter reads. */
 interface ShopeeReturn {
   return_sn?: string
   order_sn: string
   create_time?: number
+  /** Last change on Shopee's side — the date a return reached ACCEPTED. */
+  update_time?: number
   status?: string
   reason?: string
+  text_reason?: string
   refund_amount?: number
+  /** The buyer's return waybill (e.g. SPX "PH268214521714M"). */
+  tracking_number?: string
   item?: { item_id: number; model_id?: number; amount?: number }[]
 }
 
-/** Guessed by analogy with Shopee's commonly-documented return lifecycle
- * (requested -> under review -> accepted -> buyer ships -> seller confirms
- * receipt -> closed) — unverified, see pullReturns's caveat. */
-const SHOPEE_RETURN_STATUS_MAP = new Map<string, NormalizedReturnStatus>([
-  ['REQUESTED', 'requested'],
-  ['PROCESSING', 'requested'],
-  ['ACCEPTED', 'approved'],
-  ['JUDGING', 'approved'],
-  ['SHIPPED', 'approved'],
-  ['REFUND_APPROVED', 'refunded'],
-  ['CLOSED', 'refunded'],
-  ['CANCELLED', 'rejected'],
-  ['REJECTED', 'rejected'],
-])
+/**
+ * Shopee return statuses as seen live (Dec 2026): REQUESTED → PROCESSING
+ * (buyer shipping it back / seller reviewing) → ACCEPTED (refund done —
+ * Shopee's finished state, reached ~5–7 days after the request), or
+ * CANCELLED. JUDGING / SELLER_DISPUTE are disputes still open; CLOSED ends
+ * without a refund. Unknown statuses stay 'requested'.
+ */
+export const SHOPEE_RETURN_STATUS_MAP = new Map<string, NormalizedReturnStatus>(
+  [
+    ['REQUESTED', 'requested'],
+    ['PROCESSING', 'approved'],
+    ['JUDGING', 'approved'],
+    ['SELLER_DISPUTE', 'approved'],
+    ['ACCEPTED', 'refunded'],
+    ['REFUND_PAID', 'refunded'],
+    ['CANCELLED', 'rejected'],
+    ['CLOSED', 'rejected'],
+  ],
+)
 
 interface ShopeeCategoryNode {
   category_id: number
@@ -928,8 +939,11 @@ export const shopeeAdapter: MarketplaceAdapter = {
           query: {
             page_size: '50',
             page_no: pageNo.toString(),
-            create_time_from: windowStart.toString(),
-            create_time_to: windowEnd.toString(),
+            // By last change, not creation: a return completes days after
+            // it's requested, and the sync must see that change (confirmed
+            // live, Dec 2026: Shopee filters on update_time exactly).
+            update_time_from: windowStart.toString(),
+            update_time_to: windowEnd.toString(),
           },
         })
         returns.push(
@@ -950,6 +964,12 @@ export const shopeeAdapter: MarketplaceAdapter = {
       ? Math.round(ret.refund_amount * 100)
       : null
     const reason = ret.reason ?? 'Not specified'
+    const final = status === 'refunded' || status === 'rejected'
+    const resolvedAt =
+      final && ret.update_time
+        ? new Date(ret.update_time * 1000).toISOString()
+        : null
+    const returnTrackingNumber = ret.tracking_number?.trim() || null
 
     return (ret.item ?? []).map((item) => ({
       externalReturnId: `${ret.return_sn}:${item.item_id}${item.model_id ? `:${item.model_id}` : ''}`,
@@ -960,6 +980,9 @@ export const shopeeAdapter: MarketplaceAdapter = {
       reason,
       refundAmountCents,
       requestedAt,
+      resolvedAt,
+      returnTrackingNumber,
+      returnCarrier: null,
     }))
   },
 

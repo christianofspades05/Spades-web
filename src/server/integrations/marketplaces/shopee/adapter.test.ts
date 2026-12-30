@@ -477,3 +477,55 @@ describe('shopeeAdapter.pullOrders — invoice-pending lookup is bounded', () =>
     expect(pendingCalls).toBe(5)
   })
 })
+
+describe('shopeeAdapter returns', () => {
+  beforeEach(() => mockCallShopeeApi.mockReset())
+
+  it('pulls by last update, so a return that completes later is re-read', async () => {
+    const { shopeeAdapter } = await import('./adapter')
+    mockCallShopeeApi.mockResolvedValue({ return: [], more: false })
+    const since = new Date(Date.now() - 2 * 86_400_000)
+    await shopeeAdapter.pullReturns(fakeConnection(), since)
+    const query = mockCallShopeeApi.mock.calls[0][0].query
+    expect(query.update_time_from).toBe(
+      String(Math.floor(since.getTime() / 1000)),
+    )
+    expect(query.create_time_from).toBeUndefined()
+  })
+
+  it('maps ACCEPTED to a finished refund dated by Shopee, with the return waybill', async () => {
+    const { shopeeAdapter } = await import('./adapter')
+    const [row] = shopeeAdapter.mapReturnToInternalFormat({
+      return_sn: '26121705XTBC4B5',
+      order_sn: '2612161Y4CMTJN',
+      create_time: 1797505696,
+      update_time: 1798218283,
+      status: 'ACCEPTED',
+      reason: 'CHANGE_MIND',
+      refund_amount: 953,
+      tracking_number: 'PH268214521714M',
+      item: [{ item_id: 1, model_id: 2, amount: 1 }],
+    })
+    expect(row.status).toBe('refunded')
+    expect(row.resolvedAt).toBe(new Date(1798218283 * 1000).toISOString())
+    expect(row.returnTrackingNumber).toBe('PH268214521714M')
+    expect(row.refundAmountCents).toBe(95300)
+  })
+
+  it('treats PROCESSING as on its way back and CANCELLED as rejected', async () => {
+    const { shopeeAdapter } = await import('./adapter')
+    const map = (status: string) =>
+      shopeeAdapter.mapReturnToInternalFormat({
+        return_sn: 'r',
+        order_sn: 'o',
+        create_time: 1,
+        update_time: 2,
+        status,
+        item: [{ item_id: 1 }],
+      })[0]
+    expect(map('PROCESSING').status).toBe('approved')
+    expect(map('PROCESSING').resolvedAt).toBeNull()
+    expect(map('CANCELLED').status).toBe('rejected')
+    expect(map('REQUESTED').status).toBe('requested')
+  })
+})
