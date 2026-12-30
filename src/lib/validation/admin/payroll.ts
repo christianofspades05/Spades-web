@@ -74,6 +74,11 @@ export const getPayrollSchema = z.object({
   periodId: z.string().uuid().optional(),
 })
 
+export const setHolidayPaySchema = z.object({
+  employeeId: z.string().uuid(),
+  holidayPay: z.boolean(),
+})
+
 export const getPayCalendarSchema = z.object({
   employeeId: z.string().uuid().optional(),
   month: z

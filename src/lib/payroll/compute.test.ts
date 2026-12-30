@@ -380,7 +380,7 @@ describe('holiday pay', () => {
     profile: PayProfile,
     shifts: Shift[],
     settings: { paid_hours: number; premium_percent: number },
-    opts: { today?: string; isActive?: boolean } = {},
+    opts: { today?: string; isActive?: boolean; holidayPay?: boolean } = {},
   ) => {
     const input = {
       employeeId: 'e1',
@@ -397,6 +397,7 @@ describe('holiday pay', () => {
       ],
       today: opts.today ?? period.end,
       isActive: opts.isActive,
+      holidayPay: opts.holidayPay,
     }
     return {
       item: computePayrollItem({ ...input, adjustments: [] }).item!,
@@ -439,6 +440,30 @@ describe('holiday pay', () => {
     expect(
       both(base, [], settings, { isActive: false }).item.net_pay_cents,
     ).toBe(0)
+  })
+
+  it('left out of holiday pay: a holiday is a normal day', () => {
+    const settings = { paid_hours: 8, premium_percent: 100 }
+    const out = { holidayPay: false }
+    const worked = both(base, [eightHours()], settings, out)
+    expect(worked.item.net_pay_cents).toBe(80_000)
+    expect(worked.item.holiday_pay_cents).toBe(0)
+    expect(worked.day).toMatchObject({ earnedCents: 80_000, holidayCents: 0 })
+    const off = both(base, [], settings, out)
+    expect(off.item.net_pay_cents).toBe(0)
+    expect(off.day).toBeUndefined()
+  })
+
+  it('left out, monthly: no increase, overtime, or absence', () => {
+    const settings = { paid_hours: 8, premium_percent: 100 }
+    const out = { holidayPay: false }
+    const ot = { ...monthly, overtime_enabled: true }
+    const off = both(ot, [], settings, out)
+    const worked = both(ot, [eightHours()], settings, out)
+    expect(worked.item.holiday_pay_cents).toBe(0)
+    expect(worked.item.overtime_pay_cents).toBe(0)
+    expect(worked.day?.earnedCents).toBe(Math.round(dailyRateCents(monthly)))
+    expect(off.day).toMatchObject({ status: 'holiday' })
   })
 
   it('the increase also applies to overtime', () => {

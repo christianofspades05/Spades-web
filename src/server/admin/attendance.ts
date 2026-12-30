@@ -241,6 +241,7 @@ export const getMyAttendance = createServerFn({ method: 'GET' })
       dayMarks: marksRes.data,
       today,
       isActive: employee.is_active,
+      holidayPay: employee.holiday_pay,
     })
       .map((d) => ({ ...d, shifts: shiftsByDate.get(d.date) ?? [] }))
       .reverse()
@@ -448,7 +449,9 @@ export interface TeamAttendanceRow extends AttendanceLog {
 }
 
 export interface TeamAttendance {
-  employees: Array<Pick<PayrollEmployee, 'id' | 'full_name' | 'is_active'>>
+  employees: Array<
+    Pick<PayrollEmployee, 'id' | 'full_name' | 'is_active' | 'holiday_pay'>
+  >
   rows: TeamAttendanceRow[]
   /** Holidays in the dates shown. */
   holidays: Array<DayMarkRow & { locked: boolean }>
@@ -471,7 +474,7 @@ export const getTeamAttendance = createServerFn({ method: 'GET' })
     const [employeesRes, openRes, locked, holidaysRes] = await Promise.all([
       admin
         .from('payroll_employees')
-        .select('id, full_name, is_active')
+        .select('id, full_name, is_active, holiday_pay')
         .order('full_name'),
       admin.from('attendance_logs').select('*').is('clock_out_at', null),
       loadLockedPeriods(),

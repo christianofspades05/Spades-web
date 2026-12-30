@@ -24,6 +24,7 @@ import {
   periodIdSchema,
   saveDayMarkSchema,
   saveEmployeeSchema,
+  setHolidayPaySchema,
   savePayProfileSchema,
   updatePayrollItemSchema,
 } from '#/lib/validation/admin/payroll'
@@ -319,6 +320,55 @@ export const saveDayMark = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
+/** Include or leave out one person from holiday pay, on every holiday that
+ *  isn't in a finalized period yet (those keep their saved pay). */
+export const setHolidayPay = createServerFn({ method: 'POST' })
+  .validator(setHolidayPaySchema)
+  .handler(async ({ data }) => {
+    const staff = await requirePayrollOwner()
+    const admin = getSupabaseAdminClient()
+    const { error } = await admin
+      .from('payroll_employees')
+      .update({
+        holiday_pay: data.holidayPay,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', data.employeeId)
+      .select('id')
+      .single()
+    if (error) throw dbError(error)
+    // Drafts that include a holiday have to be computed again.
+    const { data: drafts, error: draftsError } = await admin
+      .from('payroll_periods')
+      .select('start_date, end_date')
+      .eq('status', 'draft')
+    if (draftsError) throw draftsError
+    if (drafts.length > 0) {
+      const { data: marks, error: marksError } = await admin
+        .from('attendance_day_marks')
+        .select('mark_date')
+        .eq('kind', 'holiday')
+        .or(
+          drafts
+            .map(
+              (p) =>
+                `and(mark_date.gte.${p.start_date},mark_date.lte.${p.end_date})`,
+            )
+            .join(','),
+        )
+      if (marksError) throw marksError
+      await requireRecompute(marks.map((m) => m.mark_date))
+    }
+    await logStaffActivity(
+      staff,
+      'payroll.holiday_pay_set',
+      'payroll_employee',
+      data.employeeId,
+      { holiday_pay: data.holidayPay },
+    )
+    return { ok: true }
+  })
+
 export const deleteDayMark = createServerFn({ method: 'POST' })
   .validator(z.object({ id: z.string().uuid() }))
   .handler(async ({ data }) => {
@@ -423,6 +473,7 @@ function computeAll(period: PayrollPeriod, inputs: PeriodInputs) {
       adjustments: existing?.adjustments ?? [],
       today,
       isActive: employee.is_active,
+      holidayPay: employee.holiday_pay,
     })
     return { employee, existing, ...result }
   })
@@ -434,7 +485,9 @@ export interface PayrollPageData {
   items: Array<PayrollItem & { employeeName: string }>
   warnings: Array<PayrollWarning & { employeeName: string }>
   dayMarks: Array<DayMarkRow & { employeeName: string | null }>
-  employees: Array<Pick<PayrollEmployee, 'id' | 'full_name' | 'is_active'>>
+  employees: Array<
+    Pick<PayrollEmployee, 'id' | 'full_name' | 'is_active' | 'holiday_pay'>
+  >
   /** Hours changed after the last Compute — finalize is blocked until re-run. */
   stale: boolean
 }
@@ -488,11 +541,14 @@ export const getPayroll = createServerFn({ method: 'GET' })
         ...m,
         employeeName: m.employee_id ? (names.get(m.employee_id) ?? null) : null,
       })),
-      employees: inputs.employees.map(({ id, full_name, is_active }) => ({
-        id,
-        full_name,
-        is_active,
-      })),
+      employees: inputs.employees.map(
+        ({ id, full_name, is_active, holiday_pay }) => ({
+          id,
+          full_name,
+          is_active,
+          holiday_pay,
+        }),
+      ),
       stale,
     }
   })
@@ -687,7 +743,7 @@ export const getPayCalendar = createServerFn({ method: 'GET' })
 
     const { data: staff, error } = await admin
       .from('payroll_employees')
-      .select('id, full_name, is_active')
+      .select('id, full_name, is_active, holiday_pay')
       .order('is_active', { ascending: false })
       .order('full_name')
     if (error) throw error
@@ -740,6 +796,7 @@ export const getPayCalendar = createServerFn({ method: 'GET' })
         dayMarks: marksRes.data,
         today,
         isActive: employee.is_active,
+        holidayPay: employee.holiday_pay,
       }).map((d) => ({ ...d, shifts: shiftsByDate.get(d.date) ?? [] })),
       holidays: marksRes.data
         .filter((m) => m.kind === 'holiday')

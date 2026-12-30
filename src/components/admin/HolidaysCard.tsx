@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { deleteDayMark, saveDayMark } from '#/server/admin/payroll'
+import {
+  deleteDayMark,
+  saveDayMark,
+  setHolidayPay,
+} from '#/server/admin/payroll'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { formatManilaDate } from '#/lib/payroll/format'
@@ -52,11 +56,18 @@ function holidaySummary(paidHours: number, premium: number): string {
 /** Holidays in the dates shown, with the owner's pay settings for each. */
 export function HolidaysCard({
   holidays,
+  employees,
   from,
   to,
   canAdd = true,
 }: {
   holidays: HolidayRow[]
+  employees: Array<{
+    id: string
+    full_name: string
+    is_active: boolean
+    holiday_pay: boolean
+  }>
   from: string
   to: string
   canAdd?: boolean
@@ -66,6 +77,8 @@ export function HolidaysCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
+
+  const activeStaff = employees.filter((e) => e.is_active)
 
   const set = (patch: Partial<FormState>) =>
     setForm((f) => (f ? { ...f, ...patch } : f))
@@ -296,9 +309,10 @@ export function HolidaysCard({
             hrs = <strong>{formatCentsAsPHP(ifWorking)}</strong>
           </p>
           <p className="mt-1 text-xs text-neutral-500">
-            Applies to all active hourly staff. Someone who works gets whichever
-            is higher, not both. Monthly staff already have the day in their
-            salary, so they only get the increase.
+            Applies to all active hourly staff ticked under Who gets holiday
+            pay. Someone who works gets whichever is higher, not both. Monthly
+            staff already have the day in their salary, so they only get the
+            increase.
           </p>
           <div className="mt-3 flex gap-2">
             <button
@@ -317,6 +331,42 @@ export function HolidaysCard({
             </button>
           </div>
         </form>
+      )}
+      {activeStaff.length > 0 && (
+        <fieldset className="mt-3 border-t border-neutral-100 pt-3">
+          <legend className="sr-only">Who gets holiday pay</legend>
+          <p className="text-sm font-medium text-neutral-900">
+            Who gets holiday pay
+          </p>
+          <p className="text-xs text-neutral-500">
+            Untick someone to give them normal pay only, on every holiday.
+            Finalized payrolls don’t change.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+            {activeStaff.map((e) => (
+              <label
+                key={e.id}
+                className="flex items-center gap-2 text-sm text-neutral-800"
+              >
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={e.holiday_pay}
+                  disabled={busy}
+                  onChange={(ev) => {
+                    const holidayPay = ev.target.checked
+                    void run(() =>
+                      setHolidayPay({
+                        data: { employeeId: e.id, holidayPay },
+                      }),
+                    )
+                  }}
+                />
+                {e.full_name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
       {saved && <p className="mt-2 text-sm text-neutral-600">{saved}</p>}
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}

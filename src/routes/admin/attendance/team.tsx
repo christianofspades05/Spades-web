@@ -116,6 +116,7 @@ function TeamPage() {
   } | null>(null)
 
   const holidayFor = (r: TeamAttendanceRow) =>
+    data.employees.find((e) => e.id === r.employee_id)?.holiday_pay !== false &&
     data.holidays.some(
       (h) =>
         h.mark_date === r.work_date &&
@@ -326,6 +327,7 @@ function TeamPage() {
 
       <HolidaysCard
         holidays={data.holidays}
+        employees={data.employees}
         from={data.range.from}
         to={data.range.to}
       />

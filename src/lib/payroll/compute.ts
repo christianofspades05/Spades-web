@@ -252,6 +252,9 @@ export interface ComputeInput {
   roundTo?: number
   /** False for inactive staff: they get no pay for holidays not worked. */
   isActive?: boolean
+  /** False for staff left out of holiday pay: a holiday they work is a normal
+   *  day, and one they don't work pays nothing extra. */
+  holidayPay?: boolean
 }
 
 export interface ComputeOutput {
@@ -302,6 +305,23 @@ export function holidayOn(
   )
   // One set for this person wins over the one for everyone.
   return marks.find((m) => m.employee_id !== null) ?? marks.at(0) ?? null
+}
+
+/** True when `date` is only a holiday (not leave) and this person is left out
+ *  of holiday pay, so working it is an ordinary workday. */
+function isNormalHoliday(
+  input: Pick<ComputeInput, 'dayMarks' | 'employeeId' | 'holidayPay'>,
+  date: string,
+): boolean {
+  return (
+    input.holidayPay === false &&
+    !input.dayMarks.some(
+      (m) =>
+        m.kind === 'leave' &&
+        m.mark_date === date &&
+        (m.employee_id === null || m.employee_id === input.employeeId),
+    )
+  )
 }
 
 /** Extra holiday pay for hourly staff, on top of `workedPay` (what their
@@ -411,7 +431,10 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
       0,
     )
     const scheduledMin = profile.scheduled_hours_per_day * 60
-    const holiday = date <= today ? holidayOn(dayMarks, employeeId, date) : null
+    const holiday =
+      date <= today && input.holidayPay !== false
+        ? holidayOn(dayMarks, employeeId, date)
+        : null
     const premium = (holiday?.premium_percent ?? 0) / 100
     if (shifts.length > 0) daysWorked += 1
 
@@ -441,7 +464,9 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
     const daily = dailyRateCents(profile)
     const perMin = perMinuteCents(profile)
     const isRestDay = profile.rest_days.includes(dayOfWeek(date))
-    const isMarkedOff = markedOff.has(date)
+    const isMarkedOff =
+      markedOff.has(date) &&
+      !(shifts.length > 0 && isNormalHoliday(input, date))
 
     if (shifts.length === 0) {
       if (!isRestDay && !isMarkedOff && date <= today) {
@@ -624,7 +649,10 @@ export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
     const hasShift = shifts.length > 0 || skipped > 0
     if (date > today && !hasShift) continue
     const profile = profileOn(profiles, date)
-    const holiday = date <= today ? holidayOn(dayMarks, employeeId, date) : null
+    const holiday =
+      date <= today && input.holidayPay !== false
+        ? holidayOn(dayMarks, employeeId, date)
+        : null
     const premium = (holiday?.premium_percent ?? 0) / 100
     const day: DayPay = {
       date,
@@ -699,7 +727,7 @@ export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
       out.push(day)
       continue
     }
-    if (isRestDay || mark) {
+    if (isRestDay || (mark && !isNormalHoliday(input, date))) {
       const allOvertime = premium === 0 || isRestDay
       const ot = profile.overtime_enabled
         ? allOvertime

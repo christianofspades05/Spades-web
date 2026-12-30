@@ -399,6 +399,7 @@ function PayrollPage() {
           holidays={data.dayMarks
             .filter((m) => m.kind === 'holiday')
             .map((m) => ({ ...m, locked: !isDraft }))}
+          employees={data.employees}
           from={period.start_date}
           to={period.end_date}
           canAdd={isDraft}

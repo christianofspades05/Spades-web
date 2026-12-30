@@ -364,6 +364,7 @@ export interface Database {
             full_name: string
             staff_user_id: string | null
             is_active: boolean
+            holiday_pay: boolean
             created_at: string
             updated_at: string
           }
