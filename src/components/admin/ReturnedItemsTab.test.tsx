@@ -378,4 +378,38 @@ describe('ReturnedItemsTab', () => {
       }),
     )
   })
+
+  it('shows quick channel tabs with checked/expected per channel', async () => {
+    getReturnedItems.mockResolvedValue(
+      day([
+        parcel('1', { source: 'tiktok_shop' }),
+        parcel('2', { source: 'tiktok_shop' }),
+        parcel('3', {
+          source: 'shopee',
+          check: {
+            outcome: 'received',
+            note: null,
+            checkedAt: null,
+            checkedByName: null,
+          },
+        }),
+      ]),
+    )
+    const onChannelChange = vi.fn()
+    render(
+      <ReturnedItemsTab
+        channel={undefined}
+        onChannelChange={onChannelChange}
+      />,
+    )
+    await screen.findByText('SP-1')
+    const group = screen.getByRole('group', { name: 'Channel' })
+    expect(group.textContent).toContain('All channels1/3')
+    expect(group.textContent).toContain('TikTok Shop0/2')
+    expect(group.textContent).toContain('Shopee1/1')
+    expect(group.textContent).toContain('Online Store0/0')
+    expect(group.textContent).not.toContain('Lazada')
+    fireEvent.click(screen.getByRole('button', { name: /^Shopee/ }))
+    expect(onChannelChange).toHaveBeenCalledWith('shopee')
+  })
 })

@@ -41,6 +41,18 @@ const SOURCE_LABELS: Record<OrderSource, string> = {
   lazada: 'Lazada',
 }
 
+const CHANNEL_TAB_ORDER: OrderSource[] = [
+  'tiktok_shop',
+  'shopee',
+  'storefront',
+  'lazada',
+]
+const ALWAYS_SHOWN_CHANNELS = new Set<OrderSource>([
+  'tiktok_shop',
+  'shopee',
+  'storefront',
+])
+
 /** Days shown in the recent-days strip, today included. */
 const RECENT_DAYS = 14
 
@@ -76,8 +88,11 @@ function errorMessage(err: unknown): string {
 
 export function ReturnedItemsTab({
   channel,
+  onChannelChange,
 }: {
   channel: OrderSource | undefined
+  /** Quick channel tabs; without it they're hidden. */
+  onChannelChange?: (channel: OrderSource | undefined) => void
 }) {
   const [mode, setMode] = useState<'day' | 'missing'>('day')
   const [date, setDate] = useState(todayKey)
@@ -196,6 +211,27 @@ export function ReturnedItemsTab({
     if (loading) return []
     return channel ? parcels.filter((p) => p.source === channel) : parcels
   }, [parcels, channel, loading])
+  // Quick channel tabs: checked/expected for the day across every channel.
+  const channelTabs = useMemo(() => {
+    const loaded = loading ? [] : parcels
+    const tally = (list: ReturnedParcel[]) => ({
+      expected: list.length,
+      checked: list.filter((p) => isParcelSettled(p)).length,
+    })
+    const tabs: {
+      key: OrderSource | undefined
+      label: string
+      expected: number
+      checked: number
+    }[] = [{ key: undefined, label: 'All channels', ...tally(loaded) }]
+    for (const source of CHANNEL_TAB_ORDER) {
+      const list = loaded.filter((p) => p.source === source)
+      // Lazada only when it has parcels that day.
+      if (list.length === 0 && !ALWAYS_SHOWN_CHANNELS.has(source)) continue
+      tabs.push({ key: source, label: SOURCE_LABELS[source], ...tally(list) })
+    }
+    return tabs
+  }, [parcels, loading])
   const kindCounts = {
     all: inChannel.length,
     buyer_return: inChannel.filter((p) => p.kind === 'buyer_return').length,
@@ -384,6 +420,47 @@ export function ReturnedItemsTab({
           setDate(d)
         }}
       />
+
+      {onChannelChange && (
+        <div
+          className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1"
+          role="group"
+          aria-label="Channel"
+        >
+          {channelTabs.map((t) => {
+            const active = channel === t.key
+            const open = t.checked < t.expected
+            return (
+              <button
+                key={t.key ?? 'all'}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChannelChange(t.key)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
+                  active
+                    ? 'border-neutral-900 bg-neutral-900 text-white'
+                    : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                }`}
+              >
+                {t.label}
+                <span
+                  className={`rounded-full px-1.5 text-xs tabular-nums ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : loading || t.expected === 0
+                        ? 'text-neutral-400'
+                        : open
+                          ? 'bg-red-50 text-red-700'
+                          : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {loading ? '…' : `${t.checked}/${t.expected}`}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {/* Totals */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">

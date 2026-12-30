@@ -93,7 +93,18 @@ function ReturnsManagementPage() {
       {search.tab === 'incoming' ? (
         <IncomingReturnsTab rows={incomingReturns} channel={search.channel} />
       ) : (
-        <ReturnedItemsTab channel={search.channel} />
+        <ReturnedItemsTab
+          channel={search.channel}
+          onChannelChange={(channel) =>
+            navigate({
+              search: (prev) => ({
+                ...prev,
+                // Manual (admin) orders have no channel filter of their own.
+                channel: channel === 'admin' ? undefined : channel,
+              }),
+            })
+          }
+        />
       )}
     </div>
   )
