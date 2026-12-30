@@ -26,6 +26,8 @@ export const recordMissingItemsSchema = z.object({
 export const setMissingItemReportedSchema = z.object({
   id: z.string().uuid(),
   reported: z.boolean(),
+  /** 'different' = a returned_item_checks row (outcome 'wrong'). */
+  issue: z.enum(['missing', 'different']).default('missing'),
 })
 
 export const updateMissingItemNoteSchema = z.object({

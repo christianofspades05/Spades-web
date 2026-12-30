@@ -1326,6 +1326,9 @@ export interface Database {
             note: string | null
             checked_by: string | null
             checked_at: string
+            reported: boolean
+            reported_at: string | null
+            reported_by: string | null
           }
           Insert: Partial<
             Database['public']['Tables']['returned_item_checks']['Row']

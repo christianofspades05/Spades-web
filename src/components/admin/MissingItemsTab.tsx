@@ -10,6 +10,7 @@ import type {
   PendingRestockOrder,
   MissingItemsBreakdownRow,
   MissingItemsOrderLine,
+  MissingItemsOrderRow,
 } from '#/server/admin/missing-items'
 import {
   MISSING_ITEMS_REPORTED_FILTERS,
@@ -120,7 +121,7 @@ export function MissingItemsTab({
     setError(null)
     try {
       await setMissingItemReported({
-        data: { id: line.id, reported: !line.reported },
+        data: { id: line.id, reported: !line.reported, issue: line.issue },
       })
       await load()
     } catch (e) {
@@ -133,6 +134,7 @@ export function MissingItemsTab({
   const orders = (data?.orders ?? []).filter(
     (o) => !channel || o.source === channel,
   )
+  const groups = groupByChannel(orders)
   const pending = (data?.pendingRestock ?? []).filter(
     (o) => !channel || o.source === channel,
   )
@@ -149,7 +151,7 @@ export function MissingItemsTab({
         <p className="max-w-3xl text-sm text-neutral-600">
           Returned parcels with items <strong>missing</strong> or a{' '}
           <strong>different item</strong> inside, from failed deliveries and
-          buyer returns. Mark missing items once reported to the courier or
+          buyer returns. Tick each one once you've reported it to the courier or
           platform.
         </p>
         <DateRangePicker
@@ -214,12 +216,12 @@ export function MissingItemsTab({
                 <Stat
                   label="Not reported yet"
                   value={String(summary.notReportedUnits)}
-                  hint="missing units"
+                  hint="missing + different units"
                 />
                 <Stat
                   label="Reported"
                   value={String(summary.reportedUnits)}
-                  hint="missing units"
+                  hint="missing + different units"
                 />
               </>
             )}
@@ -264,51 +266,35 @@ export function MissingItemsTab({
               Items as parcels are unpacked.
             </Card>
           ) : (
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {orders.map((o) => (
-                <Card key={o.orderId} className="p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link
-                        to="/admin/orders/$orderId"
-                        params={{ orderId: o.orderId }}
-                        className="font-semibold text-neutral-900 underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-700"
-                      >
-                        {o.orderNumber}
-                      </Link>
-                      <p className="text-xs text-neutral-500">
-                        {SOURCE_LABELS[o.source]} · {o.courier} · Recorded{' '}
-                        {new Date(o.recordedAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold text-neutral-900">
-                        {formatCentsAsPHP(o.valueCents)}
-                      </p>
-                      {o.hasMissing ? (
-                        <Badge tone={o.allReported ? 'success' : 'warning'}>
-                          {o.allReported ? 'All reported' : 'Needs reporting'}
-                        </Badge>
-                      ) : (
-                        <Badge tone="warning">Different item</Badge>
-                      )}
-                    </div>
-                  </div>
-                  <ul className="mt-2 flex flex-col divide-y divide-neutral-100">
-                    {o.lines.map((line) => (
-                      <LineRow
-                        key={line.id}
-                        line={line}
-                        busy={busyId === line.id}
-                        onToggle={() => toggle(line)}
+            <div
+              className={`grid grid-cols-1 gap-6 ${
+                groups.length >= 3
+                  ? 'xl:grid-cols-3'
+                  : groups.length === 2
+                    ? 'xl:grid-cols-2'
+                    : ''
+              }`}
+            >
+              {groups.map((g) => (
+                <section key={g.source} aria-label={g.label}>
+                  <h3 className="mb-2 flex items-baseline justify-between text-sm font-semibold text-neutral-900">
+                    {g.label}
+                    <span className="text-xs font-normal text-neutral-500">
+                      {g.orders.length} order{g.orders.length === 1 ? '' : 's'}
+                      {g.toReport > 0 && ` · ${g.toReport} to report`}
+                    </span>
+                  </h3>
+                  <div className="flex flex-col gap-3">
+                    {g.orders.map((o) => (
+                      <OrderCard
+                        key={o.orderId}
+                        order={o}
+                        busyId={busyId}
+                        onToggle={toggle}
                       />
                     ))}
-                  </ul>
-                </Card>
+                  </div>
+                </section>
               ))}
             </div>
           )}
@@ -440,6 +426,87 @@ function BreakdownTable({
   )
 }
 
+/** Channels in the order staff work them; anything else goes last. */
+const CHANNEL_ORDER: OrderSource[] = [
+  'storefront',
+  'shopee',
+  'tiktok_shop',
+  'lazada',
+  'admin',
+]
+
+function groupByChannel(orders: MissingItemsOrderRow[]) {
+  const bySource = new Map<OrderSource, MissingItemsOrderRow[]>()
+  for (const o of orders) {
+    const list = bySource.get(o.source) ?? []
+    list.push(o)
+    bySource.set(o.source, list)
+  }
+  return CHANNEL_ORDER.filter((source) => bySource.has(source)).map(
+    (source) => {
+      const list = bySource.get(source) ?? []
+      return {
+        source,
+        label: SOURCE_LABELS[source],
+        orders: list,
+        toReport: list.filter((o) => !o.allReported).length,
+      }
+    },
+  )
+}
+
+function OrderCard({
+  order,
+  busyId,
+  onToggle,
+}: {
+  order: MissingItemsOrderRow
+  busyId: string | null
+  onToggle: (line: MissingItemsOrderLine) => void
+}) {
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link
+            to="/admin/orders/$orderId"
+            params={{ orderId: order.orderId }}
+            className="font-semibold text-neutral-900 underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-700"
+          >
+            {order.orderNumber}
+          </Link>
+          <p className="text-xs text-neutral-500">
+            {SOURCE_LABELS[order.source]} · {order.courier} · Recorded{' '}
+            {new Date(order.recordedAt).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            })}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-sm font-semibold text-neutral-900">
+            {formatCentsAsPHP(order.valueCents)}
+          </p>
+          <Badge tone={order.allReported ? 'success' : 'warning'}>
+            {order.allReported ? 'All reported' : 'Needs reporting'}
+          </Badge>
+        </div>
+      </div>
+      <ul className="mt-2 flex flex-col divide-y divide-neutral-100">
+        {order.lines.map((line) => (
+          <LineRow
+            key={line.id}
+            line={line}
+            busy={busyId === line.id}
+            onToggle={() => onToggle(line)}
+          />
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function LineRow({
   line,
   busy,
@@ -461,7 +528,10 @@ function LineRow({
           </p>
         </div>
         {different ? (
-          <Badge tone="warning">Different item: {line.quantityMissing}</Badge>
+          <Badge tone={line.reported ? 'info' : 'warning'}>
+            Different item: {line.quantityMissing}
+            {line.reported ? ' · reported' : ''}
+          </Badge>
         ) : (
           <Badge tone={line.reported ? 'info' : 'critical'}>
             {missingItemLabel(line.quantityMissing, line.reported)}
@@ -474,33 +544,32 @@ function LineRow({
           {line.note}
         </p>
       )}
-      {different ? (
+      {different && (
         <p className="text-xs text-neutral-500">
           Checked on Returned Items
-          {line.reportedByName && ` by ${line.reportedByName}`}. Appeal on the
-          platform with this note.
+          {line.checkedByName && ` by ${line.checkedByName}`}. Appeal on the
+          platform with this note and the unboxing video.
         </p>
-      ) : (
-        <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
-          <input
-            type="checkbox"
-            checked={line.reported}
-            disabled={busy}
-            onChange={onToggle}
-            className="h-4 w-4 rounded border-neutral-300"
-          />
-          Reported to courier / platform
-          {line.reported && line.reportedAt && (
-            <span className="font-normal text-neutral-500">
-              {new Date(line.reportedAt).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })}
-              {line.reportedByName && ` by ${line.reportedByName}`}
-            </span>
-          )}
-        </label>
       )}
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
+        <input
+          type="checkbox"
+          checked={line.reported}
+          disabled={busy}
+          onChange={onToggle}
+          className="h-4 w-4 rounded border-neutral-300"
+        />
+        Reported to courier / platform
+        {line.reported && line.reportedAt && (
+          <span className="font-normal text-neutral-500">
+            {new Date(line.reportedAt).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+            })}
+            {line.reportedByName && ` by ${line.reportedByName}`}
+          </span>
+        )}
+      </label>
     </li>
   )
 }

@@ -220,10 +220,34 @@ export const recordMissingItems = createServerFn({ method: 'POST' })
 
 export const setMissingItemReported = createServerFn({ method: 'POST' })
   .validator(setMissingItemReportedSchema)
-  .handler(async ({ data }): Promise<OrderMissingItem> => {
+  .handler(async ({ data }): Promise<{ ok: true }> => {
     const staff = await requireStaff([...MANAGE_ROLES])
     const admin = getSupabaseAdminClient()
     const now = new Date().toISOString()
+    if (data.issue === 'different') {
+      const { data: row, error } = await admin
+        .from('returned_item_checks')
+        .update({
+          reported: data.reported,
+          reported_at: data.reported ? now : null,
+          reported_by: data.reported ? staff.id : null,
+        })
+        .eq('id', data.id)
+        .eq('outcome', 'wrong')
+        .select('id, order_id, order_item_id')
+        .single()
+      if (error) throw error
+      await logStaffActivity(
+        staff,
+        data.reported
+          ? 'returned_parcel.different_item_reported'
+          : 'returned_parcel.different_item_unreported',
+        'orders',
+        row.order_id,
+        { checkId: row.id, orderItemId: row.order_item_id },
+      )
+      return { ok: true }
+    }
     const { data: row, error } = await admin
       .from('order_missing_items')
       .update({
@@ -245,7 +269,7 @@ export const setMissingItemReported = createServerFn({ method: 'POST' })
       row.order_id,
       { missingItemId: row.id, orderItemId: row.order_item_id },
     )
-    return row
+    return { ok: true }
   })
 
 export const updateMissingItemNote = createServerFn({ method: 'POST' })
@@ -297,10 +321,11 @@ export interface MissingItemsOrderLine {
   quantityMissing: number
   unitPriceCents: number
   note: string | null
-  /** Always false for a different item (nothing to report on this page). */
   reported: boolean
   reportedAt: string | null
   reportedByName: string | null
+  /** Different item: who checked it on Returned Items. */
+  checkedByName: string | null
 }
 
 export interface MissingItemsOrderRow {
@@ -313,7 +338,7 @@ export interface MissingItemsOrderRow {
   recordedAt: string
   units: number
   valueCents: number
-  /** Every missing line reported (different-item lines don't count). */
+  /** Every missing and different-item line reported. */
   allReported: boolean
   hasMissing: boolean
   hasDifferent: boolean
@@ -409,11 +434,14 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       note: string | null
       checked_at: string
       checked_by: string | null
+      reported: boolean
+      reported_at: string | null
+      reported_by: string | null
     }>((offset) =>
       admin
         .from('returned_item_checks')
         .select(
-          'id, order_id, order_item_id, quantity_received, note, checked_at, checked_by',
+          'id, order_id, order_item_id, quantity_received, note, checked_at, checked_by, reported, reported_at, reported_by',
         )
         .eq('outcome', 'wrong')
         .gte('checked_at', start)
@@ -592,13 +620,14 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
         reportedByName: m.reported_by
           ? (names.get(m.reported_by) ?? null)
           : null,
+        checkedByName: null,
       })
       orderRows.set(order.id, row)
     }
 
     const checkerNames = await staffNames(
       admin,
-      different.map((d) => d.checked_by),
+      different.flatMap((d) => [d.checked_by, d.reported_by]),
     )
     for (const d of different) {
       const order = orders.get(d.order_id)
@@ -615,6 +644,13 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       summary.differentUnits += units
       summary.differentValueCents += valueCents
       differentOrderIds.add(order.id)
+      if (d.reported) {
+        summary.reportedLines += 1
+        summary.reportedUnits += units
+      } else {
+        summary.notReportedLines += 1
+        summary.notReportedUnits += units
+      }
       channelRows.push({
         key: order.source,
         units,
@@ -647,6 +683,7 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       row.units += units
       row.valueCents += valueCents
       row.hasDifferent = true
+      row.allReported = row.allReported && d.reported
       if (d.checked_at > row.recordedAt) row.recordedAt = d.checked_at
       row.lines.push({
         id: d.id,
@@ -657,9 +694,12 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
         quantityMissing: units,
         unitPriceCents: item.unit_price_cents,
         note: d.note,
-        reported: false,
-        reportedAt: null,
-        reportedByName: d.checked_by
+        reported: d.reported,
+        reportedAt: d.reported_at,
+        reportedByName: d.reported_by
+          ? (checkerNames.get(d.reported_by) ?? null)
+          : null,
+        checkedByName: d.checked_by
           ? (checkerNames.get(d.checked_by) ?? null)
           : null,
       })
@@ -680,11 +720,9 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       .filter((o) =>
         data.reported === 'all'
           ? true
-          : !o.hasMissing
-            ? false
-            : data.reported === 'reported'
-              ? o.allReported
-              : !o.allReported,
+          : data.reported === 'reported'
+            ? o.allReported
+            : !o.allReported,
       )
       .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
 

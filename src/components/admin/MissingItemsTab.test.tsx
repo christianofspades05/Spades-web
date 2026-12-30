@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, cleanup, screen, fireEvent } from '@testing-library/react'
+import {
+  render,
+  cleanup,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react'
 import type { MissingItemsAnalytics } from '#/server/admin/missing-items'
 
 const getMissingItemsAnalytics = vi.fn()
@@ -75,7 +81,8 @@ const analytics: MissingItemsAnalytics = {
           note: 'Plain black tee',
           reported: false,
           reportedAt: null,
-          reportedByName: 'Bry',
+          reportedByName: null,
+          checkedByName: 'Bry',
         },
       ],
     },
@@ -104,8 +111,16 @@ describe('MissingItemsTab', () => {
     expect(screen.getByText(/Came back instead:/).textContent).toContain(
       'Plain black tee',
     )
-    // Different lines have no "reported" checkbox.
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    // Different lines get reported to the courier / platform too.
+    setMissingItemReported.mockResolvedValue({ ok: true })
+    fireEvent.click(screen.getByRole('checkbox'))
+    await waitFor(() =>
+      expect(setMissingItemReported).toHaveBeenCalledWith({
+        data: { id: 'c1', reported: true, issue: 'different' },
+      }),
+    )
+    // Grouped under its channel.
+    expect(screen.getByRole('region', { name: 'TikTok Shop' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Different item' }))
     expect(onSearchChange).toHaveBeenCalledWith({ issue: 'different' })
   })
