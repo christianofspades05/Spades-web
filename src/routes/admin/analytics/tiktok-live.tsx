@@ -12,6 +12,11 @@ import {
   ORDERS_TRACED_SINCE,
   summarizeLiveSales,
 } from '#/lib/analytics/tiktok-live-sales'
+import {
+  LIVE_SESSIONS,
+  LIVE_SESSION_IDS,
+  liveSessionOf,
+} from '#/lib/analytics/live-sessions'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { DATE_RANGE_PRESETS, resolveDateRange } from '#/lib/utils/date-range'
 import { Card } from '#/components/admin/Card'
@@ -37,8 +42,10 @@ export const Route = createFileRoute('/admin/analytics/tiktok-live')({
     range: z.enum(DATE_RANGE_PRESETS).catch('last_30_days'),
     from: z.string().optional(),
     to: z.string().optional(),
+    session: z.enum(LIVE_SESSION_IDS).optional().catch(undefined),
   }),
-  loaderDeps: ({ search }) => search,
+  // Not `session`: switching tabs filters what is already loaded.
+  loaderDeps: ({ search: { range, from, to } }) => ({ range, from, to }),
   loader: ({ deps }) =>
     getTikTokLives({
       data: resolveDateRange(deps.range, { from: deps.from, to: deps.to }),
@@ -81,7 +88,7 @@ function StatCard({
 }
 
 function TikTokLivePage() {
-  const { lives, updatedAt } = Route.useLoaderData()
+  const { lives: allLives, updatedAt } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const router = useRouter()
@@ -91,6 +98,14 @@ function TikTokLivePage() {
   const [updating, setUpdating] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
+  const bySession = LIVE_SESSIONS.map((session) => ({
+    ...session,
+    lives: allLives.filter(
+      (l) => liveSessionOf(l.startedAt, l.endedAt) === session.id,
+    ),
+  }))
+  const lives =
+    bySession.find((s) => s.id === search.session)?.lives ?? allLives
   const totals = summarizeLiveSales(lives)
   const withSales = lives.filter((l) => l.tiktokCents > 0)
   const emptyCount = lives.length - withSales.length
@@ -153,7 +168,12 @@ function TikTokLivePage() {
               to={search.to ?? resolveDateRange(search.range, {}).to}
               onChange={(preset, custom) =>
                 navigate({
-                  search: { range: preset, from: custom?.from, to: custom?.to },
+                  search: (prev) => ({
+                    ...prev,
+                    range: preset,
+                    from: custom?.from,
+                    to: custom?.to,
+                  }),
                 })
               }
             />
@@ -167,6 +187,48 @@ function TikTokLivePage() {
             ? `Last updated ${phTime(updatedAt, { dateStyle: 'medium', timeStyle: 'short' })}. Updates by itself every day.`
             : 'Nothing imported yet. Press Update now.')}
       </p>
+
+      <div
+        role="group"
+        aria-label="LIVE session"
+        className="mb-4 flex gap-2 overflow-x-auto pb-1"
+      >
+        {[
+          { id: undefined, label: 'All sessions', lives: allLives },
+          ...bySession,
+        ].map((tab) => {
+          const active = search.session === tab.id
+          const count = tab.lives.filter((l) => l.tiktokCents > 0).length
+          return (
+            <button
+              key={tab.label}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setOpenId(null)
+                navigate({
+                  search: (prev) => ({ ...prev, session: tab.id }),
+                  replace: true,
+                  resetScroll: false,
+                })
+              }}
+              className={`shrink-0 rounded-lg border px-4 py-2 text-left whitespace-nowrap ${
+                active
+                  ? 'border-neutral-900 bg-neutral-900 text-white'
+                  : 'border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50'
+              }`}
+            >
+              <span className="block text-sm font-medium">{tab.label}</span>
+              <span
+                className={`block text-xs ${active ? 'text-neutral-300' : 'text-neutral-500'}`}
+              >
+                {count} {count === 1 ? 'LIVE' : 'LIVEs'} ·{' '}
+                {formatCentsAsPHP(summarizeLiveSales(tab.lives).realCents)} real
+              </span>
+            </button>
+          )
+        })}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
@@ -214,12 +276,16 @@ function TikTokLivePage() {
             yet.
           </p>
         )}
-        <p>Returns are not deducted.</p>
+        <p>
+          Cancelled includes failed deliveries. Returns after delivery are not
+          deducted.
+        </p>
       </div>
 
       <div className="mt-6 mb-3 flex flex-wrap items-center gap-4 text-sm">
         <h2 className="mr-auto font-semibold text-neutral-900">
-          {withSales.length} LIVEs with sales
+          {withSales.length} {withSales.length === 1 ? 'LIVE' : 'LIVEs'} with
+          sales
         </h2>
         {emptyCount > 0 && (
           <label className="flex items-center gap-2 text-neutral-600">
@@ -246,7 +312,9 @@ function TikTokLivePage() {
       </div>
 
       {shown.length === 0 ? (
-        <p className="text-sm text-neutral-400">No LIVEs in this range.</p>
+        <p className="text-sm text-neutral-400">
+          No LIVEs here for these dates.
+        </p>
       ) : (
         <div className={tableWrapperClassName}>
           <div className="overflow-x-auto">
