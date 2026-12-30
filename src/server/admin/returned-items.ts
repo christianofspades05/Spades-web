@@ -337,9 +337,11 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     }
 
     const parcels: ReturnedParcel[] = []
+    // A scanned order is listed on its scan day only (see below), not
+    // again on the day the platform completes its return.
     for (const [orderId, rows] of returnsByOrder) {
       const order = orders.get(orderId)
-      if (!order) continue
+      if (!order || scannedOrderIds.has(orderId)) continue
       const parts = buildBuyerReturnParts(
         rows,
         linesById,
@@ -369,9 +371,49 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
         dateKey: storeLocalDateKey(order.cancelled_at),
       })
     }
+    // Scanned marketplace buyer returns: every return row the platform
+    // hasn't rejected, whether or not it has completed the return yet
+    // (TikTok only completes one after the seller accepts the parcel).
+    const scanReturnsByOrder = new Map<string, BuyerReturnRowInput[]>()
+    for (const chunk of chunkArray(
+      scansInRange.map((sc) => sc.order_id),
+      200,
+    )) {
+      const { data: rows, error } = await admin
+        .from('returns')
+        .select(
+          'id, order_id, order_item_id, reason, quantity, refund_amount_cents, resolved_at, return_tracking_number, return_carrier',
+        )
+        .in('order_id', chunk)
+        .neq('status', 'rejected')
+      if (error) throw error
+      for (const r of rows) {
+        const list = scanReturnsByOrder.get(r.order_id) ?? []
+        list.push({ ...r, resolved_at: r.resolved_at ?? '' })
+        scanReturnsByOrder.set(r.order_id, list)
+      }
+    }
+
     for (const scan of scansInRange) {
       const order = orders.get(scan.order_id)
       if (!order) continue
+      const scanReturns = scanReturnsByOrder.get(order.id)
+      if (scanReturns && scanReturns.length > 0) {
+        const parts = buildBuyerReturnParts(
+          scanReturns.map((r) => ({ ...r, resolved_at: scan.scanned_at })),
+          linesById,
+          missingByLine,
+          itemChecksByKey.get(parcelKey('buyer_return', order.id)),
+        )
+        parcels.push({
+          ...base(order, 'buyer_return'),
+          ...parts,
+          scanned: true,
+          returnedAt: scan.scanned_at,
+          dateKey: storeLocalDateKey(scan.scanned_at),
+        })
+        continue
+      }
       parcels.push({
         ...base(order, 'rts'),
         ...buildRtsParts(
@@ -517,7 +559,7 @@ async function parcelLineIds(
     .from('returns')
     .select('order_item_id, quantity')
     .eq('order_id', orderId)
-    .in('status', ['refunded', 'received'])
+    .neq('status', 'rejected')
   if (error) throw error
   const byLine = new Map<string, number>()
   for (const r of data) {
@@ -712,10 +754,12 @@ function ilikeExact(value: string): string {
 }
 
 /**
- * Staff scan a returned parcel's tracking number. A parcel already on the
- * checklist is found (any day); a website (storefront / admin) order that
- * isn't is added to today's list — without cancelling the order.
- * Marketplace parcels appear once the platform marks them returned/failed.
+ * Staff scan a returned parcel's tracking number (the order's own, or a
+ * marketplace return's waybill). A parcel already on the checklist is found
+ * (any day). One that isn't is added to today's list: a website (storefront
+ * / admin) order — without cancelling it — or a TikTok Shop / Shopee buyer
+ * return the platform hasn't completed yet (TikTok completes one only after
+ * the seller accepts the parcel, so it would otherwise never be listed).
  */
 export const scanReturnedParcel = createServerFn({ method: 'POST' })
   .validator(scanReturnedParcelSchema)
@@ -734,58 +778,24 @@ export const scanReturnedParcel = createServerFn({ method: 'POST' })
         .limit(5),
       admin
         .from('returns')
-        .select('order_id, status, resolved_at')
+        .select('order_id')
         .ilike('return_tracking_number', pattern)
-        .limit(20),
+        .limit(1),
     ])
     if (shipmentsRes.error) throw shipmentsRes.error
     if (returnsRes.error) throw returnsRes.error
 
-    async function orderNumberOf(orderId: string): Promise<string> {
-      const { data: o, error } = await admin
-        .from('orders')
-        .select('order_number')
-        .eq('id', orderId)
-        .maybeSingle()
-      if (error) throw error
-      return o?.order_number ?? 'This order'
-    }
-
-    // The buyer's own return waybill (TikTok Shop).
-    if (returnsRes.data.length > 0) {
-      const orderId = returnsRes.data[0].order_id
-      const done = returnsRes.data
-        .filter(
-          (r) =>
-            r.order_id === orderId &&
-            (r.status === 'refunded' || r.status === 'received') &&
-            r.resolved_at,
-        )
-        .map((r) => r.resolved_at as string)
-        .sort()
-      const orderNumber = await orderNumberOf(orderId)
-      if (done.length === 0) {
-        return {
-          status: 'not_listed',
-          message: `${orderNumber}: the platform hasn't completed this return yet, so it's still under Incoming Returns.`,
-        }
-      }
-      return {
-        status: 'found',
-        parcelKey: parcelKey('buyer_return', orderId),
-        orderNumber,
-        dateKey: storeLocalDateKey(done[0]),
-      }
-    }
-
-    const orderId = shipmentsRes.data[0]?.order_id
+    // The buyer's own return waybill (TikTok Shop / Shopee) wins over the
+    // order's outbound tracking.
+    const orderId =
+      returnsRes.data[0]?.order_id ?? shipmentsRes.data[0]?.order_id
     if (!orderId) {
       return {
         status: 'not_listed',
         message: `No order has tracking number ${tracking}.`,
       }
     }
-    const [orderRes, scanRes, buyerReturnRes] = await Promise.all([
+    const [orderRes, scanRes, orderReturnsRes] = await Promise.all([
       admin.from('orders').select(ORDER_COLUMNS).eq('id', orderId).single(),
       admin
         .from('returned_parcel_scans')
@@ -794,27 +804,27 @@ export const scanReturnedParcel = createServerFn({ method: 'POST' })
         .maybeSingle(),
       admin
         .from('returns')
-        .select('resolved_at')
+        .select('status, resolved_at')
         .eq('order_id', orderId)
-        .in('status', ['refunded', 'received'])
-        .not('resolved_at', 'is', null)
-        .order('resolved_at', { ascending: true })
-        .limit(1),
+        .neq('status', 'rejected'),
     ])
     if (orderRes.error) throw orderRes.error
     if (scanRes.error) throw scanRes.error
-    if (buyerReturnRes.error) throw buyerReturnRes.error
+    if (orderReturnsRes.error) throw orderReturnsRes.error
     const order = orderRes.data as OrderRow
+    const orderReturns = orderReturnsRes.data
+    const kind: ReturnedParcelKind =
+      orderReturns.length > 0 ? 'buyer_return' : 'rts'
 
     if (scanRes.data) {
       return {
         status: 'found',
-        parcelKey: parcelKey('rts', order.id),
+        parcelKey: parcelKey(kind, order.id),
         orderNumber: order.order_number,
         dateKey: storeLocalDateKey(scanRes.data.scanned_at),
       }
     }
-    if (isRtsOrder(order) && order.cancelled_at) {
+    if (kind === 'rts' && isRtsOrder(order) && order.cancelled_at) {
       return {
         status: 'found',
         parcelKey: parcelKey('rts', order.id),
@@ -822,20 +832,33 @@ export const scanReturnedParcel = createServerFn({ method: 'POST' })
         dateKey: storeLocalDateKey(order.cancelled_at),
       }
     }
-    const resolvedAt = buyerReturnRes.data[0]?.resolved_at
-    if (resolvedAt) {
+    const completedAt = orderReturns
+      .filter(
+        (r) =>
+          (r.status === 'refunded' || r.status === 'received') && r.resolved_at,
+      )
+      .map((r) => r.resolved_at as string)
+      .sort()[0]
+    if (completedAt) {
       return {
         status: 'found',
         parcelKey: parcelKey('buyer_return', order.id),
         orderNumber: order.order_number,
-        dateKey: storeLocalDateKey(resolvedAt),
+        dateKey: storeLocalDateKey(completedAt),
       }
     }
-    if (order.source !== 'storefront' && order.source !== 'admin') {
+    // Not listed yet: a website order, or a marketplace return the platform
+    // hasn't completed (TikTok waits for the seller to accept the parcel)
+    // — either way it's physically here now, so it goes on today's list.
+    if (
+      kind === 'rts' &&
+      order.source !== 'storefront' &&
+      order.source !== 'admin'
+    ) {
       const channel = order.source === 'shopee' ? 'Shopee' : 'TikTok Shop'
       return {
         status: 'not_listed',
-        message: `${order.order_number} is a ${channel} order that ${channel} hasn't marked as returned or failed yet. It shows up here once it does.`,
+        message: `${order.order_number} is a ${channel} order with no return or failed delivery on ${channel} yet. It shows up here once ${channel} marks it.`,
       }
     }
 
@@ -851,10 +874,11 @@ export const scanReturnedParcel = createServerFn({ method: 'POST' })
     await logStaffActivity(staff, 'returned_parcel.scan', 'order', order.id, {
       order_number: order.order_number,
       tracking_number: tracking,
+      kind,
     })
     return {
       status: 'added',
-      parcelKey: parcelKey('rts', order.id),
+      parcelKey: parcelKey(kind, order.id),
       orderNumber: order.order_number,
       dateKey: storeLocalDateKey(scan?.scanned_at ?? new Date().toISOString()),
     }

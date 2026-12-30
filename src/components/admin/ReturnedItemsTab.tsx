@@ -307,8 +307,10 @@ export function ReturnedItemsTab({
           </button>
         </div>
         <p className="mt-1 text-[11px] text-neutral-500">
-          Finds the parcel on any day. An Online Store order not listed yet is
-          added to today's list (the order itself isn't cancelled).
+          Finds the parcel on any day. One not listed yet goes on today's list:
+          an Online Store order (the order isn't cancelled), or a TikTok/Shopee
+          return the platform hasn't completed yet. Still accept the parcel in
+          Seller Center.
         </p>
         {scanMessage && (
           <p
@@ -904,18 +906,20 @@ function ParcelRow({
           </span>
           <span
             className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              parcel.scanned
+              parcel.scanned && parcel.kind === 'rts'
                 ? 'bg-sky-50 text-sky-700'
                 : parcel.kind === 'rts'
                   ? 'bg-orange-50 text-orange-700'
                   : 'bg-purple-50 text-purple-700'
             }`}
           >
-            {parcel.scanned
-              ? 'Scanned in'
-              : parcel.kind === 'rts'
-                ? 'Failed delivery'
-                : 'Buyer return'}
+            {parcel.kind === 'buyer_return'
+              ? parcel.scanned
+                ? 'Buyer return · scanned'
+                : 'Buyer return'
+              : parcel.scanned
+                ? 'Scanned in'
+                : 'Failed delivery'}
           </span>
           {!noParcel && matched.length > 0 && !legacy && (
             <span
