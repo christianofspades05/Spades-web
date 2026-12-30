@@ -926,9 +926,7 @@ function CancellationHighlightsCard({
       outOfStockCents: 0,
     },
   )
-  // TikTok/Shopee cancellations are recorded as "Cancelled on Marketplace",
-  // so they almost never carry these two reasons — only list channels that
-  // actually have some, rather than a row of zeros.
+  // Only list channels that actually have some, rather than a row of zeros.
   const channelsWithAny = highlights.channels.filter(
     (c) => c.failedDelivery > 0 || c.outOfStock > 0,
   )
@@ -940,7 +938,9 @@ function CancellationHighlightsCard({
             Failed Delivery &amp; Out of Stock
           </h2>
           <p className="text-xs text-neutral-500">
-            Cancelled orders by reason, per channel, for the date range above
+            Parcels that came back undelivered (website, TikTok &ldquo;Package
+            delivery failed&rdquo;, Shopee cancelled after shipping) and
+            out-of-stock cancellations, for the date range above
           </p>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">

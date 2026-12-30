@@ -14,6 +14,8 @@ import {
 } from '#/lib/utils/date-range'
 import type { ReportTimezone } from '#/lib/utils/date-range'
 import { chunkArray, fetchAllRows } from '#/lib/utils/paginate'
+import { isRtsOrder, isShopeeShippedCancel } from '#/lib/admin/returned-items'
+import { shippedBeforeCancelIds } from '#/server/admin/returned-items'
 import { createTtlCache } from '#/lib/utils/cache'
 import { getMetaCampaignSpendCents } from '#/server/integrations/windsor/client'
 import { STOREFRONT_BRANDS } from '#/lib/validation/admin/storefront-sections'
@@ -4408,8 +4410,11 @@ export const getInventoryValueReport = createServerFn({ method: 'GET' })
 // ============================================================================
 // Cancellation highlights — the admin Home's compact version of the
 // Cancelled & Returns page's "Cancellation Reasons by Channel" section:
-// Failed Delivery and Out of Stock counts per channel. Selects only two
-// narrow columns (no items/customer joins) so it stays cheap on Home.
+// Failed Delivery and Out of Stock counts per channel. Failed Delivery is
+// every parcel that came back undelivered: website orders cancelled as a
+// failed delivery or scanned back on Returned Items, TikTok's "Package
+// delivery failed", and Shopee orders cancelled after shipping. Narrow
+// columns only (no items/customer joins) so it stays cheap on Home.
 // ============================================================================
 
 export interface CancellationHighlightsResult {
@@ -4445,7 +4450,9 @@ export const getCancellationHighlights = createServerFn({ method: 'GET' })
     const rows = await fetchAllRows((offset) => {
       let query = admin
         .from('orders')
-        .select('source, cancellation_reason, total_cents')
+        .select(
+          'id, source, cancellation_reason, cancellation_detail, cancelled_at, total_cents',
+        )
         .eq('status', 'cancelled')
         .gte('cancelled_at', start)
         .lte('cancelled_at', end)
@@ -4454,6 +4461,63 @@ export const getCancellationHighlights = createServerFn({ method: 'GET' })
       if (data.channel) query = query.eq('source', data.channel)
       return query
     })
+    // Shopee gives no reason when it cancels; one cancelled after the
+    // parcel shipped is a failed delivery coming back.
+    const shopeeShipped = await shippedBeforeCancelIds(
+      admin,
+      rows.filter((r) => isShopeeShippedCancel(r, true)),
+    )
+
+    // Website parcels staff scanned back on Returned Items are failed
+    // deliveries too, though the order itself is left open (scanning
+    // doesn't cancel it). Counted on the scan day; skipped when the order
+    // was cancelled as a failed delivery (already counted above, or on its
+    // own cancel day) or is a buyer return.
+    const scans =
+      !data.channel || data.channel === 'storefront' || data.channel === 'admin'
+        ? await fetchAllRows((offset) =>
+            admin
+              .from('returned_parcel_scans')
+              .select('order_id')
+              .gte('scanned_at', start)
+              .lte('scanned_at', end)
+              .range(offset, offset + 999),
+          )
+        : []
+    const scannedOrders: { source: OrderSource; total_cents: number }[] = []
+    for (const chunk of chunkArray(
+      scans.map((sc) => sc.order_id),
+      200,
+    )) {
+      let query = admin
+        .from('orders')
+        .select('id, source, status, cancellation_reason, total_cents')
+        .in('id', chunk)
+        .in('source', ['storefront', 'admin'])
+      if (data.brand) query = query.eq('brand', data.brand)
+      if (data.channel) query = query.eq('source', data.channel)
+      const [{ data: orders, error }, { data: returns, error: returnsError }] =
+        await Promise.all([
+          query,
+          admin
+            .from('returns')
+            .select('order_id')
+            .in('order_id', chunk)
+            .neq('status', 'rejected'),
+        ])
+      if (error) throw error
+      if (returnsError) throw returnsError
+      const buyerReturns = new Set(returns.map((r) => r.order_id))
+      for (const o of orders) {
+        if (buyerReturns.has(o.id)) continue
+        if (
+          o.status === 'cancelled' &&
+          o.cancellation_reason === 'failed_delivery'
+        )
+          continue
+        scannedOrders.push(o)
+      }
+    }
 
     const sources: OrderSource[] = data.channel
       ? [data.channel]
@@ -4475,13 +4539,24 @@ export const getCancellationHighlights = createServerFn({ method: 'GET' })
       const entry = byChannel.get(row.source)
       if (!entry) continue
       entry.totalCancelled += 1
-      if (row.cancellation_reason === 'failed_delivery') {
+      if (
+        isRtsOrder({ ...row, status: 'cancelled' }, shopeeShipped.has(row.id))
+      ) {
         entry.failedDelivery += 1
         entry.failedDeliveryCents += row.total_cents
       } else if (row.cancellation_reason === 'out_of_stock') {
         entry.outOfStock += 1
         entry.outOfStockCents += row.total_cents
       }
+    }
+    for (const o of scannedOrders) {
+      // Admin (manual) orders sit with the Online Store on Home.
+      const entry =
+        byChannel.get(o.source) ??
+        (o.source === 'admin' ? byChannel.get('storefront') : undefined)
+      if (!entry) continue
+      entry.failedDelivery += 1
+      entry.failedDeliveryCents += o.total_cents
     }
     return { channels: Array.from(byChannel.values()) }
   })

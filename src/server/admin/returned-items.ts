@@ -80,7 +80,7 @@ const ORDER_COLUMNS =
  * Which of these cancelled orders had shipped before they were cancelled
  * (chunked — see lib/utils/paginate on large .in() lists).
  */
-async function shippedBeforeCancelIds(
+export async function shippedBeforeCancelIds(
   admin: ReturnType<typeof getSupabaseAdminClient>,
   candidates: Pick<OrderRow, 'id' | 'cancelled_at'>[],
 ): Promise<Set<string>> {
