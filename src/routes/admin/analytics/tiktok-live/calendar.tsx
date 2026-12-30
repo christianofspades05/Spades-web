@@ -23,8 +23,10 @@ export const Route = createFileRoute('/admin/analytics/tiktok-live/calendar')({
       .optional()
       .catch(undefined),
     seller: z.string().uuid().optional().catch(undefined),
+    // Left out = the half of the month we're in.
+    cutoff: z.enum(['first', 'second', 'month']).optional().catch(undefined),
   }),
-  // Not `seller`: that filters what is already loaded.
+  // Not `seller` or `cutoff`: those filter what is already loaded.
   loaderDeps: ({ search: { month } }) => ({ month }),
   loader: ({ deps }) => getLivePayCalendar({ data: deps }),
   component: LivePayCalendarPage,
@@ -37,7 +39,8 @@ const shortPay = (cents: number) => formatCentsAsPHP(cents).replace(/\.00$/, '')
 
 function LivePayCalendarPage() {
   const { slots: allSlots, sellers, month, today } = Route.useLoaderData()
-  const { seller } = Route.useSearch()
+  const search = Route.useSearch()
+  const { seller } = search
   const navigate = Route.useNavigate()
   const [picked, setPicked] = useState<string | null>(null)
 
@@ -47,23 +50,37 @@ function LivePayCalendarPage() {
   )
   const byDate = new Map<string, Slot[]>()
   for (const s of slots) byDate.set(s.date, [...(byDate.get(s.date) ?? []), s])
-  const selected = picked?.startsWith(month)
-    ? picked
-    : today.startsWith(month)
-      ? today
-      : null
-
   const { start, end } = monthRange(month)
   // LIVEs with no seller yet aren't anyone's pay.
   const payable = slots.filter((s) => s.sellerId)
-  const totals = [
-    { label: '1 – 15', from: start, to: `${month}-15` },
-    { label: `16 – ${end.slice(8)}`, from: `${month}-16`, to: end },
-    { label: 'Whole month', from: start, to: end },
-  ].map(({ label, from, to }) => ({
-    label,
-    ...sumPay(payable.filter((s) => s.date >= from && s.date <= to)),
+  const monthName = formatMonth(month).slice(0, 3)
+  const cutoffs = [
+    {
+      id: 'first' as const,
+      label: `${monthName} 1 – 15`,
+      from: start,
+      to: `${month}-15`,
+    },
+    {
+      id: 'second' as const,
+      label: `${monthName} 16 – ${end.slice(8)}`,
+      from: `${month}-16`,
+      to: end,
+    },
+    { id: 'month' as const, label: 'Whole month', from: start, to: end },
+  ].map((c) => ({
+    ...c,
+    ...sumPay(payable.filter((s) => s.date >= c.from && s.date <= c.to)),
   }))
+  const cutoffId =
+    search.cutoff ?? (Number(today.slice(8)) <= 15 ? 'first' : 'second')
+  const cutoff = cutoffs.find((c) => c.id === cutoffId)!
+  const inCutoff = (date: string) => date >= cutoff.from && date <= cutoff.to
+  // Only the weeks of the cutoff; days outside it are blank.
+  const weeks = monthWeeks(month)
+    .map((week) => week.map((d) => (d && inCutoff(d) ? d : null)))
+    .filter((week) => week.some(Boolean))
+  const selected = [picked, today].find((d) => d && inCutoff(d)) ?? null
 
   const details = (list: Slot[]) =>
     list.map((s) => (
@@ -154,16 +171,43 @@ function LivePayCalendarPage() {
         </select>
       </div>
 
-      <div className="mb-4 grid grid-cols-3 gap-2 md:gap-4">
-        {totals.map((t) => (
-          <Card key={t.label} className="p-3 md:p-4">
-            <p className="text-xs text-neutral-500">{t.label}</p>
-            <p className="text-sm font-semibold text-neutral-900 md:text-lg">
-              {shortPay(t.payCents)}
-            </p>
-            <p className="text-xs text-neutral-500">{t.hours} hours</p>
-          </Card>
-        ))}
+      <div
+        role="group"
+        aria-label="Cutoff"
+        className="mb-4 grid grid-cols-3 gap-2 md:gap-4"
+      >
+        {cutoffs.map((c) => {
+          const active = c.id === cutoffId
+          return (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() =>
+                navigate({
+                  search: (s) => ({ ...s, cutoff: c.id }),
+                  replace: true,
+                  resetScroll: false,
+                })
+              }
+              className={`rounded-xl border p-3 text-left shadow-sm md:p-4 ${
+                active
+                  ? 'border-neutral-900 bg-neutral-900 text-white'
+                  : 'border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50'
+              }`}
+            >
+              <span className="block text-xs font-medium">{c.label}</span>
+              <span className="block text-sm font-semibold md:text-lg">
+                {shortPay(c.payCents)}
+              </span>
+              <span
+                className={`block text-xs ${active ? 'text-neutral-300' : 'text-neutral-500'}`}
+              >
+                {c.hours} hours
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
@@ -177,7 +221,7 @@ function LivePayCalendarPage() {
             </div>
           ))}
         </div>
-        {monthWeeks(month).map((week, i) => (
+        {weeks.map((week, i) => (
           <div key={i} className="grid grid-cols-7 border-t border-neutral-200">
             {week.map((date, j) => {
               const edge = j > 0 ? 'border-l border-neutral-200' : ''
