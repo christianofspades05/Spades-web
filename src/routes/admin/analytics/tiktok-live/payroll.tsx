@@ -15,13 +15,9 @@ import type { LivePayrollData } from '#/server/admin/live-payroll'
 import type { LiveSeller } from '#/server/admin/live-slots'
 import { LIVE_SESSIONS } from '#/lib/analytics/live-sessions'
 import { sumPay } from '#/lib/live-pay/compute'
-import type { SlotFlag } from '#/lib/live-pay/compute'
+import { FLAG_TEXT, lateText, liveTimeText } from '#/lib/live-pay/format'
 import { nextPeriod, previousPeriod } from '#/lib/payroll/compute'
-import {
-  formatManilaDate,
-  formatManilaTime,
-  formatPeriod,
-} from '#/lib/payroll/format'
+import { formatManilaDate, formatPeriod } from '#/lib/payroll/format'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { Card } from '#/components/admin/Card'
@@ -59,12 +55,6 @@ export const Route = createFileRoute('/admin/analytics/tiktok-live/payroll')({
 
 type Slot = LivePayrollData['slots'][number]
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
-
-const FLAG_TEXT: Record<SlotFlag, string> = {
-  short: 'Under 30 minutes, not paid',
-  ended_early: 'Ended early, check the hours',
-  no_sales_data: 'Too old to know the real sales',
-}
 
 function LivePayrollPage() {
   const { slots, sellers, period, today, usualSellers } = Route.useLoaderData()
@@ -465,16 +455,16 @@ function SlotTable({
                   <span className="block text-xs text-neutral-500">
                     {[
                       slot.session === 'custom' && 'Custom hours',
-                      `LIVE ${formatManilaTime(slot.startedAt)} – ${slot.endedAt ? formatManilaTime(slot.endedAt) : 'now'}`,
+                      `LIVE ${liveTimeText(slot)}`,
                       slot.liveIds.length > 1 &&
                         `${slot.liveIds.length} LIVEs joined`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
-                  {slot.lateMinutes > 10 && (
+                  {lateText(slot) && (
                     <span className="block text-xs text-red-600">
-                      {slot.lateMinutes} minutes late
+                      {lateText(slot)}
                     </span>
                   )}
                   {slot.flags.map((f) => (

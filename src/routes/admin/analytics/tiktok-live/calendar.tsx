@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { getLivePayCalendar } from '#/server/admin/live-payroll'
 import type { LivePayCalendar } from '#/server/admin/live-payroll'
 import { sumPay } from '#/lib/live-pay/compute'
+import { FLAG_TEXT, lateText, liveTimeText } from '#/lib/live-pay/format'
 import { monthRange, monthWeeks, shiftMonth } from '#/lib/payroll/calendar'
 import { WEEKDAYS, formatManilaDate, formatMonth } from '#/lib/payroll/format'
 import { formatCentsAsPHP } from '#/lib/utils/money'
@@ -80,8 +81,20 @@ function LivePayCalendarPage() {
           {s.sellerId ? nameOf.get(s.sellerId) : 'No seller'}
         </p>
         <p className="text-neutral-600">{s.label}</p>
-        <p>
-          {shortPay(s.payCents)}
+        <p className="text-neutral-600">LIVE {liveTimeText(s)}</p>
+        <p className="text-neutral-600">
+          Real sales {formatCentsAsPHP(s.realCents)}
+        </p>
+        {lateText(s) && (
+          <p className="font-medium text-red-600">{lateText(s)}</p>
+        )}
+        {s.flags.map((f) => (
+          <p key={f} className="text-amber-700">
+            {FLAG_TEXT[f]}
+          </p>
+        ))}
+        <p className="font-medium">
+          {s.hours}h · {shortPay(s.payCents)}
           {s.bonusCents > 0 && ` (${shortPay(s.bonusCents)} bonus)`}
         </p>
       </div>
