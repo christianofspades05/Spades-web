@@ -29,8 +29,24 @@ export interface UnboxingTarget {
   trackingNumber: string | null
 }
 
-export type UnboxingStatus =
-  'idle' | 'starting' | 'recording' | 'uploading' | 'saved' | 'error'
+/** The recording itself; uploads are tracked separately so a finishing
+ *  upload never changes the state of the next parcel's recording. */
+export type UnboxingStatus = 'idle' | 'starting' | 'recording' | 'error'
+
+export interface UnboxingUpload {
+  id: number
+  orderNumber: string
+  status: 'uploading' | 'saved' | 'error'
+  error: string | null
+}
+
+interface UploadJob {
+  blob: Blob
+  mime: 'video/webm' | 'video/mp4'
+  target: UnboxingTarget
+  startedAt: Date
+  seconds: number
+}
 
 const FPS = 15
 const BITRATE = 1_000_000
@@ -151,13 +167,9 @@ export function useUnboxingRecorder({
   const tickTimer = useRef<number | null>(null)
   const startedAt = useRef<Date | null>(null)
   const targetRef = useRef<UnboxingTarget | null>(null)
-  const mimeRef = useRef<'video/webm' | 'video/mp4'>('video/webm')
-  const pendingUpload = useRef<{
-    blob: Blob
-    target: UnboxingTarget
-    startedAt: Date
-    seconds: number
-  } | null>(null)
+  const [uploads, setUploads] = useState<UnboxingUpload[]>([])
+  const jobs = useRef(new Map<number, UploadJob>())
+  const nextUploadId = useRef(1)
   const stopWaiters = useRef<(() => void)[]>([])
   const onSavedRef = useRef(onSaved)
   onSavedRef.current = onSaved
@@ -172,46 +184,82 @@ export function useUnboxingRecorder({
     if (videoRef.current) videoRef.current.srcObject = null
   }, [])
 
-  const upload = useCallback(async () => {
-    const job = pendingUpload.current
-    if (!job) return
-    setStatus('uploading')
-    setError(null)
-    try {
-      const { path, token } = await createReturnedParcelVideoUpload({
-        data: {
-          orderId: job.target.orderId,
-          kind: job.target.kind,
-          mimeType: mimeRef.current,
-        },
-      })
-      const { error: uploadError } = await getSupabaseBrowserClient()
-        .storage.from(RETURNED_PARCEL_VIDEO_BUCKET)
-        .uploadToSignedUrl(path, token, job.blob, {
-          contentType: mimeRef.current,
+  const setUpload = useCallback(
+    (id: number, patch: Partial<UnboxingUpload>) =>
+      setUploads((prev) =>
+        prev.map((u) => (u.id === id ? { ...u, ...patch } : u)),
+      ),
+    [],
+  )
+
+  const upload = useCallback(
+    async (id: number) => {
+      const job = jobs.current.get(id)
+      if (!job) return
+      setUpload(id, { status: 'uploading', error: null })
+      try {
+        const { path, token } = await createReturnedParcelVideoUpload({
+          data: {
+            orderId: job.target.orderId,
+            kind: job.target.kind,
+            mimeType: job.mime,
+          },
         })
-      if (uploadError) throw uploadError
-      const video = await saveReturnedParcelVideo({
-        data: {
-          orderId: job.target.orderId,
-          kind: job.target.kind,
-          path,
-          mimeType: mimeRef.current,
-          sizeBytes: job.blob.size,
-          durationSeconds: job.seconds,
-          startedAt: job.startedAt.toISOString(),
-          trackingNumber: job.target.trackingNumber,
+        const { error: uploadError } = await getSupabaseBrowserClient()
+          .storage.from(RETURNED_PARCEL_VIDEO_BUCKET)
+          .uploadToSignedUrl(path, token, job.blob, { contentType: job.mime })
+        if (uploadError) throw uploadError
+        const video = await saveReturnedParcelVideo({
+          data: {
+            orderId: job.target.orderId,
+            kind: job.target.kind,
+            path,
+            mimeType: job.mime,
+            sizeBytes: job.blob.size,
+            durationSeconds: job.seconds,
+            startedAt: job.startedAt.toISOString(),
+            trackingNumber: job.target.trackingNumber,
+          },
+        })
+        jobs.current.delete(id)
+        onSavedRef.current(job.target.key, video)
+        setUpload(id, { status: 'saved' })
+        // A saved line clears itself after a few seconds.
+        window.setTimeout(
+          () => setUploads((prev) => prev.filter((u) => u.id !== id)),
+          6000,
+        )
+      } catch (err) {
+        setUpload(id, {
+          status: 'error',
+          error: `Not saved: ${err instanceof Error ? err.message : String(err)}`,
+        })
+      }
+    },
+    [setUpload],
+  )
+
+  const queueUpload = useCallback(
+    (job: UploadJob) => {
+      const id = nextUploadId.current++
+      jobs.current.set(id, job)
+      setUploads((prev) => [
+        ...prev,
+        {
+          id,
+          orderNumber: job.target.orderNumber,
+          status: 'uploading',
+          error: null,
         },
-      })
-      if (pendingUpload.current === job) pendingUpload.current = null
-      onSavedRef.current(job.target.key, video)
-      setStatus('saved')
-    } catch (err) {
-      setError(
-        `Video not saved: ${err instanceof Error ? err.message : String(err)}. Press Retry upload.`,
-      )
-      setStatus('error')
-    }
+      ])
+      void upload(id)
+    },
+    [upload],
+  )
+
+  const dismissUpload = useCallback((id: number) => {
+    jobs.current.delete(id)
+    setUploads((prev) => prev.filter((u) => u.id !== id))
   }, [])
 
   /** Stops recording (if any) and uploads. Resolves once recording ended. */
@@ -272,7 +320,6 @@ export function useUnboxingRecorder({
         )
 
         const mime = pickMimeType()
-        mimeRef.current = mime.file
         const recorder = new MediaRecorder(canvas.captureStream(FPS), {
           ...(mime.recorder ? { mimeType: mime.recorder } : {}),
           videoBitsPerSecond: BITRATE,
@@ -291,20 +338,18 @@ export function useUnboxingRecorder({
           const waiters = stopWaiters.current
           stopWaiters.current = []
           waiters.forEach((w) => w())
-          if (blob.size === 0) {
-            setError(
-              'The recording was empty. Press Record video to try again.',
-            )
-            setStatus('error')
-            return
+          // Only this recording's state: a newer one may already be starting.
+          if (targetRef.current?.key === next.key) {
+            setStatus('idle')
           }
-          pendingUpload.current = {
+          if (blob.size === 0) return
+          queueUpload({
             blob,
+            mime: mime.file,
             target: next,
             startedAt: began,
             seconds,
-          }
-          void upload()
+          })
         }
         recorderRef.current = recorder
         startedAt.current = new Date()
@@ -323,7 +368,7 @@ export function useUnboxingRecorder({
         setStatus('error')
       }
     },
-    [canvasRef, releaseCamera, stop, upload],
+    [canvasRef, releaseCamera, stop, queueUpload],
   )
 
   /** Drop the clip without saving (e.g. scanned the wrong parcel). */
@@ -333,12 +378,14 @@ export function useUnboxingRecorder({
       recorder.onstop = () => {
         releaseCamera()
         recorderRef.current = null
+        const waiters = stopWaiters.current
+        stopWaiters.current = []
+        waiters.forEach((w) => w())
       }
       recorder.stop()
     } else {
       releaseCamera()
     }
-    pendingUpload.current = null
     chunksRef.current = []
     setStatus('idle')
     setTarget(null)
@@ -346,20 +393,11 @@ export function useUnboxingRecorder({
     setError(null)
   }, [releaseCamera])
 
+  /** Close a camera error. */
   const dismiss = useCallback(() => {
-    if (
-      status === 'recording' ||
-      status === 'starting' ||
-      status === 'uploading'
-    ) {
-      return
-    }
-    pendingUpload.current = null
-    setStatus('idle')
-    setTarget(null)
-    targetRef.current = null
+    setStatus((prev) => (prev === 'error' ? 'idle' : prev))
     setError(null)
-  }, [status])
+  }, [])
 
   // Leaving the page: never keep the webcam on.
   useEffect(
@@ -379,12 +417,13 @@ export function useUnboxingRecorder({
     target,
     elapsed,
     error,
-    hasPendingUpload: () => pendingUpload.current !== null,
+    uploads,
     start,
     stop,
     discard,
     dismiss,
     retryUpload: upload,
+    dismissUpload,
   }
 }
 
@@ -396,7 +435,7 @@ export function formatDuration(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-/** Floating panel: live preview while recording, then upload status. */
+/** Floating panel: live preview while recording, plus each upload. */
 export function UnboxingPanel({
   recorder,
   canvasRef,
@@ -404,12 +443,12 @@ export function UnboxingPanel({
   recorder: UnboxingRecorder
   canvasRef: RefObject<HTMLCanvasElement | null>
 }) {
-  const { status, target, elapsed, error } = recorder
+  const { status, target, elapsed, error, uploads } = recorder
   const live = status === 'starting' || status === 'recording'
   return (
     <div
       className={`fixed right-4 bottom-4 z-40 w-80 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl ${
-        status === 'idle' ? 'hidden' : ''
+        status === 'idle' && uploads.length === 0 ? 'hidden' : ''
       }`}
       role="region"
       aria-label="Unboxing video"
@@ -418,75 +457,105 @@ export function UnboxingPanel({
         ref={canvasRef}
         className={`block aspect-video w-full bg-black ${live ? '' : 'hidden'}`}
       />
-      <div className="space-y-2 p-3 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate font-semibold text-neutral-900">
+      {status !== 'idle' && (
+        <div className="space-y-2 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate font-semibold text-neutral-900">
+              {status === 'recording' && (
+                <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-red-500" />
+              )}
+              {status === 'starting'
+                ? 'Opening webcam…'
+                : status === 'recording'
+                  ? `Recording ${target?.orderNumber ?? ''}`
+                  : 'Unboxing video'}
+            </p>
             {status === 'recording' && (
-              <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-red-500" />
+              <span className="font-mono text-xs text-neutral-600 tabular-nums">
+                {formatDuration(elapsed)} /{' '}
+                {formatDuration(RETURNED_PARCEL_VIDEO_MAX_SECONDS)}
+              </span>
             )}
-            {status === 'starting'
-              ? 'Opening webcam…'
-              : status === 'recording'
-                ? `Recording ${target?.orderNumber ?? ''}`
-                : status === 'uploading'
-                  ? `Saving video for ${target?.orderNumber ?? ''}…`
-                  : status === 'saved'
-                    ? `Video saved for ${target?.orderNumber ?? ''}`
-                    : 'Unboxing video'}
-          </p>
+          </div>
           {status === 'recording' && (
-            <span className="font-mono text-xs text-neutral-600 tabular-nums">
-              {formatDuration(elapsed)} /{' '}
-              {formatDuration(RETURNED_PARCEL_VIDEO_MAX_SECONDS)}
-            </span>
+            <p className="text-xs text-neutral-500">
+              Unpack the parcel in front of the webcam. Stops by itself once
+              every item is checked.
+            </p>
           )}
-        </div>
-        {status === 'recording' && (
-          <p className="text-xs text-neutral-500">
-            Unpack the parcel in front of the webcam. Stops by itself once every
-            item is checked.
-          </p>
-        )}
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        <div className="flex flex-wrap gap-2">
-          {status === 'recording' && (
-            <>
+          {error && <p className="text-xs text-red-600">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            {status === 'recording' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void recorder.stop()}
+                  className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-neutral-700"
+                >
+                  Stop and save
+                </button>
+                <button
+                  type="button"
+                  onClick={recorder.discard}
+                  className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+                >
+                  Discard
+                </button>
+              </>
+            )}
+            {status === 'error' && (
               <button
                 type="button"
-                onClick={() => void recorder.stop()}
-                className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-neutral-700"
-              >
-                Stop and save
-              </button>
-              <button
-                type="button"
-                onClick={recorder.discard}
+                onClick={recorder.dismiss}
                 className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
               >
-                Discard
+                Close
               </button>
-            </>
-          )}
-          {status === 'error' && recorder.hasPendingUpload() && (
-            <button
-              type="button"
-              onClick={() => void recorder.retryUpload()}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              Retry upload
-            </button>
-          )}
-          {(status === 'saved' || status === 'error') && (
-            <button
-              type="button"
-              onClick={recorder.dismiss}
-              className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
-            >
-              Close
-            </button>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
+      {uploads.length > 0 && (
+        <ul className="divide-y divide-neutral-100 border-t border-neutral-100 text-xs">
+          {uploads.map((u) => (
+            <li key={u.id} className="flex items-center gap-2 px-3 py-2">
+              <span
+                className={`min-w-0 flex-1 truncate ${
+                  u.status === 'error'
+                    ? 'text-red-600'
+                    : u.status === 'saved'
+                      ? 'text-emerald-700'
+                      : 'text-neutral-600'
+                }`}
+              >
+                {u.status === 'uploading'
+                  ? `Saving video for ${u.orderNumber}…`
+                  : u.status === 'saved'
+                    ? `Video saved for ${u.orderNumber}`
+                    : `${u.orderNumber}: ${u.error ?? 'Not saved'}`}
+              </span>
+              {u.status === 'error' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void recorder.retryUpload(u.id)}
+                    className="font-semibold text-neutral-900 underline"
+                  >
+                    Retry
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => recorder.dismissUpload(u.id)}
+                    className="text-neutral-500 underline"
+                  >
+                    Drop
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

@@ -48,7 +48,7 @@ vi.mock('./UnboxingRecorder', async () => {
         ...state,
         elapsed: 0,
         error: null,
-        hasPendingUpload: () => false,
+        uploads: [],
         start: (target: { key: string }) => {
           recorderStart(target)
           setState({ status: 'recording', target })

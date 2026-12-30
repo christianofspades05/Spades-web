@@ -341,67 +341,6 @@ export function ReturnedItemsTab({
         list to follow up with the courier or platform.
       </p>
 
-      <form
-        className="mb-4 rounded-lg border border-neutral-200 bg-white p-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void submitScan()
-        }}
-      >
-        <label
-          htmlFor="returned-scan"
-          className="text-xs font-medium text-neutral-700"
-        >
-          Scan a returned parcel's tracking number
-        </label>
-        <div className="mt-1.5 flex gap-2">
-          <input
-            id="returned-scan"
-            ref={scanInput}
-            value={scanValue}
-            onChange={(e) => setScanValue(e.target.value)}
-            placeholder="e.g. JT0029371439390"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            enterKeyHint="go"
-            className={`${inputClassName} h-11 min-w-0 flex-1 font-mono`}
-          />
-          <button
-            type="submit"
-            disabled={scanning || !scanValue.trim() || !checksAvailable}
-            className="h-11 shrink-0 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {scanning ? 'Finding…' : 'Find'}
-          </button>
-        </div>
-        <p className="mt-1 text-[11px] text-neutral-500">
-          Finds the parcel on any day. One not listed yet goes on today's list:
-          an Online Store order (the order isn't cancelled), or a TikTok/Shopee
-          return the platform hasn't completed yet. Still accept the parcel in
-          Seller Center.
-        </p>
-        {scanMessage && (
-          <p
-            role="status"
-            className={`mt-1.5 text-sm ${
-              scanMessage.tone === 'ok' ? 'text-emerald-700' : 'text-amber-700'
-            }`}
-          >
-            {scanMessage.text}
-          </p>
-        )}
-        <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
-          <input
-            type="checkbox"
-            checked={videoOn}
-            onChange={(e) => setVideoOn(e.target.checked)}
-            className="h-4 w-4 rounded border-neutral-300"
-          />
-          Record unboxing video when I scan (this PC's webcam)
-        </label>
-      </form>
-
       <UnboxingPanel recorder={recorder} canvasRef={canvasRef} />
 
       {!checksAvailable && (
@@ -667,6 +606,67 @@ export function ReturnedItemsTab({
           ))}
         </div>
       )}
+
+      <form
+        className="mt-3 rounded-lg border border-neutral-200 bg-white p-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submitScan()
+        }}
+      >
+        <label
+          htmlFor="returned-scan"
+          className="text-xs font-medium text-neutral-700"
+        >
+          Scan a returned parcel's tracking number
+        </label>
+        <div className="mt-1.5 flex gap-2">
+          <input
+            id="returned-scan"
+            ref={scanInput}
+            value={scanValue}
+            onChange={(e) => setScanValue(e.target.value)}
+            placeholder="e.g. JT0029371439390"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            enterKeyHint="go"
+            className={`${inputClassName} h-11 min-w-0 flex-1 font-mono`}
+          />
+          <button
+            type="submit"
+            disabled={scanning || !scanValue.trim() || !checksAvailable}
+            className="h-11 shrink-0 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {scanning ? 'Finding…' : 'Find'}
+          </button>
+        </div>
+        <p className="mt-1 text-[11px] text-neutral-500">
+          Finds the parcel on any day. One not listed yet goes on today's list:
+          an Online Store order (the order isn't cancelled), or a TikTok/Shopee
+          return the platform hasn't completed yet. Still accept the parcel in
+          Seller Center.
+        </p>
+        {scanMessage && (
+          <p
+            role="status"
+            className={`mt-1.5 text-sm ${
+              scanMessage.tone === 'ok' ? 'text-emerald-700' : 'text-amber-700'
+            }`}
+          >
+            {scanMessage.text}
+          </p>
+        )}
+        <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
+          <input
+            type="checkbox"
+            checked={videoOn}
+            onChange={(e) => setVideoOn(e.target.checked)}
+            className="h-4 w-4 rounded border-neutral-300"
+          />
+          Record unboxing video when I scan (this PC's webcam)
+        </label>
+      </form>
 
       {loading && (
         <p className="mt-6 text-sm text-neutral-400">Loading parcels…</p>
