@@ -41,10 +41,14 @@ export const MISSING_ITEMS_REPORTED_FILTERS = [
 export type MissingItemsReportedFilter =
   (typeof MISSING_ITEMS_REPORTED_FILTERS)[number]
 
+export const RETURN_ISSUE_FILTERS = ['all', 'missing', 'different'] as const
+export type ReturnIssueFilter = (typeof RETURN_ISSUE_FILTERS)[number]
+
 export const getMissingItemsAnalyticsSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   reported: z.enum(MISSING_ITEMS_REPORTED_FILTERS).default('all'),
+  issue: z.enum(RETURN_ISSUE_FILTERS).default('all'),
 })
 
 export type RecordMissingItemsInput = z.infer<typeof recordMissingItemsSchema>

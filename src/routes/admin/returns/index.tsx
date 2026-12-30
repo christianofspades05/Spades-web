@@ -5,6 +5,12 @@ import { PageHeader } from '#/components/admin/PageHeader'
 import { FilterDropdown } from '#/components/admin/FilterDropdown'
 import { IncomingReturnsTab } from '#/components/admin/IncomingReturnsTab'
 import { ReturnedItemsTab } from '#/components/admin/ReturnedItemsTab'
+import { MissingItemsTab } from '#/components/admin/MissingItemsTab'
+import { DATE_RANGE_PRESETS } from '#/lib/utils/date-range'
+import {
+  MISSING_ITEMS_REPORTED_FILTERS,
+  RETURN_ISSUE_FILTERS,
+} from '#/lib/validation/admin/missing-items'
 
 const CHANNEL_OPTIONS = [
   { value: 'storefront', label: 'Online Store' },
@@ -13,7 +19,7 @@ const CHANNEL_OPTIONS = [
   { value: 'lazada', label: 'Lazada' },
 ] as const
 
-const RETURNS_TABS = ['incoming', 'returned'] as const
+const RETURNS_TABS = ['incoming', 'returned', 'missing'] as const
 
 /**
  * Operations > Returns Management: the day-to-day returns work, split out
@@ -27,6 +33,15 @@ export const Route = createFileRoute('/admin/returns/')({
       .enum(['storefront', 'tiktok_shop', 'shopee', 'lazada'])
       .optional()
       .catch(undefined),
+    // Missing & Different tab
+    range: z.enum(DATE_RANGE_PRESETS).optional().catch(undefined),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    reported: z
+      .enum(MISSING_ITEMS_REPORTED_FILTERS)
+      .optional()
+      .catch(undefined),
+    issue: z.enum(RETURN_ISSUE_FILTERS).optional().catch(undefined),
   }),
   loader: async () => ({ incomingReturns: await getIncomingReturns() }),
   component: ReturnsManagementPage,
@@ -66,6 +81,7 @@ function ReturnsManagementPage() {
               badge: incomingCount || undefined,
             },
             { key: 'returned', label: 'Returned Items' },
+            { key: 'missing', label: 'Missing & Different' },
           ] as const
         ).map((tab) => (
           <button
@@ -92,6 +108,20 @@ function ReturnsManagementPage() {
 
       {search.tab === 'incoming' ? (
         <IncomingReturnsTab rows={incomingReturns} channel={search.channel} />
+      ) : search.tab === 'missing' ? (
+        <MissingItemsTab
+          channel={search.channel === 'lazada' ? undefined : search.channel}
+          search={{
+            range: search.range ?? 'last_30_days',
+            from: search.from,
+            to: search.to,
+            reported: search.reported ?? 'all',
+            issue: search.issue ?? 'all',
+          }}
+          onSearchChange={(patch) =>
+            navigate({ search: (prev) => ({ ...prev, ...patch }) })
+          }
+        />
       ) : (
         <ReturnedItemsTab
           channel={search.channel}

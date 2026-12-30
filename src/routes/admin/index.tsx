@@ -958,12 +958,12 @@ function CancellationHighlightsCard({
             View cancelled &amp; returns
           </Link>
           <Link
-            to="/admin/missing-items"
+            to="/admin/returns"
             search={{
+              tab: 'missing',
               range: search.range,
               from: search.from,
               to: search.to,
-              reported: 'all',
             }}
             className="text-xs font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
           >

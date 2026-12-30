@@ -26,7 +26,6 @@ import {
   Package,
   PackageSearch,
   PackageOpen,
-  PackageX,
   PartyPopper,
   Plug,
   Radio,
@@ -842,20 +841,6 @@ export function AdminNav({
         >
           <PackageOpen size={17} strokeWidth={2} className="shrink-0" />
           {!collapsed && 'Returns Management'}
-        </Link>
-
-        <Link
-          to="/admin/missing-items"
-          search={{ range: 'last_30_days', reported: 'all' }}
-          onClick={onNavigate}
-          title={collapsed ? 'Missing Items' : undefined}
-          className={navLinkClassName(
-            pathname.startsWith('/admin/missing-items'),
-            collapsed,
-          )}
-        >
-          <PackageX size={17} strokeWidth={2} className="shrink-0" />
-          {!collapsed && 'Missing Items'}
         </Link>
       </nav>
 

@@ -276,19 +276,28 @@ export const updateMissingItemNote = createServerFn({ method: 'POST' })
 
 export interface MissingItemsBreakdownRow {
   key: string
+  /** Missing + different units. */
   units: number
+  differentUnits: number
   valueCents: number
   orders: number
 }
 
+/** missing: not in the parcel; different: another item came back instead
+ *  (Returns Management > Returned Items, outcome "wrong"). */
+export type ReturnIssueKind = 'missing' | 'different'
+
 export interface MissingItemsOrderLine {
   id: string
+  issue: ReturnIssueKind
   orderItemId: string
   product: string
   variantLabel: string | null
+  /** Units missing, or units that came back as a different item. */
   quantityMissing: number
   unitPriceCents: number
   note: string | null
+  /** Always false for a different item (nothing to report on this page). */
   reported: boolean
   reportedAt: string | null
   reportedByName: string | null
@@ -304,7 +313,10 @@ export interface MissingItemsOrderRow {
   recordedAt: string
   units: number
   valueCents: number
+  /** Every missing line reported (different-item lines don't count). */
   allReported: boolean
+  hasMissing: boolean
+  hasDifferent: boolean
   lines: MissingItemsOrderLine[]
 }
 
@@ -317,6 +329,12 @@ export interface MissingItemsAnalytics {
     notReportedLines: number
     reportedUnits: number
     notReportedUnits: number
+    missingUnits: number
+    missingValueCents: number
+    missingOrders: number
+    differentUnits: number
+    differentValueCents: number
+    differentOrders: number
   }
   byChannel: MissingItemsBreakdownRow[]
   byCourier: MissingItemsBreakdownRow[]
@@ -325,19 +343,32 @@ export interface MissingItemsAnalytics {
 }
 
 function breakdown(
-  rows: { key: string; units: number; valueCents: number; orderId: string }[],
+  rows: {
+    key: string
+    units: number
+    different: boolean
+    valueCents: number
+    orderId: string
+  }[],
 ): MissingItemsBreakdownRow[] {
   const map = new Map<
     string,
-    { units: number; valueCents: number; orders: Set<string> }
+    {
+      units: number
+      differentUnits: number
+      valueCents: number
+      orders: Set<string>
+    }
   >()
   for (const r of rows) {
     const cur = map.get(r.key) ?? {
       units: 0,
+      differentUnits: 0,
       valueCents: 0,
       orders: new Set<string>(),
     }
     cur.units += r.units
+    if (r.different) cur.differentUnits += r.units
     cur.valueCents += r.valueCents
     cur.orders.add(r.orderId)
     map.set(r.key, cur)
@@ -345,6 +376,7 @@ function breakdown(
   return Array.from(map, ([key, v]) => ({
     key,
     units: v.units,
+    differentUnits: v.differentUnits,
     valueCents: v.valueCents,
     orders: v.orders.size,
   })).sort((a, b) => b.units - a.units || b.valueCents - a.valueCents)
@@ -367,8 +399,41 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
         .range(offset, offset + 999),
     )
 
-    const orderIds = Array.from(new Set(missing.map((m) => m.order_id)))
-    const itemIds = missing.map((m) => m.order_item_id)
+    // Different item came back (Returned Items, migration 0164), dated by
+    // when staff checked it.
+    const different = await fetchAllRows<{
+      id: string
+      order_id: string
+      order_item_id: string
+      quantity_received: number
+      note: string | null
+      checked_at: string
+      checked_by: string | null
+    }>((offset) =>
+      admin
+        .from('returned_item_checks')
+        .select(
+          'id, order_id, order_item_id, quantity_received, note, checked_at, checked_by',
+        )
+        .eq('outcome', 'wrong')
+        .gte('checked_at', start)
+        .lte('checked_at', end)
+        .order('checked_at', { ascending: false })
+        .range(offset, offset + 999),
+    )
+
+    const orderIds = Array.from(
+      new Set([
+        ...missing.map((m) => m.order_id),
+        ...different.map((d) => d.order_id),
+      ]),
+    )
+    const itemIds = Array.from(
+      new Set([
+        ...missing.map((m) => m.order_item_id),
+        ...different.map((d) => d.order_item_id),
+      ]),
+    )
 
     const orders = new Map<
       string,
@@ -389,6 +454,7 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
         product_name_snapshot: string
         variant_label_snapshot: string | null
         unit_price_cents: number
+        quantity: number
       }
     >()
 
@@ -421,7 +487,7 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
         const { data: rows, error } = await admin
           .from('order_items')
           .select(
-            'id, product_name_snapshot, variant_label_snapshot, unit_price_cents',
+            'id, product_name_snapshot, variant_label_snapshot, unit_price_cents, quantity',
           )
           .in('id', chunk)
         if (error) throw error
@@ -442,7 +508,15 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       notReportedLines: 0,
       reportedUnits: 0,
       notReportedUnits: 0,
+      missingUnits: 0,
+      missingValueCents: 0,
+      missingOrders: 0,
+      differentUnits: 0,
+      differentValueCents: 0,
+      differentOrders: 0,
     }
+    const missingOrderIds = new Set<string>()
+    const differentOrderIds = new Set<string>()
     const channelRows: Parameters<typeof breakdown>[0] = []
     const courierRows: Parameters<typeof breakdown>[0] = []
     const orderRows = new Map<string, MissingItemsOrderRow>()
@@ -459,6 +533,9 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
 
       summary.units += m.quantity_missing
       summary.valueCents += valueCents
+      summary.missingUnits += m.quantity_missing
+      summary.missingValueCents += valueCents
+      missingOrderIds.add(order.id)
       if (m.reported) {
         summary.reportedLines += 1
         summary.reportedUnits += m.quantity_missing
@@ -469,12 +546,14 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       channelRows.push({
         key: order.source,
         units: m.quantity_missing,
+        different: false,
         valueCents,
         orderId: order.id,
       })
       courierRows.push({
         key: courier,
         units: m.quantity_missing,
+        different: false,
         valueCents,
         orderId: order.id,
       })
@@ -490,14 +569,18 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
         units: 0,
         valueCents: 0,
         allReported: true,
+        hasMissing: false,
+        hasDifferent: false,
         lines: [],
       }
       row.units += m.quantity_missing
       row.valueCents += valueCents
       row.allReported = row.allReported && m.reported
+      row.hasMissing = true
       if (m.created_at > row.recordedAt) row.recordedAt = m.created_at
       row.lines.push({
         id: m.id,
+        issue: 'missing',
         orderItemId: m.order_item_id,
         product: item.product_name_snapshot,
         variantLabel: item.variant_label_snapshot,
@@ -513,13 +596,95 @@ export const getMissingItemsAnalytics = createServerFn({ method: 'GET' })
       orderRows.set(order.id, row)
     }
 
+    const checkerNames = await staffNames(
+      admin,
+      different.map((d) => d.checked_by),
+    )
+    for (const d of different) {
+      const order = orders.get(d.order_id)
+      const item = items.get(d.order_item_id)
+      if (!order || !item) continue
+      const units = Math.max(1, item.quantity - d.quantity_received)
+      const valueCents = item.unit_price_cents * units
+      const courier = normalizeCarrier(
+        carriers.get(d.order_id),
+        order.shipping_method,
+      )
+      summary.units += units
+      summary.valueCents += valueCents
+      summary.differentUnits += units
+      summary.differentValueCents += valueCents
+      differentOrderIds.add(order.id)
+      channelRows.push({
+        key: order.source,
+        units,
+        different: true,
+        valueCents,
+        orderId: order.id,
+      })
+      courierRows.push({
+        key: courier,
+        units,
+        different: true,
+        valueCents,
+        orderId: order.id,
+      })
+      const row = orderRows.get(order.id) ?? {
+        orderId: order.id,
+        orderNumber: order.order_number,
+        source: order.source,
+        status: order.status,
+        cancellationReason: order.cancellation_reason,
+        courier,
+        recordedAt: d.checked_at,
+        units: 0,
+        valueCents: 0,
+        allReported: true,
+        hasMissing: false,
+        hasDifferent: false,
+        lines: [],
+      }
+      row.units += units
+      row.valueCents += valueCents
+      row.hasDifferent = true
+      if (d.checked_at > row.recordedAt) row.recordedAt = d.checked_at
+      row.lines.push({
+        id: d.id,
+        issue: 'different',
+        orderItemId: d.order_item_id,
+        product: item.product_name_snapshot,
+        variantLabel: item.variant_label_snapshot,
+        quantityMissing: units,
+        unitPriceCents: item.unit_price_cents,
+        note: d.note,
+        reported: false,
+        reportedAt: null,
+        reportedByName: d.checked_by
+          ? (checkerNames.get(d.checked_by) ?? null)
+          : null,
+      })
+      orderRows.set(order.id, row)
+    }
+    summary.orders = orderRows.size
+    summary.missingOrders = missingOrderIds.size
+    summary.differentOrders = differentOrderIds.size
+
     const ordersList = Array.from(orderRows.values())
+      .filter((o) =>
+        data.issue === 'missing'
+          ? o.hasMissing
+          : data.issue === 'different'
+            ? o.hasDifferent
+            : true,
+      )
       .filter((o) =>
         data.reported === 'all'
           ? true
-          : data.reported === 'reported'
-            ? o.allReported
-            : !o.allReported,
+          : !o.hasMissing
+            ? false
+            : data.reported === 'reported'
+              ? o.allReported
+              : !o.allReported,
       )
       .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
 
