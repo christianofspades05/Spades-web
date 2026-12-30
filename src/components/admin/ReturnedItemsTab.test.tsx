@@ -30,6 +30,46 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
+// The webcam recorder, with real state so the tab re-renders.
+const recorderStart = vi.fn()
+const recorderStop = vi.fn()
+vi.mock('./UnboxingRecorder', async () => {
+  const { useState } = await import('react')
+  return {
+    useUnboxingVideoSetting: () => [true, () => {}],
+    formatDuration: (s: number) => `0:${String(s).padStart(2, '0')}`,
+    UnboxingPanel: () => null,
+    useUnboxingRecorder: () => {
+      const [state, setState] = useState<{
+        status: string
+        target: { key: string } | null
+      }>({ status: 'idle', target: null })
+      return {
+        ...state,
+        elapsed: 0,
+        error: null,
+        hasPendingUpload: () => false,
+        start: (target: { key: string }) => {
+          recorderStart(target)
+          setState({ status: 'recording', target })
+          return Promise.resolve()
+        },
+        stop: () => {
+          recorderStop()
+          setState((prev) => ({ ...prev, status: 'saved' }))
+          return Promise.resolve()
+        },
+        discard: () => {},
+        dismiss: () => {},
+        retryUpload: () => Promise.resolve(),
+      }
+    },
+  }
+})
+vi.mock('#/server/admin/returned-parcel-videos', () => ({
+  getReturnedParcelVideoUrl: vi.fn(),
+}))
+
 const { ReturnedItemsTab } = await import('./ReturnedItemsTab')
 
 function parcel(
@@ -72,6 +112,8 @@ beforeEach(() => {
   setReturnedParcelCheck.mockReset()
   setReturnedItemCheck.mockReset()
   scanReturnedParcel.mockReset()
+  recorderStart.mockReset()
+  recorderStop.mockReset()
 })
 afterEach(cleanup)
 
@@ -411,5 +453,38 @@ describe('ReturnedItemsTab', () => {
     expect(group.textContent).not.toContain('Lazada')
     fireEvent.click(screen.getByRole('button', { name: /^Shopee/ }))
     expect(onChannelChange).toHaveBeenCalledWith('shopee')
+  })
+
+  it('starts the unboxing video on scan and stops once every item is checked', async () => {
+    getReturnedItems.mockResolvedValue(day([parcel('1')]))
+    scanReturnedParcel.mockResolvedValue({
+      status: 'found',
+      parcelKey: 'rts:1',
+      orderNumber: 'SP-1',
+      dateKey: '2026-12-26',
+    })
+    setReturnedItemCheck.mockResolvedValue(itemResult('received'))
+
+    render(<ReturnedItemsTab channel={undefined} />)
+    await screen.findByText('SP-1')
+    fireEvent.change(
+      screen.getByLabelText("Scan a returned parcel's tracking number"),
+      { target: { value: 'JT0001' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }))
+    await waitFor(() =>
+      expect(recorderStart).toHaveBeenCalledWith({
+        key: 'rts:1',
+        orderId: '1',
+        kind: 'rts',
+        orderNumber: 'SP-1',
+        trackingNumber: 'JT0001',
+      }),
+    )
+    await screen.findByRole('button', { name: 'Recording…' })
+    expect(recorderStop).not.toHaveBeenCalled()
+
+    fireEvent.click(await screen.findByLabelText(TICK))
+    await waitFor(() => expect(recorderStop).toHaveBeenCalledTimes(1))
   })
 })

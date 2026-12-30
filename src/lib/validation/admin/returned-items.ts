@@ -104,3 +104,35 @@ export const scanReturnedParcelSchema = z.object({
 export type SetReturnedParcelCheckInput = z.input<
   typeof setReturnedParcelCheckSchema
 >
+
+const parcelKindSchema = z.enum(['buyer_return', 'rts'])
+const videoMimeSchema = z.enum(['video/webm', 'video/mp4'])
+
+export const createReturnedParcelVideoUploadSchema = z.object({
+  orderId: z.string().uuid(),
+  kind: parcelKindSchema,
+  mimeType: videoMimeSchema,
+})
+
+export const saveReturnedParcelVideoSchema = z.object({
+  orderId: z.string().uuid(),
+  kind: parcelKindSchema,
+  path: z.string().min(1).max(300),
+  mimeType: videoMimeSchema,
+  sizeBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(50 * 1024 * 1024),
+  durationSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(60 * 60),
+  startedAt: z.string().datetime(),
+  trackingNumber: z.string().trim().max(100).nullable(),
+})
+
+export const returnedParcelVideoIdSchema = z.object({
+  id: z.string().uuid(),
+})

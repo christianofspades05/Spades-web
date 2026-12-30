@@ -23,6 +23,7 @@ import type {
   ReturnedParcel,
   ReturnedParcelCheck,
   ReturnedParcelKind,
+  ReturnedParcelVideo,
 } from '#/lib/admin/returned-items'
 import {
   getReturnedItemsSchema,
@@ -238,6 +239,15 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     // Every scanned order among these (any day): a scanned order is listed
     // on its scan day only, not again when it's later cancelled.
     const scannedOrderIds = new Set<string>()
+    const videoRows: {
+      id: string
+      order_id: string
+      kind: ReturnedParcelKind
+      duration_seconds: number
+      created_at: string
+      recorded_by: string | null
+      deleted_at: string | null
+    }[] = []
     let checksAvailable = true
 
     // Chunked .in() lookups — see lib/utils/paginate on why ids are never
@@ -253,6 +263,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           checksRes,
           itemChecksRes,
           scansRes,
+          videosRes,
         ] = await Promise.all([
           missingOrderIds.length > 0
             ? admin
@@ -285,6 +296,13 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
             .from('returned_parcel_scans')
             .select('order_id')
             .in('order_id', chunk),
+          admin
+            .from('returned_parcel_videos')
+            .select(
+              'id, order_id, kind, duration_seconds, created_at, recorded_by, deleted_at',
+            )
+            .in('order_id', chunk)
+            .order('created_at', { ascending: false }),
         ])
         if (ordersRes.error) throw ordersRes.error
         if (linesRes.error) throw linesRes.error
@@ -308,6 +326,12 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           if (!isMissingTableError(scansRes.error)) throw scansRes.error
         } else {
           for (const sc of scansRes.data) scannedOrderIds.add(sc.order_id)
+        }
+        // Before migration 0165 there are simply no videos.
+        if (videosRes.error) {
+          if (!isMissingTableError(videosRes.error)) throw videosRes.error
+        } else {
+          videoRows.push(...videosRes.data)
         }
 
         for (const o of ordersRes.data as OrderRow[]) orders.set(o.id, o)
@@ -334,7 +358,23 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
     const names = await staffNames(admin, [
       ...checks.map((c) => c.checked_by),
       ...itemChecks.map((c) => c.checked_by),
+      ...videoRows.map((v) => v.recorded_by),
     ])
+    const videosByKey = new Map<string, ReturnedParcelVideo[]>()
+    for (const v of videoRows) {
+      const key = parcelKey(v.kind, v.order_id)
+      const list = videosByKey.get(key) ?? []
+      list.push({
+        id: v.id,
+        durationSeconds: v.duration_seconds,
+        createdAt: v.created_at,
+        recordedByName: v.recorded_by
+          ? (names.get(v.recorded_by) ?? null)
+          : null,
+        deleted: v.deleted_at !== null,
+      })
+      videosByKey.set(key, list)
+    }
     const checkByKey = new Map(
       checks.map((c) => [parcelKey(c.kind, c.order_id), toCheck(c, names)]),
     )
@@ -365,6 +405,7 @@ export const getReturnedItems = createServerFn({ method: 'GET' })
           : null,
         check: checkByKey.get(key) ?? null,
         scanned: false,
+        videos: videosByKey.get(key) ?? [],
       }
     }
 

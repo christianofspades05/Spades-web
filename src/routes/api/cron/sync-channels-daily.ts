@@ -76,10 +76,8 @@ export const Route = createFileRoute('/api/cron/sync-channels-daily')({
         for (const connection of connections) {
           if (connection.marketplace === 'other') continue
           try {
-            pullResults[connection.marketplace] = await pullOrdersForMarketplace(
-              connection.marketplace,
-              since,
-            )
+            pullResults[connection.marketplace] =
+              await pullOrdersForMarketplace(connection.marketplace, since)
           } catch (err) {
             pullResults[connection.marketplace] = {
               error: err instanceof Error ? err.message : String(err),
@@ -127,8 +125,22 @@ export const Route = createFileRoute('/api/cron/sync-channels-daily')({
           }
         }
 
+        // Unboxing videos past their 30 days (Returns Management). Rides on
+        // this cron because the plan allows only two.
+        let returnVideoCleanup: unknown
+        try {
+          const { deleteExpiredReturnedParcelVideos } =
+            await import('#/server/admin/returned-parcel-videos')
+          returnVideoCleanup = await deleteExpiredReturnedParcelVideos(admin)
+        } catch (err) {
+          returnVideoCleanup = {
+            error: err instanceof Error ? err.message : String(err),
+          }
+        }
+
         return Response.json({
           since: since.toISOString(),
+          returnVideoCleanup,
           pullResults,
           returnResults,
           reconcileResults,

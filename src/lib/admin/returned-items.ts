@@ -160,7 +160,25 @@ export interface ReturnedParcel {
   /** A website order staff added by scanning its tracking number (the
    *  order itself isn't cancelled by that). */
   scanned: boolean
+  /** Unboxing videos (migration 0165), newest first; deleted ones after
+   *  30 days stay listed with deleted: true. */
+  videos?: ReturnedParcelVideo[]
 }
+
+export interface ReturnedParcelVideo {
+  id: string
+  durationSeconds: number
+  createdAt: string
+  recordedByName: string | null
+  /** Removed by the 30-day cleanup. */
+  deleted: boolean
+}
+
+/** Unboxing videos are kept this long, then deleted (daily cron). */
+export const RETURNED_PARCEL_VIDEO_RETENTION_DAYS = 30
+/** Recording stops by itself after this long. */
+export const RETURNED_PARCEL_VIDEO_MAX_SECONDS = 5 * 60
+export const RETURNED_PARCEL_VIDEO_BUCKET = 'returned-parcel-videos'
 
 /**
  * The parcel's overall outcome from its item checks: null until every

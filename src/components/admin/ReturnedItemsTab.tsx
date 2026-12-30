@@ -14,6 +14,7 @@ import {
   matchesParcelSearch,
   parcelOutcomeFromItems,
   progressByDay,
+  RETURNED_PARCEL_VIDEO_RETENTION_DAYS,
   shiftDateKey,
   summarizeParcels,
 } from '#/lib/admin/returned-items'
@@ -24,6 +25,7 @@ import type {
   ReturnedParcelItem,
   ReturnedParcelKindFilter,
   ReturnedParcelOutcome,
+  ReturnedParcelVideo,
 } from '#/lib/admin/returned-items'
 import {
   getReturnedItems,
@@ -32,6 +34,13 @@ import {
   setReturnedParcelCheck,
 } from '#/server/admin/returned-items'
 import type { OrderSource } from '#/types/entities'
+import { getReturnedParcelVideoUrl } from '#/server/admin/returned-parcel-videos'
+import {
+  UnboxingPanel,
+  formatDuration,
+  useUnboxingRecorder,
+  useUnboxingVideoSetting,
+} from './UnboxingRecorder'
 
 const SOURCE_LABELS: Record<OrderSource, string> = {
   storefront: 'Online Store',
@@ -114,6 +123,38 @@ export function ReturnedItemsTab({
   const scanInput = useRef<HTMLInputElement>(null)
   const requestId = useRef(0)
 
+  // Unboxing video: scanning a parcel starts the webcam; it stops once
+  // every item in that parcel is checked.
+  const [videoOn, setVideoOn] = useUnboxingVideoSetting()
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const recorder = useUnboxingRecorder({
+    canvasRef,
+    onSaved: (key, video) => {
+      const add = (list: ReturnedParcel[]) =>
+        list.map((p) =>
+          p.key === key ? { ...p, videos: [video, ...(p.videos ?? [])] } : p,
+        )
+      setParcels(add)
+      setRecent((prev) => (prev ? add(prev) : prev))
+    },
+  })
+  function recordParcel(
+    parcel: Pick<ReturnedParcel, 'key' | 'orderId' | 'kind' | 'orderNumber'>,
+    trackingNumber: string | null,
+  ) {
+    sawUnchecked.current = false
+    void recorder.start({
+      key: parcel.key,
+      orderId: parcel.orderId,
+      kind: parcel.kind,
+      orderNumber: parcel.orderNumber,
+      trackingNumber,
+    })
+  }
+  // Auto-stop only after the parcel was seen with an unchecked item, so a
+  // re-scan of an already-checked parcel still records until Stop.
+  const sawUnchecked = useRef(false)
+
   const today = todayKey()
   const range =
     mode === 'day'
@@ -181,6 +222,18 @@ export function ReturnedItemsTab({
       if (result.status === 'not_listed') {
         setScanMessage({ tone: 'warn', text: result.message })
       } else {
+        if (videoOn) {
+          const [kindPart, orderId] = result.parcelKey.split(':')
+          recordParcel(
+            {
+              key: result.parcelKey,
+              orderId,
+              kind: kindPart as ReturnedParcel['kind'],
+              orderNumber: result.orderNumber,
+            },
+            value,
+          )
+        }
         // Show that parcel's day, narrowed to it, ready to check.
         setMode('day')
         setDate(result.dateKey)
@@ -247,6 +300,22 @@ export function ReturnedItemsTab({
     matchesParcelSearch(p, search),
   )
   const groups = groupParcelsByDate(visible)
+
+  const recordingKey =
+    recorder.status === 'recording' || recorder.status === 'starting'
+      ? (recorder.target?.key ?? null)
+      : null
+  useEffect(() => {
+    if (!recordingKey || loading) return
+    const parcel = parcels.find((p) => p.key === recordingKey)
+    if (!parcel) return
+    if (!isParcelSettled(parcel)) {
+      sawUnchecked.current = true
+    } else if (sawUnchecked.current && recorder.status === 'recording') {
+      sawUnchecked.current = false
+      void recorder.stop()
+    }
+  }, [parcels, recordingKey, loading, recorder])
 
   function updateParcel(
     key: string,
@@ -322,7 +391,18 @@ export function ReturnedItemsTab({
             {scanMessage.text}
           </p>
         )}
+        <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
+          <input
+            type="checkbox"
+            checked={videoOn}
+            onChange={(e) => setVideoOn(e.target.checked)}
+            className="h-4 w-4 rounded border-neutral-300"
+          />
+          Record unboxing video when I scan (this PC's webcam)
+        </label>
       </form>
+
+      <UnboxingPanel recorder={recorder} canvasRef={canvasRef} />
 
       {!checksAvailable && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -630,6 +710,13 @@ export function ReturnedItemsTab({
                   parcel={parcel}
                   disabled={!checksAvailable}
                   onSaved={updateParcel}
+                  recording={recordingKey === parcel.key}
+                  onRecord={() =>
+                    recordParcel(
+                      parcel,
+                      parcel.returnTrackingNumber ?? parcel.trackingNumber,
+                    )
+                  }
                 />
               ))}
             </ul>
@@ -744,9 +831,13 @@ function ParcelRow({
   parcel,
   disabled,
   onSaved,
+  recording,
+  onRecord,
 }: {
   parcel: ReturnedParcel
   disabled: boolean
+  recording: boolean
+  onRecord: () => void
   onSaved: (
     key: string,
     patch: Partial<Pick<ReturnedParcel, 'check' | 'items'>>,
@@ -1078,12 +1169,77 @@ function ParcelRow({
             >
               {parcel.check?.note ? 'Edit note' : 'Add note'}
             </button>
+            {!noParcel && (
+              <button
+                type="button"
+                disabled={recording}
+                onClick={onRecord}
+                className={chipClass(recording)}
+              >
+                {recording ? 'Recording…' : 'Record video'}
+              </button>
+            )}
           </div>
         )}
+        <ParcelVideos videos={parcel.videos ?? []} />
 
         {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
       </Card>
     </li>
+  )
+}
+
+/** Watch links for the parcel's unboxing videos (kept 30 days). */
+function ParcelVideos({ videos }: { videos: ReturnedParcelVideo[] }) {
+  const [opening, setOpening] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  if (videos.length === 0) return null
+  async function open(video: ReturnedParcelVideo) {
+    setOpening(video.id)
+    setError(null)
+    // Open the tab now (a later window.open after await is blocked as a
+    // pop-up), then point it at the signed link.
+    const tab = window.open('', '_blank')
+    try {
+      const { url } = await getReturnedParcelVideoUrl({
+        data: { id: video.id },
+      })
+      if (tab) tab.location.href = url
+      else window.location.href = url
+    } catch (err) {
+      tab?.close()
+      setError(errorMessage(err))
+    } finally {
+      setOpening(null)
+    }
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      {videos.map((v) => (
+        <span key={v.id} className="text-neutral-600">
+          {v.deleted ? (
+            <span className="text-neutral-400">
+              Unboxing video {formatDuration(v.durationSeconds)} (deleted after{' '}
+              {RETURNED_PARCEL_VIDEO_RETENTION_DAYS} days)
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={opening === v.id}
+              onClick={() => void open(v)}
+              className="font-medium text-neutral-900 underline underline-offset-2 disabled:opacity-50"
+            >
+              {opening === v.id
+                ? 'Opening…'
+                : `▶ Unboxing video ${formatDuration(v.durationSeconds)}`}
+            </button>
+          )}{' '}
+          · {formatTime(v.createdAt)}
+          {v.recordedByName && ` · ${v.recordedByName}`}
+        </span>
+      ))}
+      {error && <span className="text-red-600">{error}</span>}
+    </div>
   )
 }
 

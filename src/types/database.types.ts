@@ -1359,6 +1359,37 @@ export interface Database {
           >
           Relationships: []
         }
+        returned_parcel_videos: {
+          Row: {
+            id: string
+            order_id: string
+            kind: 'buyer_return' | 'rts'
+            tracking_number: string | null
+            storage_path: string
+            mime_type: string
+            size_bytes: number
+            duration_seconds: number
+            started_at: string
+            recorded_by: string | null
+            created_at: string
+            deleted_at: string | null
+          }
+          Insert: Partial<
+            Database['public']['Tables']['returned_parcel_videos']['Row']
+          > & {
+            order_id: string
+            kind: 'buyer_return' | 'rts'
+            storage_path: string
+            mime_type: string
+            size_bytes: number
+            duration_seconds: number
+            started_at: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['returned_parcel_videos']['Row']
+          >
+          Relationships: []
+        }
         payments: {
           Row: {
             id: string
