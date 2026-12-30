@@ -1,4 +1,8 @@
 import type { DiscountBreakdownPart } from '#/lib/discounts/breakdown'
+import type {
+  TikTokLiveMinute,
+  TikTokLiveProduct,
+} from '#/server/integrations/marketplaces/tiktok-shop/live-analytics'
 import type { CreatorTables } from './creators'
 import type { LivePlannerTables } from './live-planner'
 import type {
@@ -1284,6 +1288,41 @@ export interface Database {
             },
           ]
         }
+        tiktok_lives: {
+          Row: {
+            live_id: string
+            username: string
+            title: string
+            started_at: string
+            ended_at: string | null
+            gmv_cents: number
+            orders: number
+            items_sold: number
+            customers: number
+            viewers: number
+            views: number
+            avg_view_seconds: number
+            likes: number
+            comments: number
+            shares: number
+            new_followers: number
+            product_impressions: number
+            product_clicks: number
+            products: TikTokLiveProduct[] | null
+            timeline: TikTokLiveMinute[] | null
+            details_synced_at: string | null
+            synced_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['tiktok_lives']['Row']
+          > & {
+            live_id: string
+            username: string
+            started_at: string
+          }
+          Update: Partial<Database['public']['Tables']['tiktok_lives']['Row']>
+          Relationships: []
+        }
         returned_parcel_checks: {
           Row: {
             id: string
@@ -2197,6 +2236,16 @@ export interface Database {
           revenue_cents: number
           size_filter_visitors: number
           size_chip_clicks: number
+        }[]
+      }
+      tiktok_live_order_totals: {
+        Args: { p_start: string; p_end: string }
+        Returns: {
+          live_id: string
+          orders: number
+          sales_cents: number
+          cancelled_orders: number
+          cancelled_cents: number
         }[]
       }
       record_gateway_refund: {

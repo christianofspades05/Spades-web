@@ -79,6 +79,7 @@ const ANALYTICS_SUB_LINKS = [
     label: 'Inventory Value',
     icon: Warehouse,
   },
+  { to: '/admin/analytics/tiktok-live', label: 'TikTok LIVE', icon: Radio },
   {
     to: '/admin/analytics/tiktok-finance',
     label: 'TikTok Finance',

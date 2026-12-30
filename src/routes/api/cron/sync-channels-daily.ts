@@ -65,6 +65,20 @@ export const Route = createFileRoute('/api/cron/sync-channels-daily')({
           .eq('status', 'active')
         if (error) throw error
 
+        // TikTok LIVE figures (Analytics → TikTok LIVE). First, because the
+        // order work below can use up the whole time limit; the cap keeps
+        // this to well under a minute.
+        let tiktokLives: unknown
+        try {
+          const { syncTikTokLives } =
+            await import('#/server/admin/tiktok-live-sync')
+          tiktokLives = await syncTikTokLives(admin, { detailLimit: 40 })
+        } catch (err) {
+          tiktokLives = {
+            error: err instanceof Error ? err.message : String(err),
+          }
+        }
+
         const since = new Date(Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000)
         const pullResults: Record<string, unknown> = {}
         const returnResults: Record<string, unknown> = {}
@@ -140,6 +154,7 @@ export const Route = createFileRoute('/api/cron/sync-channels-daily')({
 
         return Response.json({
           since: since.toISOString(),
+          tiktokLives,
           returnVideoCleanup,
           pullResults,
           returnResults,
