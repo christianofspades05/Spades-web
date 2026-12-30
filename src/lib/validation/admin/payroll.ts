@@ -58,10 +58,14 @@ export const savePayProfileSchema = z
   })
 
 export const saveDayMarkSchema = z.object({
+  /** Set to change an existing mark. */
+  id: z.string().uuid().optional(),
   employeeId: z.string().uuid().nullable(),
   markDate: dateKey,
   kind: z.enum(['holiday', 'leave']),
   note: z.string().trim().max(200).nullable(),
+  paidHours: z.number().min(0).max(24).default(0),
+  premiumPercent: z.number().min(0).max(500).default(0),
 })
 
 export const periodIdSchema = z.object({ periodId: z.string().uuid() })

@@ -431,12 +431,21 @@ function DayRow({ day }: { day: MyDay }) {
           </p>
         ))}
         {(badge ||
+          day.isHoliday ||
           day.lateMinutes > 0 ||
           day.undertimeMinutes > 0 ||
           day.overtimeMinutes > 0 ||
           day.shifts.some((s) => s.edited)) && (
           <div className="mt-1 flex flex-wrap gap-1">
             {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+            {day.isHoliday && day.status !== 'holiday' && (
+              <Badge tone="info">
+                Holiday
+                {day.holidayCents > 0
+                  ? ` +${formatCentsAsPHP(day.holidayCents)}`
+                  : ''}
+              </Badge>
+            )}
             {day.lateMinutes > 0 && (
               <Badge tone="warning">Late {day.lateMinutes}m</Badge>
             )}

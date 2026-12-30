@@ -22,6 +22,7 @@ import {
 } from '#/components/admin/AttendanceTabs'
 import { Badge } from '#/components/admin/Badge'
 import { Card } from '#/components/admin/Card'
+import { HolidaysCard } from '#/components/admin/HolidaysCard'
 import { PageHeader } from '#/components/admin/PageHeader'
 import {
   buttonPrimaryClassName,
@@ -252,6 +253,7 @@ function PayrollPage() {
                     'Late',
                     'Absent',
                     'Base',
+                    'Holiday',
                     'Deductions',
                     'Adjustments',
                     'Net',
@@ -311,6 +313,13 @@ function PayrollPage() {
                           {money(i.base_pay_cents)}
                         </td>
                         <td
+                          className={`${tableCellClassName} whitespace-nowrap`}
+                        >
+                          {i.holiday_pay_cents > 0
+                            ? `+${money(i.holiday_pay_cents)}`
+                            : ''}
+                        </td>
+                        <td
                           className={`${tableCellClassName} whitespace-nowrap text-red-600`}
                         >
                           {deductions > 0 ? `−${money(deductions)}` : ''}
@@ -353,7 +362,7 @@ function PayrollPage() {
                       </tr>
                       {editing === i.id && (
                         <tr>
-                          <td colSpan={11} className="bg-neutral-50 px-4 py-3">
+                          <td colSpan={12} className="bg-neutral-50 px-4 py-3">
                             <AdjustmentsEditor
                               item={i}
                               onDone={() => setEditing(null)}
@@ -366,7 +375,7 @@ function PayrollPage() {
                 })}
                 <tr className="border-t border-neutral-200 bg-neutral-50">
                   <td
-                    colSpan={9}
+                    colSpan={10}
                     className={`${tableCellClassName} text-right font-semibold`}
                   >
                     Total net
@@ -384,7 +393,18 @@ function PayrollPage() {
         </>
       )}
 
-      <DayMarks data={data} />
+      <div className="mt-8">
+        <HolidaysCard
+          key={period.id}
+          holidays={data.dayMarks
+            .filter((m) => m.kind === 'holiday')
+            .map((m) => ({ ...m, locked: !isDraft }))}
+          from={period.start_date}
+          to={period.end_date}
+          canAdd={isDraft}
+        />
+      </div>
+      <LeaveDays key={`leave-${period.id}`} data={data} />
     </div>
   )
 }
@@ -441,6 +461,8 @@ function MobilePayCard({
               `Overtime (${Number(item.overtime_hours)} hrs)`,
               money(item.overtime_pay_cents),
             )}
+          {item.holiday_pay_cents > 0 &&
+            row('Holiday pay', `+${money(item.holiday_pay_cents)}`)}
           {item.late_deduction_cents > 0 &&
             row(
               `Late (${item.late_minutes}m)`,
@@ -643,15 +665,15 @@ function AdjustmentsEditor({
   )
 }
 
-function DayMarks({ data }: { data: PayrollPageData }) {
+function LeaveDays({ data }: { data: PayrollPageData }) {
   const router = useRouter()
   const [date, setDate] = useState(data.period.start_date)
-  const [kind, setKind] = useState<'holiday' | 'leave'>('holiday')
   const [employeeId, setEmployeeId] = useState('')
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const isDraft = data.period.status === 'draft'
+  const leaves = data.dayMarks.filter((m) => m.kind === 'leave')
 
   async function add() {
     setBusy(true)
@@ -660,8 +682,8 @@ function DayMarks({ data }: { data: PayrollPageData }) {
       await saveDayMark({
         data: {
           markDate: date,
-          kind,
-          employeeId: kind === 'leave' ? employeeId || null : null,
+          kind: 'leave',
+          employeeId,
           note: note.trim() || null,
         },
       })
@@ -684,22 +706,19 @@ function DayMarks({ data }: { data: PayrollPageData }) {
   }
 
   return (
-    <Card className="mt-8 p-4">
+    <Card className="p-4">
       <h2 className="text-sm font-semibold text-neutral-900">
-        Holidays & leave this period
+        Leave this period
       </h2>
       <p className="mt-1 text-xs text-neutral-500">
         Monthly staff aren’t marked absent on these days. Press Re-compute after
         changes.
       </p>
-      {data.dayMarks.length > 0 && (
+      {leaves.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm">
-          {data.dayMarks.map((m) => (
+          {leaves.map((m) => (
             <li key={m.id} className="flex items-center gap-2">
               <span>{formatManilaDate(m.mark_date)}</span>
-              <Badge tone={m.kind === 'holiday' ? 'info' : 'neutral'}>
-                {m.kind === 'holiday' ? 'Holiday' : 'Leave'}
-              </Badge>
               <span className="text-neutral-600">
                 {m.employeeName ?? 'Everyone'}
                 {m.note ? ` · ${m.note}` : ''}
@@ -731,33 +750,20 @@ function DayMarks({ data }: { data: PayrollPageData }) {
             />
           </label>
           <label className={labelClassName}>
-            Type
+            Staff
             <select
               className={inputClassName}
-              value={kind}
-              onChange={(e) => setKind(e.target.value as 'holiday' | 'leave')}
+              value={employeeId}
+              onChange={(e) => setEmployeeId(e.target.value)}
             >
-              <option value="holiday">Holiday (everyone)</option>
-              <option value="leave">Leave (one person)</option>
+              <option value="">Choose…</option>
+              {data.employees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.full_name}
+                </option>
+              ))}
             </select>
           </label>
-          {kind === 'leave' && (
-            <label className={labelClassName}>
-              Staff
-              <select
-                className={inputClassName}
-                value={employeeId}
-                onChange={(e) => setEmployeeId(e.target.value)}
-              >
-                <option value="">Choose…</option>
-                {data.employees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <label className={labelClassName}>
             Note
             <input
@@ -769,7 +775,7 @@ function DayMarks({ data }: { data: PayrollPageData }) {
           <button
             type="button"
             className={buttonSecondaryClassName}
-            disabled={busy || (kind === 'leave' && !employeeId)}
+            disabled={busy || !employeeId}
             onClick={add}
           >
             Add

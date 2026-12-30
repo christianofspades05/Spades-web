@@ -231,33 +231,86 @@ export const savePayProfile = createServerFn({ method: 'POST' })
 // Holidays & leave
 // ---------------------------------------------------------------------------
 
+/** A holiday or leave change alters pay, so the date must be in an open
+ *  period, and that period has to be computed again before finalizing. */
+async function assertDayOpen(date: string) {
+  const { data, error } = await getSupabaseAdminClient()
+    .from('payroll_periods')
+    .select('id')
+    .neq('status', 'draft')
+    .lte('start_date', date)
+    .gte('end_date', date)
+    .limit(1)
+  if (error) throw error
+  if (data.length > 0) {
+    throw new Error('That date is in a finalized payroll period')
+  }
+}
+
+async function requireRecompute(dates: string[]) {
+  for (const date of new Set(dates)) {
+    const { error } = await getSupabaseAdminClient()
+      .from('payroll_periods')
+      .update({ computed_at: null })
+      .eq('status', 'draft')
+      .lte('start_date', date)
+      .gte('end_date', date)
+    if (error) throw dbError(error)
+  }
+}
+
+async function loadDayMark(id: string): Promise<DayMarkRow> {
+  const { data, error } = await getSupabaseAdminClient()
+    .from('attendance_day_marks')
+    .select('*')
+    .eq('id', id)
+    .single()
+  if (error) throw error
+  return data
+}
+
 export const saveDayMark = createServerFn({ method: 'POST' })
   .validator(saveDayMarkSchema)
   .handler(async ({ data }) => {
     const staff = await requirePayrollOwner()
     const admin = getSupabaseAdminClient()
-    const { data: row, error } = await admin
-      .from('attendance_day_marks')
-      .insert({
-        employee_id: data.employeeId,
-        mark_date: data.markDate,
-        kind: data.kind,
-        note: data.note,
-      })
-      .select('id')
-      .single()
+    const before = data.id ? await loadDayMark(data.id) : null
+    if (before) await assertDayOpen(before.mark_date)
+    await assertDayOpen(data.markDate)
+    const isHoliday = data.kind === 'holiday'
+    const values = {
+      employee_id: data.employeeId,
+      mark_date: data.markDate,
+      kind: data.kind,
+      note: data.note,
+      paid_hours: isHoliday ? data.paidHours : 0,
+      premium_percent: isHoliday ? data.premiumPercent : 0,
+    }
+    const { data: row, error } = before
+      ? await admin
+          .from('attendance_day_marks')
+          .update(values)
+          .eq('id', before.id)
+          .select('id')
+          .single()
+      : await admin
+          .from('attendance_day_marks')
+          .insert(values)
+          .select('id')
+          .single()
     if (error) {
       if (error.code === '23505') throw new Error('That day is already marked')
       throw dbError(error)
     }
+    await requireRecompute(
+      before ? [before.mark_date, data.markDate] : [data.markDate],
+    )
     await logStaffActivity(
       staff,
-      'payroll.day_mark_add',
+      before ? 'payroll.day_mark_edit' : 'payroll.day_mark_add',
       'attendance_day_mark',
       row.id,
-      {
-        ...data,
-      },
+      { ...values, before },
     )
     return { ok: true }
   })
@@ -266,17 +319,20 @@ export const deleteDayMark = createServerFn({ method: 'POST' })
   .validator(z.object({ id: z.string().uuid() }))
   .handler(async ({ data }) => {
     const staff = await requirePayrollOwner()
-    const admin = getSupabaseAdminClient()
-    const { error } = await admin
+    const before = await loadDayMark(data.id)
+    await assertDayOpen(before.mark_date)
+    const { error } = await getSupabaseAdminClient()
       .from('attendance_day_marks')
       .delete()
       .eq('id', data.id)
     if (error) throw dbError(error)
+    await requireRecompute([before.mark_date])
     await logStaffActivity(
       staff,
       'payroll.day_mark_delete',
       'attendance_day_mark',
       data.id,
+      { before },
     )
     return { ok: true }
   })
@@ -362,6 +418,7 @@ function computeAll(period: PayrollPeriod, inputs: PeriodInputs) {
       dayMarks: inputs.dayMarks,
       adjustments: existing?.adjustments ?? [],
       today,
+      isActive: employee.is_active,
     })
     return { employee, existing, ...result }
   })

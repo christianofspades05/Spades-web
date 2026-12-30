@@ -446,6 +446,8 @@ export interface Database {
             mark_date: string
             kind: AttendanceDayMarkKind
             note: string | null
+            paid_hours: number
+            premium_percent: number
             created_at: string
           }
           Insert: Partial<
@@ -498,6 +500,7 @@ export interface Database {
             absent_days: number
             base_pay_cents: number
             overtime_pay_cents: number
+            holiday_pay_cents: number
             late_deduction_cents: number
             undertime_deduction_cents: number
             absence_deduction_cents: number

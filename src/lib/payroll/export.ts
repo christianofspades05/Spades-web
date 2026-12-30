@@ -14,6 +14,7 @@ export interface ExportItem {
   absent_days: number
   base_pay_cents: number
   overtime_pay_cents: number
+  holiday_pay_cents: number
   late_deduction_cents: number
   undertime_deduction_cents: number
   absence_deduction_cents: number
@@ -43,6 +44,7 @@ export function payrollCsv(items: ExportItem[]): string {
     'Absences',
     'Base',
     'OT pay',
+    'Holiday pay',
     'Late deduction',
     'Undertime deduction',
     'Absence deduction',
@@ -63,6 +65,7 @@ export function payrollCsv(items: ExportItem[]): string {
     i.absent_days,
     peso(i.base_pay_cents),
     peso(i.overtime_pay_cents),
+    peso(i.holiday_pay_cents),
     peso(i.late_deduction_cents),
     peso(i.undertime_deduction_cents),
     peso(i.absence_deduction_cents),
@@ -119,6 +122,7 @@ ${item.absent_days ? `<tr><td>Absences (days)</td><td class="r">${item.absent_da
 <table>
 ${line('Base pay', item.base_pay_cents)}
 ${line('Overtime pay', item.overtime_pay_cents)}
+${line('Holiday pay', item.holiday_pay_cents)}
 ${line('Late deduction', item.late_deduction_cents, true)}
 ${line('Undertime deduction', item.undertime_deduction_cents, true)}
 ${line('Absence deduction', item.absence_deduction_cents, true)}

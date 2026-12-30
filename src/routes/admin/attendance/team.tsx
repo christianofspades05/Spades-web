@@ -30,6 +30,7 @@ import {
 import { Badge } from '#/components/admin/Badge'
 import { Card } from '#/components/admin/Card'
 import { DateRangePicker } from '#/components/admin/DateRangePicker'
+import { HolidaysCard } from '#/components/admin/HolidaysCard'
 import { PageHeader } from '#/components/admin/PageHeader'
 import {
   buttonDangerClassName,
@@ -114,6 +115,12 @@ function TeamPage() {
     caption: string
   } | null>(null)
 
+  const holidayFor = (r: TeamAttendanceRow) =>
+    data.holidays.some(
+      (h) =>
+        h.mark_date === r.work_date &&
+        (h.employee_id === null || h.employee_id === r.employee_id),
+    )
   const activeEmployees = data.employees.filter((e) => e.is_active)
 
   function startAdd() {
@@ -317,6 +324,12 @@ function TeamPage() {
         </label>
       </div>
 
+      <HolidaysCard
+        holidays={data.holidays}
+        from={data.range.from}
+        to={data.range.to}
+      />
+
       {/* Phones: one card per shift, tap to edit. */}
       <div className="flex flex-col gap-2 md:hidden">
         {data.rows.length === 0 && (
@@ -347,6 +360,7 @@ function TeamPage() {
                   {r.lateMinutes > 0 && (
                     <Badge tone="warning">Late {r.lateMinutes}m</Badge>
                   )}
+                  {holidayFor(r) && <Badge tone="info">Holiday</Badge>}
                   {r.longOpen && <Badge tone="critical">Open 14h+</Badge>}
                   {r.flagged && !r.longOpen && (
                     <Badge tone="warning">Flagged</Badge>
@@ -446,6 +460,7 @@ function TeamPage() {
                 </td>
                 <td className={tableCellClassName}>
                   <div className="flex flex-wrap gap-1">
+                    {holidayFor(r) && <Badge tone="info">Holiday</Badge>}
                     {r.longOpen && <Badge tone="critical">Open 14h+</Badge>}
                     {r.flagged && !r.longOpen && (
                       <Badge tone="warning">Flagged</Badge>

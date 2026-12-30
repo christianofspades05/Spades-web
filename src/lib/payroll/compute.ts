@@ -57,6 +57,10 @@ export interface DayMark {
   employee_id: string | null
   mark_date: string
   kind: 'holiday' | 'leave'
+  /** Holidays: hours paid to hourly staff even if they don't work. */
+  paid_hours?: number
+  /** Holidays: increase on what's earned for hours worked (30 = +30%). */
+  premium_percent?: number
 }
 
 export interface PayrollWarning {
@@ -76,6 +80,7 @@ export interface PayrollItemResult {
   absent_days: number
   base_pay_cents: number
   overtime_pay_cents: number
+  holiday_pay_cents: number
   late_deduction_cents: number
   undertime_deduction_cents: number
   absence_deduction_cents: number
@@ -245,6 +250,8 @@ export interface ComputeInput {
   /** Manila "today" — days after it are never counted as absences. */
   today: string
   roundTo?: number
+  /** False for inactive staff: they get no pay for holidays not worked. */
+  isActive?: boolean
 }
 
 export interface ComputeOutput {
@@ -257,6 +264,7 @@ export function totals(
     PayrollItemResult,
     | 'base_pay_cents'
     | 'overtime_pay_cents'
+    | 'holiday_pay_cents'
     | 'late_deduction_cents'
     | 'undertime_deduction_cents'
     | 'absence_deduction_cents'
@@ -271,12 +279,44 @@ export function totals(
     .reduce((s, a) => s + a.amount_cents, 0)
   const gross =
     parts.base_pay_cents +
-    parts.overtime_pay_cents -
+    parts.overtime_pay_cents +
+    parts.holiday_pay_cents -
     parts.late_deduction_cents -
     parts.undertime_deduction_cents -
     parts.absence_deduction_cents +
     positive
   return { gross_pay_cents: gross, net_pay_cents: gross + negative }
+}
+
+/** The holiday (if any) that applies to this person on `date`. */
+export function holidayOn(
+  dayMarks: DayMark[],
+  employeeId: string,
+  date: string,
+): DayMark | null {
+  const marks = dayMarks.filter(
+    (m) =>
+      m.kind === 'holiday' &&
+      m.mark_date === date &&
+      (m.employee_id === null || m.employee_id === employeeId),
+  )
+  // One set for this person wins over the one for everyone.
+  return marks.find((m) => m.employee_id !== null) ?? marks.at(0) ?? null
+}
+
+/** Extra holiday pay for hourly staff, on top of `workedPay` (what their
+ *  hours earned at normal rates). They get the increased pay for the hours
+ *  worked or the holiday's paid hours, whichever is higher — so working a
+ *  short holiday shift never pays less than staying home. */
+export function hourlyHolidayExtra(
+  holiday: Pick<DayMark, 'paid_hours' | 'premium_percent'>,
+  workedPay: number,
+  hourlyRate: number,
+  isActive = true,
+): number {
+  const increased = workedPay * (1 + (holiday.premium_percent ?? 0) / 100)
+  const paidAnyway = isActive ? (holiday.paid_hours ?? 0) * hourlyRate : 0
+  return Math.max(increased, paidAnyway) - workedPay
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -357,6 +397,7 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
   let daysWorked = 0
   let basePay = 0
   let overtimePay = 0
+  let holidayPay = 0
   let lateDeduction = 0
   let undertimeDeduction = 0
   let absenceDeduction = 0
@@ -370,6 +411,8 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
       0,
     )
     const scheduledMin = profile.scheduled_hours_per_day * 60
+    const holiday = date <= today ? holidayOn(dayMarks, employeeId, date) : null
+    const premium = (holiday?.premium_percent ?? 0) / 100
     if (shifts.length > 0) daysWorked += 1
 
     if (profile.pay_type === 'hourly') {
@@ -382,8 +425,15 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
         : 0
       regularMin += reg
       overtimeMin += ot
-      basePay += (reg / 60) * rate
-      overtimePay += (ot / 60) * rate * profile.overtime_multiplier
+      const regPay = (reg / 60) * rate
+      const otPay = (ot / 60) * rate * profile.overtime_multiplier
+      basePay += regPay
+      overtimePay += otPay
+      if (holiday) {
+        holidayPay += Math.round(
+          hourlyHolidayExtra(holiday, regPay + otPay, rate, input.isActive),
+        )
+      }
       continue
     }
 
@@ -402,7 +452,21 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
       continue
     }
 
+    // Holiday increase on the hours worked; the salary covers the day itself.
+    holidayPay += Math.round(worked * perMin * premium)
+
     if (isRestDay || isMarkedOff) {
+      if (premium > 0 && !isRestDay) {
+        // The holiday's own increase replaces the flat overtime rule below;
+        // only hours past the schedule are overtime.
+        const ot = profile.overtime_enabled
+          ? Math.max(0, worked - scheduledMin)
+          : 0
+        regularMin += worked - ot
+        overtimeMin += ot
+        overtimePay += ot * perMin * profile.overtime_multiplier
+        continue
+      }
       // Work on a day off: all of it is overtime when OT is paid.
       if (profile.overtime_enabled) {
         overtimeMin += worked
@@ -452,6 +516,7 @@ export function computePayrollItem(input: ComputeInput): ComputeOutput {
   const parts = {
     base_pay_cents: Math.round(basePay),
     overtime_pay_cents: Math.round(overtimePay),
+    holiday_pay_cents: holidayPay,
     late_deduction_cents: Math.round(lateDeduction),
     undertime_deduction_cents: Math.round(undertimeDeduction),
     absence_deduction_cents: absenceDeduction,
@@ -497,6 +562,9 @@ export interface DayPay {
   overtimeMinutes: number
   lateMinutes: number
   undertimeMinutes: number
+  /** The part of earnedCents that is holiday pay. */
+  holidayCents: number
+  isHoliday: boolean
   /** What the day earned, in centavos, after its own late/undertime
    *  deductions. */
   earnedCents: number
@@ -556,6 +624,8 @@ export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
     const hasShift = shifts.length > 0 || skipped > 0
     if (date > today && !hasShift) continue
     const profile = profileOn(profiles, date)
+    const holiday = date <= today ? holidayOn(dayMarks, employeeId, date) : null
+    const premium = (holiday?.premium_percent ?? 0) / 100
     const day: DayPay = {
       date,
       status: 'worked',
@@ -563,6 +633,8 @@ export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
       overtimeMinutes: 0,
       lateMinutes: 0,
       undertimeMinutes: 0,
+      holidayCents: 0,
+      isHoliday: holiday !== null,
       earnedCents: 0,
       uncountedShifts: skipped,
     }
@@ -580,16 +652,34 @@ export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
     const isRestDay = profile.rest_days.includes(dayOfWeek(date))
 
     if (profile.pay_type === 'hourly') {
-      if (!hasShift) continue
       const rate = profile.hourly_rate_cents ?? 0
+      if (!hasShift) {
+        const paid = holiday
+          ? Math.round(hourlyHolidayExtra(holiday, 0, rate, input.isActive))
+          : 0
+        if (paid > 0) {
+          out.push({
+            ...day,
+            status: 'holiday',
+            holidayCents: paid,
+            earnedCents: paid,
+          })
+        }
+        continue
+      }
       const ot = profile.overtime_enabled
         ? Math.max(0, worked - scheduledMin)
         : 0
       day.overtimeMinutes = ot
-      day.earnedCents = Math.round(
+      const workedPay =
         ((worked - ot) / 60) * rate +
-          (ot / 60) * rate * profile.overtime_multiplier,
-      )
+        (ot / 60) * rate * profile.overtime_multiplier
+      if (holiday) {
+        day.holidayCents = Math.round(
+          hourlyHolidayExtra(holiday, workedPay, rate, input.isActive),
+        )
+      }
+      day.earnedCents = Math.round(workedPay) + day.holidayCents
       out.push(day)
       continue
     }
@@ -610,13 +700,19 @@ export function dailyPay(input: Omit<ComputeInput, 'adjustments'>): DayPay[] {
       continue
     }
     if (isRestDay || mark) {
-      const ot = profile.overtime_enabled ? worked : 0
+      const allOvertime = premium === 0 || isRestDay
+      const ot = profile.overtime_enabled
+        ? allOvertime
+          ? worked
+          : Math.max(0, worked - scheduledMin)
+        : 0
+      day.holidayCents = Math.round((worked / 60) * hourly * premium)
       day.overtimeMinutes = ot
       const otPay = (ot / 60) * hourly * profile.overtime_multiplier
       // A paid holiday/leave still earns the daily rate on a workday.
       const basePay = !isRestDay && mark ? daily : 0
       day.status = 'worked_day_off'
-      day.earnedCents = Math.round(basePay + otPay)
+      day.earnedCents = Math.round(basePay + otPay) + day.holidayCents
       out.push(day)
       continue
     }

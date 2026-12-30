@@ -40,6 +40,7 @@ type Tables = Database['public']['Tables']
 export type AttendanceLog = Tables['attendance_logs']['Row']
 export type PayProfileRow = Tables['staff_pay_profiles']['Row']
 export type PayrollEmployee = Tables['payroll_employees']['Row']
+type DayMarkRow = Tables['attendance_day_marks']['Row']
 
 /** No pay rate yet: no automatic break (breaks come from the Break button). */
 const DEFAULT_BREAK = { unpaid_break_minutes: 0 }
@@ -210,7 +211,9 @@ export const getMyAttendance = createServerFn({ method: 'GET' })
           .limit(12),
         admin
           .from('attendance_day_marks')
-          .select('employee_id, mark_date, kind')
+          .select(
+            'employee_id, mark_date, kind, note, paid_hours, premium_percent',
+          )
           .or(`employee_id.is.null,employee_id.eq.${employee.id}`)
           .gte('mark_date', period.start)
           .lte('mark_date', period.end),
@@ -258,6 +261,7 @@ export const getMyAttendance = createServerFn({ method: 'GET' })
       shifts: shiftsRes.data,
       dayMarks: marksRes.data,
       today,
+      isActive: employee.is_active,
     })
       .map((d) => ({ ...d, shifts: shiftsByDate.get(d.date) ?? [] }))
       .reverse()
@@ -467,6 +471,8 @@ export interface TeamAttendanceRow extends AttendanceLog {
 export interface TeamAttendance {
   employees: Array<Pick<PayrollEmployee, 'id' | 'full_name' | 'is_active'>>
   rows: TeamAttendanceRow[]
+  /** Holidays in the dates shown. */
+  holidays: Array<DayMarkRow & { locked: boolean }>
   onShiftNow: Array<{
     employeeName: string
     since: string
@@ -483,14 +489,22 @@ export const getTeamAttendance = createServerFn({ method: 'GET' })
     const admin = getSupabaseAdminClient()
     const nowMs = Date.now()
 
-    const [employeesRes, openRes, locked] = await Promise.all([
+    const [employeesRes, openRes, locked, holidaysRes] = await Promise.all([
       admin
         .from('payroll_employees')
         .select('id, full_name, is_active')
         .order('full_name'),
       admin.from('attendance_logs').select('*').is('clock_out_at', null),
       loadLockedPeriods(),
+      admin
+        .from('attendance_day_marks')
+        .select('*')
+        .eq('kind', 'holiday')
+        .gte('mark_date', data.from)
+        .lte('mark_date', data.to)
+        .order('mark_date'),
     ])
+    if (holidaysRes.error) throw holidaysRes.error
     if (employeesRes.error) throw employeesRes.error
     if (openRes.error) throw openRes.error
     const names = new Map(employeesRes.data.map((e) => [e.id, e.full_name]))
@@ -563,6 +577,10 @@ export const getTeamAttendance = createServerFn({ method: 'GET' })
     return {
       employees: employeesRes.data,
       rows,
+      holidays: holidaysRes.data.map((h) => ({
+        ...h,
+        locked: isDateLocked(h.mark_date, locked),
+      })),
       onShiftNow: openRes.data
         .map((s) => ({
           employeeName: names.get(s.employee_id) ?? 'Unknown',

@@ -373,3 +373,96 @@ describe('dailyPay', () => {
     expect(day).toMatchObject({ uncountedShifts: 1, earnedCents: 0 })
   })
 })
+
+describe('holiday pay', () => {
+  const day = '2026-12-08'
+  const both = (
+    profile: PayProfile,
+    shifts: Shift[],
+    settings: { paid_hours: number; premium_percent: number },
+    opts: { today?: string; isActive?: boolean } = {},
+  ) => {
+    const input = {
+      employeeId: 'e1',
+      period,
+      profiles: [profile],
+      shifts,
+      dayMarks: [
+        {
+          employee_id: null,
+          mark_date: day,
+          kind: 'holiday' as const,
+          ...settings,
+        },
+      ],
+      today: opts.today ?? period.end,
+      isActive: opts.isActive,
+    }
+    return {
+      item: computePayrollItem({ ...input, adjustments: [] }).item!,
+      day: dailyPay(input).find((d) => d.date === day),
+    }
+  }
+  const eightHours = () => shift(day, '09:00', '18:00')
+
+  it('hourly, +30%: 8 hrs at ₱100 pays ₱1,040', () => {
+    const r = both(base, [eightHours()], { paid_hours: 0, premium_percent: 30 })
+    expect(r.item.base_pay_cents).toBe(80_000)
+    expect(r.item.holiday_pay_cents).toBe(24_000)
+    expect(r.item.net_pay_cents).toBe(104_000)
+    expect(r.day).toMatchObject({ earnedCents: 104_000, holidayCents: 24_000 })
+  })
+
+  it('hourly, paid 8 hours: pays ₱800 without working', () => {
+    const r = both(base, [], { paid_hours: 8, premium_percent: 100 })
+    expect(r.item.net_pay_cents).toBe(80_000)
+    expect(r.item.days_worked).toBe(0)
+    expect(r.day).toMatchObject({ status: 'holiday', earnedCents: 80_000 })
+  })
+
+  it('hourly: pays the higher of the two, never both', () => {
+    const settings = { paid_hours: 8, premium_percent: 100 }
+    expect(both(base, [eightHours()], settings).item.net_pay_cents).toBe(
+      160_000,
+    )
+    // 2 hrs doubled = ₱400, below the ₱800 for staying home.
+    const short = both(base, [shift(day, '09:00', '11:00')], settings)
+    expect(short.item.net_pay_cents).toBe(80_000)
+    expect(short.day?.earnedCents).toBe(80_000)
+  })
+
+  it('not paid before the day arrives, or to inactive staff', () => {
+    const settings = { paid_hours: 8, premium_percent: 0 }
+    expect(
+      both(base, [], settings, { today: '2026-12-07' }).item.net_pay_cents,
+    ).toBe(0)
+    expect(
+      both(base, [], settings, { isActive: false }).item.net_pay_cents,
+    ).toBe(0)
+  })
+
+  it('the increase also applies to overtime', () => {
+    const r = both(
+      { ...base, overtime_enabled: true },
+      [shift(day, '09:00', '20:00')],
+      { paid_hours: 0, premium_percent: 100 },
+    )
+    // (₱800 + 2 hrs × ₱125) × 2
+    expect(r.item.net_pay_cents).toBe(210_000)
+    expect(r.day?.earnedCents).toBe(210_000)
+  })
+
+  it('monthly: salary covers the day; working adds the increase only', () => {
+    const settings = { paid_hours: 8, premium_percent: 30 }
+    const daily = dailyRateCents(monthly)
+    expect(both(monthly, [], settings).item.holiday_pay_cents).toBe(0)
+    const r = both(
+      { ...monthly, overtime_enabled: true },
+      [eightHours()],
+      settings,
+    )
+    expect(r.item.holiday_pay_cents).toBe(Math.round(daily * 0.3))
+    expect(r.item.overtime_pay_cents).toBe(0)
+    expect(r.day?.earnedCents).toBe(Math.round(daily) + Math.round(daily * 0.3))
+  })
+})
