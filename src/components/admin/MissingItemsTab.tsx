@@ -166,8 +166,6 @@ export function MissingItemsTab({
         />
       </div>
 
-      <PendingRestockList orders={pending} />
-
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
 
       {!data || !summary ? (
@@ -316,6 +314,11 @@ export function MissingItemsTab({
           )}
         </>
       )}
+
+      {/* Action list for held stock: below the analytics so those stay on top. */}
+      <div className="mt-8">
+        <PendingRestockList orders={pending} />
+      </div>
     </div>
   )
 }
