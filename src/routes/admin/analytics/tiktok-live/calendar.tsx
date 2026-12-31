@@ -123,7 +123,7 @@ function LivePayCalendarPage() {
         title="TikTok LIVE"
         subtitle="LIVE seller pay for each day."
       />
-      <LiveTabs active="calendar" isOwner />
+      <LiveTabs active="calendar" show />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <button

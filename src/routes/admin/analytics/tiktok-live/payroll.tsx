@@ -57,7 +57,8 @@ type Slot = LivePayrollData['slots'][number]
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
 function LivePayrollPage() {
-  const { slots, sellers, period, today, usualSellers } = Route.useLoaderData()
+  const { slots, sellers, period, today, usualSellers, canEdit } =
+    Route.useLoaderData()
   const navigate = Route.useNavigate()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -96,7 +97,7 @@ function LivePayrollPage() {
         title="TikTok LIVE"
         subtitle="₱175 an hour. ₱300 more at ₱20,000 real sales, and ₱800 more at ₱30,000."
       />
-      <LiveTabs active="payroll" isOwner />
+      <LiveTabs active="payroll" show />
 
       <div className="mb-4 flex items-center gap-2">
         <button
@@ -132,24 +133,31 @@ function LivePayrollPage() {
         <Stat label="Left to pay" value={formatCentsAsPHP(total - paid)} />
       </div>
 
-      <div className="mb-8 grid gap-4 lg:grid-cols-2">
-        <SessionSellers
-          key={period.start}
-          periodStart={period.start}
-          usualSellers={usualSellers}
-          sellers={sellers}
-          busy={busy}
-          run={run}
-        />
-        <Sellers sellers={sellers} busy={busy} run={run} />
-      </div>
+      {canEdit && (
+        <div className="mb-8 grid gap-4 lg:grid-cols-2">
+          <SessionSellers
+            key={period.start}
+            periodStart={period.start}
+            usualSellers={usualSellers}
+            sellers={sellers}
+            busy={busy}
+            run={run}
+          />
+          <Sellers sellers={sellers} busy={busy} run={run} />
+        </div>
+      )}
 
       {unassigned.length > 0 && (
         <Section
           title={`Needs a seller (${unassigned.length})`}
-          note="Choose who did these LIVEs. They aren't in the total yet."
+          note={`${canEdit ? 'Choose who did these LIVEs. ' : ''}They aren't in the total yet.`}
         >
-          <SlotTable slots={unassigned} sellers={sellers} run={run} />
+          <SlotTable
+            slots={unassigned}
+            sellers={sellers}
+            canEdit={canEdit}
+            run={run}
+          />
         </Section>
       )}
 
@@ -165,7 +173,7 @@ function LivePayrollPage() {
             note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${sum.hours} hours ${formatCentsAsPHP(sum.hourlyCents)} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
             action={
               <div className="flex flex-wrap items-center gap-2">
-                {due.length < own.length && (
+                {canEdit && due.length < own.length && (
                   <button
                     type="button"
                     disabled={busy}
@@ -185,6 +193,10 @@ function LivePayrollPage() {
                 {due.length === 0 ? (
                   <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700">
                     Paid
+                  </span>
+                ) : !canEdit ? (
+                  <span className="text-sm text-neutral-500">
+                    {formatCentsAsPHP(dueCents)} left to pay
                   </span>
                 ) : period.end >= today ? (
                   <span className="text-xs text-neutral-500">
@@ -214,7 +226,12 @@ function LivePayrollPage() {
               </div>
             }
           >
-            <SlotTable slots={own} sellers={sellers} run={run} />
+            <SlotTable
+              slots={own}
+              sellers={sellers}
+              canEdit={canEdit}
+              run={run}
+            />
           </Section>
         )
       })}
@@ -418,10 +435,12 @@ function Sellers({
 function SlotTable({
   slots,
   sellers,
+  canEdit,
   run,
 }: {
   slots: Slot[]
   sellers: LiveSeller[]
+  canEdit: boolean
   run: Run
 }) {
   const right = `${tableCellClassName} text-right whitespace-nowrap`
@@ -478,11 +497,15 @@ function SlotTable({
                     slotKey={slot.key}
                     sellerId={slot.sellerId}
                     sellers={sellers}
-                    disabled={slot.paid}
+                    disabled={slot.paid || !canEdit}
                   />
                 </td>
                 <td className={right}>
-                  <HoursCell key={slot.hours} slot={slot} run={run} />
+                  {canEdit && !slot.paid ? (
+                    <HoursCell key={slot.hours} slot={slot} run={run} />
+                  ) : (
+                    slot.hours
+                  )}
                 </td>
                 <td className={right}>{formatCentsAsPHP(slot.hourlyCents)}</td>
                 <td className={right}>{formatCentsAsPHP(slot.realCents)}</td>
@@ -505,7 +528,6 @@ function SlotTable({
 
 function HoursCell({ slot, run }: { slot: Slot; run: Run }) {
   const [value, setValue] = useState(String(slot.hours))
-  if (slot.paid) return slot.hours
   const save = (hours: number | null) =>
     run(() => setLiveSlotHours({ data: { slotKey: slot.key, hours } }))
   return (

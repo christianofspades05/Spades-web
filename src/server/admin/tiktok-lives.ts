@@ -11,6 +11,7 @@ import { fetchAllRows } from '#/lib/utils/paginate'
 import { logStaffActivity } from './activity-log'
 import { loadLiveSlots } from './live-slots'
 import type { LiveSeller } from './live-slots'
+import { canViewLivePayroll } from './payroll-access'
 import { syncTikTokLives } from './tiktok-live-sync'
 import type { TikTokLiveSyncResult } from './tiktok-live-sync'
 import type {
@@ -41,7 +42,7 @@ export interface TikTokLivesPage {
   updatedAt: string | null
   sellers: LiveSeller[]
   /** Shows the Payroll and Pay calendar tabs. */
-  isPayrollOwner: boolean
+  showPayTabs: boolean
 }
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -111,7 +112,7 @@ export const getTikTokLives = createServerFn({ method: 'GET' })
     return {
       updatedAt: latest.data?.synced_at ?? null,
       sellers: slots.sellers,
-      isPayrollOwner,
+      showPayTabs: canViewLivePayroll(staff),
       lives: rows.map((r) => ({
         id: r.live_id,
         username: r.username,

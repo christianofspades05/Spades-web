@@ -97,7 +97,7 @@ function TikTokLivePage() {
     lives: allLives,
     updatedAt,
     sellers,
-    isPayrollOwner,
+    showPayTabs,
   } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -194,7 +194,7 @@ function TikTokLivePage() {
         }
       />
 
-      <LiveTabs active="lives" isOwner={isPayrollOwner} />
+      <LiveTabs active="lives" show={showPayTabs} />
 
       <p role="status" className="-mt-3 mb-4 text-xs text-neutral-500">
         {message ??

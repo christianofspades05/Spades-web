@@ -1846,6 +1846,7 @@ export interface Database {
             role: StaffRole
             is_active: boolean
             can_manage_payroll: boolean
+            can_view_live_payroll: boolean
             created_at: string
             updated_at: string
           }

@@ -14,16 +14,16 @@ const TABS = [
   },
 ] as const
 
-/** Tabs of the TikTok LIVE page. Pay is owner-only, so other staff only have
- *  the LIVEs and see no tabs. */
+/** Tabs of the TikTok LIVE page. Pay is for the owner and staff they let see
+ *  it, so other staff only have the LIVEs and see no tabs. */
 export function LiveTabs({
   active,
-  isOwner,
+  show,
 }: {
   active: (typeof TABS)[number]['key']
-  isOwner: boolean
+  show: boolean
 }) {
-  if (!isOwner) return null
+  if (!show) return null
   return (
     <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200">
       {TABS.map((tab) => (

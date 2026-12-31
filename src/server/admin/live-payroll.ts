@@ -1,5 +1,6 @@
 /**
- * TikTok LIVE seller payroll. Pay is visible to the payroll owner only;
+ * TikTok LIVE seller payroll. Pay is visible to the payroll owner and to
+ * staff with can_view_live_payroll; only the owner can change it. All
  * other admins may only choose who did a LIVE that no usual seller covers,
  * such as a custom one (assignLiveSeller).
  */
@@ -15,7 +16,7 @@ import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { logStaffActivity } from './activity-log'
 import { loadLiveSlots } from './live-slots'
 import type { LiveSlots } from './live-slots'
-import { requirePayrollOwner } from './payroll-access'
+import { requireLivePayrollViewer, requirePayrollOwner } from './payroll-access'
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const slotKeySchema = z
@@ -29,6 +30,7 @@ const today = () => manilaDate(new Date().toISOString())
 export interface LivePayrollData extends LiveSlots {
   period: { start: string; end: string }
   today: string
+  canEdit: boolean
   /** Who usually does each session, as of the end of this cutoff. */
   usualSellers: { session: LiveSessionId; sellerId: string | null }[]
 }
@@ -36,7 +38,7 @@ export interface LivePayrollData extends LiveSlots {
 export const getLivePayroll = createServerFn({ method: 'GET' })
   .validator(z.object({ date: dateKey.optional() }))
   .handler(async ({ data }): Promise<LivePayrollData> => {
-    await requirePayrollOwner()
+    const staff = await requireLivePayrollViewer()
     const admin = getSupabaseAdminClient()
     const period = periodForDate(data.date ?? today())
     const [slots, { data: rows, error }] = await Promise.all([
@@ -56,6 +58,7 @@ export const getLivePayroll = createServerFn({ method: 'GET' })
       ...slots,
       period,
       today: today(),
+      canEdit: staff.can_manage_payroll,
       usualSellers: LIVE_SESSION_IDS.map((session) => ({
         session,
         sellerId: usualSeller(sessionSellers, session, period.end),
@@ -78,7 +81,7 @@ export const getLivePayCalendar = createServerFn({ method: 'GET' })
     }),
   )
   .handler(async ({ data }): Promise<LivePayCalendar> => {
-    await requirePayrollOwner()
+    await requireLivePayrollViewer()
     const month = data.month ?? today().slice(0, 7)
     const { start, end } = monthRange(month)
     return {
