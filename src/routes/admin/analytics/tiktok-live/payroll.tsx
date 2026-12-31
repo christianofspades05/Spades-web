@@ -15,7 +15,7 @@ import {
 import type { LivePayrollData } from '#/server/admin/live-payroll'
 import type { LiveSeller } from '#/server/admin/live-slots'
 import { LIVE_SESSIONS } from '#/lib/analytics/live-sessions'
-import { sumPay } from '#/lib/live-pay/compute'
+import { salesBonuses, sumPay } from '#/lib/live-pay/compute'
 import {
   FLAG_TEXT,
   formatHours,
@@ -98,13 +98,15 @@ function LivePayrollPage() {
     .filter((p) => p.slots.length > 0)
   const total = sumPay(assigned).payCents
   const paid = sumPay(assigned.filter((s) => s.paid)).payCents
+  const [firstBonus, secondBonus] = salesBonuses(period.start)
+  const pesos = (cents: number) => formatCentsAsPHP(cents).replace('.00', '')
   const goTo = (date: string) => navigate({ search: { date } })
 
   return (
     <div className="w-full px-4 py-6 sm:px-8 sm:py-10">
       <PageHeader
         title="TikTok LIVE"
-        subtitle="₱175 an hour. ₱300 more at ₱20,000 real sales, and ₱800 more at ₱30,000."
+        subtitle={`₱175 an hour. ₱300 bonus at ${pesos(firstBonus.fromCents)} real sales, or ₱800 at ${pesos(secondBonus.fromCents)}.`}
       />
       <LiveTabs active="payroll" show />
 

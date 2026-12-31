@@ -9,7 +9,8 @@
  *   hour comes off, and another for every further hour late. Sessions before
  *   SHORT_LATE_DEDUCTED_SINCE follow the first rule: up to 10 minutes late is
  *   full pay.
- * - Real sales of ₱20k earn ₱300, and ₱30k earn ₱500 more (₱800 in all).
+ * - Real sales of ₱30k earn ₱300, and ₱40k earn ₱500 more (₱800 in all).
+ *   Sessions before HIGHER_BONUS_SINCE needed ₱20k and ₱30k.
  *   Only orders cancelled within SALES_FINAL_DAYS of the LIVE are left out;
  *   failed deliveries and returns don't lower them.
  * - Holidays are the staff payroll's. A holiday raises the hourly pay by its
@@ -29,10 +30,20 @@ export const OWN_TIKTOK_ACCOUNT = 'spades_officialbrand'
 export const HOURLY_RATE_CENTS = 17_500
 export const LATE_GRACE_MINUTES = 10
 export const SHORT_LATE_DEDUCTED_SINCE = '2026-12-16'
-export const SALES_BONUSES = [
-  { fromCents: 2_000_000, bonusCents: 30_000 },
-  { fromCents: 3_000_000, bonusCents: 50_000 },
-] as const
+export const HIGHER_BONUS_SINCE = '2026-12-16'
+
+/** Bonuses add up: reaching the second one earns both. */
+export function salesBonuses(date: string) {
+  return date >= HIGHER_BONUS_SINCE
+    ? [
+        { fromCents: 3_000_000, bonusCents: 30_000 },
+        { fromCents: 4_000_000, bonusCents: 50_000 },
+      ]
+    : [
+        { fromCents: 2_000_000, bonusCents: 30_000 },
+        { fromCents: 3_000_000, bonusCents: 50_000 },
+      ]
+}
 /** Days after a LIVE ends that its real sales can still go down. The same
  *  number is in the tiktok_live_order_totals SQL function. */
 export const SALES_FINAL_DAYS = 3
@@ -114,8 +125,8 @@ export function lateDeductionMinutes(
   return date >= SHORT_LATE_DEDUCTED_SINCE ? lateMinutes : 0
 }
 
-export function salesBonusCents(realCents: number): number {
-  return SALES_BONUSES.reduce(
+export function salesBonusCents(realCents: number, date: string): number {
+  return salesBonuses(date).reduce(
     (sum, b) => (realCents >= b.fromCents ? sum + b.bonusCents : sum),
     0,
   )
@@ -222,7 +233,7 @@ function toSlot(
   if (hoursEdited) hours = override.hours!
   const realCents = lives.reduce((sum, l) => sum + (l.realCents ?? 0), 0)
   const hourlyCents = Math.round(hours * HOURLY_RATE_CENTS)
-  const bonusCents = salesBonusCents(realCents)
+  const bonusCents = salesBonusCents(realCents, date)
   const sellerId = override?.sellerSet ? override.sellerId : usualSellerId
   const holiday =
     sellerId && excludedSellerIds.includes(sellerId)

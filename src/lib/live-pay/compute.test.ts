@@ -54,16 +54,29 @@ it('from Dec 16, up to 10 minutes late loses those minutes', () => {
   expect(pay('17T05:11')).toBe(52_500)
 })
 
-it('adds 300 at 20k and 800 at 30k of real sales', () => {
+it('before Dec 16, adds 300 at 20k and 800 at 30k of real sales', () => {
   expect(
-    [19_999.99, 20_000, 29_999, 30_000].map((p) => salesBonusCents(p * 100)),
+    [19_999.99, 20_000, 29_999, 30_000].map((p) =>
+      salesBonusCents(p * 100, '2026-12-15'),
+    ),
   ).toEqual([0, 30_000, 30_000, 80_000])
   expect(slot([live('10T10:00', '10T14:00', 30_000)]).payCents).toBe(150_000)
 })
 
+it('from Dec 16, adds 300 at 30k and 800 at 40k of real sales', () => {
+  expect(
+    [20_000, 29_999.99, 30_000, 39_999, 40_000].map((p) =>
+      salesBonusCents(p * 100, '2026-12-16'),
+    ),
+  ).toEqual([0, 0, 30_000, 30_000, 80_000])
+})
+
 it('pays a restarted LIVE once and adds its sales together', () => {
   const slots = buildSlots(
-    [live('22T08:14', '22T09:02', 8_000), live('22T05:00', '22T08:12', 12_000)],
+    [
+      live('22T08:14', '22T09:02', 18_000),
+      live('22T05:00', '22T08:12', 12_000),
+    ],
     [],
     [],
   )
