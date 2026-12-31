@@ -5,7 +5,12 @@ import { z } from 'zod'
 import { getLivePayCalendar } from '#/server/admin/live-payroll'
 import type { LivePayCalendar } from '#/server/admin/live-payroll'
 import { sumPay } from '#/lib/live-pay/compute'
-import { FLAG_TEXT, lateText, liveTimeText } from '#/lib/live-pay/format'
+import {
+  FLAG_TEXT,
+  formatHours,
+  lateText,
+  liveTimeText,
+} from '#/lib/live-pay/format'
 import { monthRange, monthWeeks, shiftMonth } from '#/lib/payroll/calendar'
 import { WEEKDAYS, formatManilaDate, formatMonth } from '#/lib/payroll/format'
 import { formatCentsAsPHP } from '#/lib/utils/money'
@@ -111,7 +116,7 @@ function LivePayCalendarPage() {
           </p>
         ))}
         <p className="font-medium">
-          {s.hours}h · {shortPay(s.payCents)}
+          {formatHours(s.hours)} · {shortPay(s.payCents)}
           {s.bonusCents > 0 && ` (${shortPay(s.bonusCents)} bonus)`}
         </p>
       </div>
@@ -203,7 +208,7 @@ function LivePayCalendarPage() {
               <span
                 className={`block text-xs ${active ? 'text-neutral-300' : 'text-neutral-500'}`}
               >
-                {c.hours} hours
+                {formatHours(c.hours)}
               </span>
             </button>
           )

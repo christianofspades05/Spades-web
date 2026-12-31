@@ -202,7 +202,7 @@ export const setLiveSlotHours = createServerFn({ method: 'POST' })
   .validator(
     z.object({
       slotKey: slotKeySchema,
-      hours: z.number().min(0).max(24).multipleOf(0.25).nullable(),
+      hours: z.number().min(0).max(24).multipleOf(0.01).nullable(),
     }),
   )
   .handler(async ({ data }) => {

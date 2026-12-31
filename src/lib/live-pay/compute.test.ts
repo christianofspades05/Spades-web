@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import {
   applyPaid,
   buildSlots,
-  lateHours,
+  lateDeductionMinutes,
   salesBonusCents,
   usualSeller,
 } from './compute'
@@ -25,7 +25,7 @@ const cosmo: SessionSeller[] = [
 const slot = (l: PayLive[], o: SlotOverride[] = []) =>
   buildSlots(l, cosmo, o)[0]
 
-it('10 minutes late is full pay, 11 minutes loses an hour', () => {
+it('before Dec 16, 10 minutes late is full pay and 11 loses an hour', () => {
   expect(slot([live('10T10:05', '10T14:00')])).toMatchObject({
     sellerId: 'cosmo',
     hours: 4,
@@ -37,7 +37,21 @@ it('10 minutes late is full pay, 11 minutes loses an hour', () => {
     hours: 3,
     payCents: 52_500,
   })
-  expect([0, 10, 11, 70, 71].map(lateHours)).toEqual([0, 0, 1, 1, 2])
+  expect(
+    [0, 10, 11, 70, 71].map((m) => lateDeductionMinutes(m, '2026-12-15')),
+  ).toEqual([0, 0, 60, 60, 120])
+})
+
+it('from Dec 16, up to 10 minutes late loses those minutes', () => {
+  expect(
+    [0, 1, 10, 11, 70, 71].map((m) => lateDeductionMinutes(m, '2026-12-16')),
+  ).toEqual([0, 1, 10, 60, 60, 120])
+  const pay = (start: string) =>
+    buildSlots([live(start, '17T09:00')], [], [])[0].payCents
+  expect(pay('17T05:00')).toBe(70_000)
+  // 3 h 50 m at ₱175.
+  expect(pay('17T05:10')).toBe(67_083)
+  expect(pay('17T05:11')).toBe(52_500)
 })
 
 it('adds 300 at 20k and 800 at 30k of real sales', () => {

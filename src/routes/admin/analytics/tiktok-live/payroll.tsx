@@ -15,7 +15,12 @@ import type { LivePayrollData } from '#/server/admin/live-payroll'
 import type { LiveSeller } from '#/server/admin/live-slots'
 import { LIVE_SESSIONS } from '#/lib/analytics/live-sessions'
 import { sumPay } from '#/lib/live-pay/compute'
-import { FLAG_TEXT, lateText, liveTimeText } from '#/lib/live-pay/format'
+import {
+  FLAG_TEXT,
+  formatHours,
+  lateText,
+  liveTimeText,
+} from '#/lib/live-pay/format'
 import { nextPeriod, previousPeriod } from '#/lib/payroll/compute'
 import { formatManilaDate, formatPeriod } from '#/lib/payroll/format'
 import { getErrorMessage } from '#/lib/utils/errors'
@@ -170,7 +175,7 @@ function LivePayrollPage() {
           <Section
             key={seller.id}
             title={`${seller.name} · ${formatCentsAsPHP(sum.payCents)}`}
-            note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${sum.hours} hours ${formatCentsAsPHP(sum.hourlyCents)} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
+            note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${formatHours(sum.hours)} ${formatCentsAsPHP(sum.hourlyCents)} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 {canEdit && due.length < own.length && (
@@ -504,7 +509,7 @@ function SlotTable({
                   {canEdit && !slot.paid ? (
                     <HoursCell key={slot.hours} slot={slot} run={run} />
                   ) : (
-                    slot.hours
+                    formatHours(slot.hours)
                   )}
                 </td>
                 <td className={right}>{formatCentsAsPHP(slot.hourlyCents)}</td>
@@ -527,7 +532,9 @@ function SlotTable({
 }
 
 function HoursCell({ slot, run }: { slot: Slot; run: Run }) {
-  const [value, setValue] = useState(String(slot.hours))
+  // 3h 55m is 3.92 here.
+  const shown = String(Math.round(slot.hours * 100) / 100)
+  const [value, setValue] = useState(shown)
   const save = (hours: number | null) =>
     run(() => setLiveSlotHours({ data: { slotKey: slot.key, hours } }))
   return (
@@ -537,15 +544,14 @@ function HoursCell({ slot, run }: { slot: Slot; run: Run }) {
         aria-label="Paid hours"
         min={0}
         max={24}
-        step={0.25}
+        step={0.01}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         onBlur={async (e) => {
           const valid = value !== '' && e.currentTarget.validity.valid
-          if (valid && Number(value) === slot.hours) return
-          if (!valid || !(await save(Number(value))))
-            setValue(String(slot.hours))
+          if (valid && value === shown) return
+          if (!valid || !(await save(Number(value)))) setValue(shown)
         }}
         className="w-18 rounded-md border border-neutral-300 px-2 py-1 text-right text-sm"
       />

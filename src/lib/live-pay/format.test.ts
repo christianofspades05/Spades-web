@@ -10,9 +10,14 @@ it('says when the LIVE really ran and for how long', () => {
 })
 
 it('only calls out lateness that costs pay', () => {
-  const late = (lateMinutes: number, hoursEdited = false) =>
-    lateText({ lateMinutes, hoursEdited })
-  expect(late(10)).toBeNull()
+  const late = (
+    lateMinutes: number,
+    hoursEdited = false,
+    date = '2026-12-16',
+  ) => lateText({ lateMinutes, hoursEdited, date })
+  expect(late(0)).toBeNull()
+  expect(late(10, false, '2026-12-15')).toBeNull()
+  expect(late(10)).toBe('10m late, −10m pay')
   expect(late(11)).toBe('11m late, −1h pay')
   expect(late(99)).toBe('1h 39m late, −2h pay')
   expect(late(99, true)).toBe('1h 39m late')

@@ -1,5 +1,5 @@
 import { formatManilaTime, formatMinutes } from '#/lib/payroll/format'
-import { LATE_GRACE_MINUTES, lateHours } from './compute'
+import { lateDeductionMinutes } from './compute'
 import type { LiveSlot, SlotFlag } from './compute'
 
 export const FLAG_TEXT: Record<SlotFlag, string> = {
@@ -19,14 +19,16 @@ export function liveTimeText(
   return `${start} – ${formatManilaTime(slot.endedAt)} (${formatMinutes(minutes)})`
 }
 
-/** null when on time or within the grace period. */
+/** null when on time, or when being late cost nothing. */
 export function lateText(
-  slot: Pick<LiveSlot, 'lateMinutes' | 'hoursEdited'>,
+  slot: Pick<LiveSlot, 'date' | 'lateMinutes' | 'hoursEdited'>,
 ): string | null {
-  if (slot.lateMinutes <= LATE_GRACE_MINUTES) return null
+  const deducted = lateDeductionMinutes(slot.lateMinutes, slot.date)
+  if (deducted === 0) return null
   const late = `${formatMinutes(slot.lateMinutes)} late`
   // Edited hours replace the rule, so nothing was deducted by it.
-  return slot.hoursEdited
-    ? late
-    : `${late}, −${lateHours(slot.lateMinutes)}h pay`
+  return slot.hoursEdited ? late : `${late}, −${formatMinutes(deducted)} pay`
 }
+
+/** 3.75 → "3h 45m". */
+export const formatHours = (hours: number) => formatMinutes(hours * 60)

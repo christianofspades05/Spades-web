@@ -5,8 +5,10 @@
  *
  * Rules, set by the owner on 2026-12-30:
  * - ₱175 an hour for the session's scheduled hours (4 hours = ₱700).
- * - Up to 10 minutes late is still full pay. From 11 minutes late one hour
- *   comes off, and another for every further hour late.
+ * - Up to 10 minutes late loses those exact minutes. From 11 minutes late one
+ *   hour comes off, and another for every further hour late. Sessions before
+ *   SHORT_LATE_DEDUCTED_SINCE follow the first rule: up to 10 minutes late is
+ *   full pay.
  * - Real sales (after cancelled orders) of ₱20k earn ₱300, and ₱30k earn
  *   ₱500 more (₱800 in all).
  * - A LIVE that fits no session is paid for its length, to the nearest half
@@ -23,6 +25,7 @@ import type { LiveSessionId } from '#/lib/analytics/live-sessions'
 export const OWN_TIKTOK_ACCOUNT = 'spades_officialbrand'
 export const HOURLY_RATE_CENTS = 17_500
 export const LATE_GRACE_MINUTES = 10
+export const SHORT_LATE_DEDUCTED_SINCE = '2026-12-16'
 export const SALES_BONUSES = [
   { fromCents: 2_000_000, bonusCents: 30_000 },
   { fromCents: 3_000_000, bonusCents: 50_000 },
@@ -76,10 +79,15 @@ export interface LiveSlot {
   flags: SlotFlag[]
 }
 
-export function lateHours(lateMinutes: number): number {
-  return lateMinutes <= LATE_GRACE_MINUTES
-    ? 0
-    : Math.ceil((lateMinutes - LATE_GRACE_MINUTES) / 60)
+/** Minutes of pay lost for starting late in a session on `date`. */
+export function lateDeductionMinutes(
+  lateMinutes: number,
+  date: string,
+): number {
+  if (lateMinutes > LATE_GRACE_MINUTES) {
+    return Math.ceil((lateMinutes - LATE_GRACE_MINUTES) / 60) * 60
+  }
+  return date >= SHORT_LATE_DEDUCTED_SINCE ? lateMinutes : 0
 }
 
 export function salesBonusCents(realCents: number): number {
@@ -168,7 +176,10 @@ function toSlot(
     const last = placed[placed.length - 1].schedule ?? schedule
     // Whole minutes: 10:10:59 is still 10 minutes late.
     lateMinutes = Math.max(0, Math.floor((start - schedule.start) * 60 + 1e-6))
-    hours = Math.max(0, last.end - schedule.start - lateHours(lateMinutes))
+    hours = Math.max(
+      0,
+      last.end - schedule.start - lateDeductionMinutes(lateMinutes, date) / 60,
+    )
     if (endedAt && slotEnd < last.end - LATE_GRACE_MINUTES / 60) {
       flags.push('ended_early')
     }
