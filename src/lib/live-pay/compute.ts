@@ -6,7 +6,8 @@
  * Rules, set by the owner on 2026-12-30:
  * - ₱175 an hour for the session's scheduled hours (4 hours = ₱700).
  * - Up to 10 minutes late loses those exact minutes. From 11 minutes late one
- *   hour comes off, and another for every further hour late. Sessions before
+ *   hour comes off. Each further hour late works the same way: 1h 8m late
+ *   loses 1h 8m, and 1h 11m late loses 2 hours. Sessions before
  *   SHORT_LATE_DEDUCTED_SINCE follow the first rule: up to 10 minutes late is
  *   full pay.
  * - Real sales of ₱30k earn ₱300, and ₱40k earn ₱500 more (₱800 in all).
@@ -126,10 +127,10 @@ export function lateDeductionMinutes(
   lateMinutes: number,
   date: string,
 ): number {
-  if (lateMinutes > LATE_GRACE_MINUTES) {
-    return Math.ceil((lateMinutes - LATE_GRACE_MINUTES) / 60) * 60
-  }
-  return date >= SHORT_LATE_DEDUCTED_SINCE ? lateMinutes : 0
+  const hours = Math.floor(lateMinutes / 60)
+  const minutes = lateMinutes % 60
+  if (minutes > LATE_GRACE_MINUTES) return (hours + 1) * 60
+  return hours * 60 + (date >= SHORT_LATE_DEDUCTED_SINCE ? minutes : 0)
 }
 
 export function salesBonusCents(realCents: number, date: string): number {

@@ -45,14 +45,18 @@ it('before Dec 16, 10 minutes late is full pay and 11 loses an hour', () => {
 
 it('from Dec 16, up to 10 minutes late loses those minutes', () => {
   expect(
-    [0, 1, 10, 11, 70, 71].map((m) => lateDeductionMinutes(m, '2026-12-16')),
-  ).toEqual([0, 1, 10, 60, 60, 120])
+    [0, 1, 10, 11, 60, 68, 70, 71, 93].map((m) =>
+      lateDeductionMinutes(m, '2026-12-16'),
+    ),
+  ).toEqual([0, 1, 10, 60, 60, 68, 70, 120, 120])
   const pay = (start: string) =>
     buildSlots([live(start, '17T09:00')], [], [])[0].payCents
   expect(pay('17T05:00')).toBe(70_000)
   // 3 h 50 m at ₱175.
   expect(pay('17T05:10')).toBe(67_083)
   expect(pay('17T05:11')).toBe(52_500)
+  // 2 h 52 m at ₱175.
+  expect(pay('17T06:08')).toBe(50_167)
 })
 
 it('before Dec 16, adds 300 at 20k and 800 at 30k of real sales', () => {
