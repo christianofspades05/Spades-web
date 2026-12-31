@@ -15,9 +15,10 @@ export interface LiveOrderTotals {
 export interface LiveSales {
   /** TikTok's own figure. Includes cancelled orders. */
   tiktokCents: number
-  /** Orders bought in the LIVE that were later cancelled. */
+  /** Orders bought in the LIVE and cancelled within 3 days after it. Failed
+   *  deliveries aren't counted. */
   cancelledCents: number
-  /** Orders bought in the LIVE and not cancelled. */
+  /** Orders bought in the LIVE, less cancelledCents. Final after 3 days. */
   realCents: number
   orders: number
   cancelledOrders: number

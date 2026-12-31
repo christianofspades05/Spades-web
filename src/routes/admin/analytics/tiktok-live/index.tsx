@@ -269,7 +269,7 @@ function TikTokLivePage() {
           label="Real LIVE sales"
           value={formatCentsAsPHP(totals.realCents)}
           tone="text-emerald-600"
-          note={`${totals.orders - totals.cancelledOrders} orders bought in a LIVE and not cancelled.`}
+          note={`${totals.orders - totals.cancelledOrders} orders bought in a LIVE and not cancelled within 3 days.`}
         />
       </div>
 
@@ -292,8 +292,8 @@ function TikTokLivePage() {
           </p>
         )}
         <p>
-          Cancelled includes failed deliveries. Returns after delivery are not
-          deducted.
+          Real sales are final 3 days after each LIVE. Orders cancelled later,
+          failed deliveries and returns are not deducted.
         </p>
       </div>
 

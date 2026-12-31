@@ -9,8 +9,11 @@
  *   hour comes off, and another for every further hour late. Sessions before
  *   SHORT_LATE_DEDUCTED_SINCE follow the first rule: up to 10 minutes late is
  *   full pay.
- * - Real sales (after cancelled orders) of ₱20k earn ₱300, and ₱30k earn
- *   ₱500 more (₱800 in all).
+ * - Real sales of ₱20k earn ₱300, and ₱30k earn ₱500 more (₱800 in all).
+ *   Only orders cancelled within SALES_FINAL_DAYS of the LIVE are left out;
+ *   failed deliveries and returns don't lower them.
+ * - Holidays are the staff payroll's. A holiday raises the hourly pay by its
+ *   percentage, not the sales bonus, and only for sessions done that day.
  * - A LIVE that fits no session is paid for its length, to the nearest half
  *   hour, and staff choose who did it.
  */
@@ -30,6 +33,9 @@ export const SALES_BONUSES = [
   { fromCents: 2_000_000, bonusCents: 30_000 },
   { fromCents: 3_000_000, bonusCents: 50_000 },
 ] as const
+/** Days after a LIVE ends that its real sales can still go down. The same
+ *  number is in the tiktok_live_order_totals SQL function. */
+export const SALES_FINAL_DAYS = 3
 /** On air for less than this in total isn't a session (a false start). */
 const MIN_AIR_MINUTES = 30
 
@@ -55,6 +61,19 @@ export interface SlotOverride {
   hours: number | null
 }
 
+export interface LiveHoliday {
+  date: string
+  name: string
+  /** 30 = +30% hourly pay. */
+  premiumPercent: number
+}
+
+export interface HolidayRules {
+  holidays: LiveHoliday[]
+  /** Sellers who earn normal pay on holidays. */
+  excludedSellerIds: string[]
+}
+
 export type SlotFlag = 'short' | 'ended_early' | 'no_sales_data'
 
 export interface LiveSlot {
@@ -73,7 +92,12 @@ export interface LiveSlot {
   hours: number
   hoursEdited: boolean
   realCents: number
+  /** When real sales stop changing. */
+  salesFinalAt: string
   hourlyCents: number
+  /** The holiday this session gets extra pay for. */
+  holiday: { name: string; premiumPercent: number } | null
+  holidayCents: number
   bonusCents: number
   payCents: number
   flags: SlotFlag[]
@@ -126,6 +150,7 @@ export function buildSlots(
   lives: PayLive[],
   sessionSellers: SessionSeller[],
   overrides: SlotOverride[],
+  holidayRules: HolidayRules = { holidays: [], excludedSellerIds: [] },
 ): LiveSlot[] {
   const groups = new Map<string, PayLive[]>()
   for (const live of lives) {
@@ -136,7 +161,7 @@ export function buildSlots(
 
   return [...groups]
     .map(([key, group]) =>
-      toSlot(key, group, sessionSellers, overrideByKey.get(key)),
+      toSlot(key, group, sessionSellers, overrideByKey.get(key), holidayRules),
     )
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
 }
@@ -146,6 +171,7 @@ function toSlot(
   group: PayLive[],
   sessionSellers: SessionSeller[],
   override: SlotOverride | undefined,
+  { holidays, excludedSellerIds }: HolidayRules,
 ): LiveSlot {
   const lives = [...group].sort(
     (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt),
@@ -197,6 +223,17 @@ function toSlot(
   const realCents = lives.reduce((sum, l) => sum + (l.realCents ?? 0), 0)
   const hourlyCents = Math.round(hours * HOURLY_RATE_CENTS)
   const bonusCents = salesBonusCents(realCents)
+  const sellerId = override?.sellerSet ? override.sellerId : usualSellerId
+  const holiday =
+    sellerId && excludedSellerIds.includes(sellerId)
+      ? undefined
+      : holidays.find((h) => h.date === date && h.premiumPercent > 0)
+  const holidayCents = Math.round(
+    (hourlyCents * (holiday?.premiumPercent ?? 0)) / 100,
+  )
+  const lastMoment = Math.max(
+    ...lives.map((l) => Date.parse(l.endedAt ?? l.startedAt)),
+  )
 
   return {
     key,
@@ -210,13 +247,20 @@ function toSlot(
     endedAt,
     lateMinutes,
     usualSellerId,
-    sellerId: override?.sellerSet ? override.sellerId : usualSellerId,
+    sellerId,
     hours,
     hoursEdited,
     realCents,
+    salesFinalAt: new Date(
+      lastMoment + SALES_FINAL_DAYS * 86_400_000,
+    ).toISOString(),
     hourlyCents,
+    holiday: holiday
+      ? { name: holiday.name, premiumPercent: holiday.premiumPercent }
+      : null,
+    holidayCents,
     bonusCents,
-    payCents: hourlyCents + bonusCents,
+    payCents: hourlyCents + holidayCents + bonusCents,
     flags,
   }
 }
@@ -239,9 +283,10 @@ export function sumPay(slots: LiveSlot[]) {
     (t, s) => ({
       hours: t.hours + s.hours,
       hourlyCents: t.hourlyCents + s.hourlyCents,
+      holidayCents: t.holidayCents + s.holidayCents,
       bonusCents: t.bonusCents + s.bonusCents,
       payCents: t.payCents + s.payCents,
     }),
-    { hours: 0, hourlyCents: 0, bonusCents: 0, payCents: 0 },
+    { hours: 0, hourlyCents: 0, holidayCents: 0, bonusCents: 0, payCents: 0 },
   )
 }

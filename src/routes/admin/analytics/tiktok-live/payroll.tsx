@@ -7,6 +7,7 @@ import {
   getLivePayroll,
   markLiveSellerPaid,
   saveLiveSeller,
+  setLiveSellerHolidayPay,
   setLiveSessionSeller,
   setLiveSlotHours,
   undoLiveSellerPaid,
@@ -18,14 +19,17 @@ import { sumPay } from '#/lib/live-pay/compute'
 import {
   FLAG_TEXT,
   formatHours,
+  holidayText,
   lateText,
   liveTimeText,
+  salesFinalText,
 } from '#/lib/live-pay/format'
 import { nextPeriod, previousPeriod } from '#/lib/payroll/compute'
 import { formatManilaDate, formatPeriod } from '#/lib/payroll/format'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { Card } from '#/components/admin/Card'
+import { HolidaysCard } from '#/components/admin/HolidaysCard'
 import {
   LiveSellerSelect,
   SellerOptions,
@@ -62,7 +66,7 @@ type Slot = LivePayrollData['slots'][number]
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
 function LivePayrollPage() {
-  const { slots, sellers, period, today, usualSellers, canEdit } =
+  const { slots, sellers, period, today, usualSellers, canEdit, holidays } =
     Route.useLoaderData()
   const navigate = Route.useNavigate()
   const router = useRouter()
@@ -149,6 +153,24 @@ function LivePayrollPage() {
             run={run}
           />
           <Sellers sellers={sellers} busy={busy} run={run} />
+          <div className="lg:col-span-2">
+            <HolidaysCard
+              key={period.start}
+              liveSellers
+              holidays={holidays}
+              employees={sellers.map((s) => ({
+                id: s.id,
+                full_name: s.name,
+                is_active: s.isActive,
+                holiday_pay: s.holidayPay,
+              }))}
+              from={period.start}
+              to={period.end}
+              onHolidayPay={(id, holidayPay) =>
+                setLiveSellerHolidayPay({ data: { id, holidayPay } })
+              }
+            />
+          </div>
         </div>
       )}
 
@@ -159,6 +181,7 @@ function LivePayrollPage() {
         >
           <SlotTable
             slots={unassigned}
+            today={today}
             sellers={sellers}
             canEdit={canEdit}
             run={run}
@@ -170,12 +193,13 @@ function LivePayrollPage() {
         const sum = sumPay(own)
         const due = own.filter((s) => !s.paid)
         const dueCents = sumPay(due).payCents
+        const notFinal = due.filter((s) => salesFinalText(s, today)).length
         const target = { sellerId: seller.id, periodStart: period.start }
         return (
           <Section
             key={seller.id}
             title={`${seller.name} · ${formatCentsAsPHP(sum.payCents)}`}
-            note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${formatHours(sum.hours)} ${formatCentsAsPHP(sum.hourlyCents)} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
+            note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${formatHours(sum.hours)} ${formatCentsAsPHP(sum.hourlyCents)}${sum.holidayCents > 0 ? ` · holiday ${formatCentsAsPHP(sum.holidayCents)}` : ''} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 {canEdit && due.length < own.length && (
@@ -215,7 +239,7 @@ function LivePayrollPage() {
                     onClick={() => {
                       if (
                         window.confirm(
-                          `Mark ${formatCentsAsPHP(dueCents)} as paid to ${seller.name}? This only records it. It doesn't send money.`,
+                          `Mark ${formatCentsAsPHP(dueCents)} as paid to ${seller.name}? This only records it. It doesn't send money.${notFinal > 0 ? ` Real sales of ${notFinal} ${notFinal === 1 ? 'session' : 'sessions'} aren't final yet, and the bonus won't change after this.` : ''}`,
                         )
                       )
                         void run(() =>
@@ -233,6 +257,7 @@ function LivePayrollPage() {
           >
             <SlotTable
               slots={own}
+              today={today}
               sellers={sellers}
               canEdit={canEdit}
               run={run}
@@ -246,10 +271,10 @@ function LivePayrollPage() {
       )}
 
       <p className="mt-6 text-xs text-neutral-500">
-        Real sales leave out cancelled orders and failed deliveries, so a bonus
-        can still go down until you mark it paid. Sales that TikTok doesn&apos;t
-        link to an order in the LIVE aren&apos;t counted. TikTok&apos;s data
-        runs up to yesterday.
+        Real sales leave out orders cancelled within 3 days after the LIVE, then
+        they&apos;re final. Failed deliveries and returns don&apos;t lower them.
+        Sales that TikTok doesn&apos;t link to an order in the LIVE aren&apos;t
+        counted. TikTok&apos;s data runs up to yesterday.
       </p>
     </div>
   )
@@ -439,11 +464,13 @@ function Sellers({
 
 function SlotTable({
   slots,
+  today,
   sellers,
   canEdit,
   run,
 }: {
   slots: Slot[]
+  today: string
   sellers: LiveSeller[]
   canEdit: boolean
   run: Run
@@ -457,16 +484,21 @@ function SlotTable({
             <tr>
               <th className={tableHeadClassName}>Session</th>
               <th className={tableHeadClassName}>Seller</th>
-              {['Hours', 'Hourly pay', 'Real sales', 'Bonus', 'Pay'].map(
-                (h) => (
-                  <th
-                    key={h}
-                    className={`${tableHeadClassName} text-right whitespace-nowrap`}
-                  >
-                    {h}
-                  </th>
-                ),
-              )}
+              {[
+                'Hours',
+                'Hourly pay',
+                'Holiday',
+                'Real sales',
+                'Bonus',
+                'Pay',
+              ].map((h) => (
+                <th
+                  key={h}
+                  className={`${tableHeadClassName} text-right whitespace-nowrap`}
+                >
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -513,7 +545,26 @@ function SlotTable({
                   )}
                 </td>
                 <td className={right}>{formatCentsAsPHP(slot.hourlyCents)}</td>
-                <td className={right}>{formatCentsAsPHP(slot.realCents)}</td>
+                <td className={right}>
+                  {slot.holiday ? (
+                    <>
+                      {formatCentsAsPHP(slot.holidayCents)}
+                      <span className="block text-xs text-neutral-500">
+                        {holidayText(slot)}
+                      </span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td className={right}>
+                  {formatCentsAsPHP(slot.realCents)}
+                  {salesFinalText(slot, today) && (
+                    <span className="block text-xs text-neutral-500">
+                      {salesFinalText(slot, today)}
+                    </span>
+                  )}
+                </td>
                 <td className={right}>
                   {slot.bonusCents > 0
                     ? formatCentsAsPHP(slot.bonusCents)

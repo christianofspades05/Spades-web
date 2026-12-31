@@ -60,6 +60,9 @@ export function HolidaysCard({
   from,
   to,
   canAdd = true,
+  liveSellers = false,
+  onHolidayPay = (employeeId, holidayPay) =>
+    setHolidayPay({ data: { employeeId, holidayPay } }),
 }: {
   holidays: HolidayRow[]
   employees: Array<{
@@ -71,6 +74,10 @@ export function HolidaysCard({
   from: string
   to: string
   canAdd?: boolean
+  /** On the LIVE seller payroll: the same holidays, but sellers only get the
+   *  increase, never pay for a day off. */
+  liveSellers?: boolean
+  onHolidayPay?: (id: string, holidayPay: boolean) => Promise<unknown>
 }) {
   const router = useRouter()
   const [form, setForm] = useState<FormState | null>(null)
@@ -164,6 +171,13 @@ export function HolidaysCard({
         )}
       </div>
 
+      {liveSellers && (
+        <p className="mt-1 text-sm text-neutral-500">
+          Same holidays as staff payroll, so a change here also changes staff
+          pay. LIVE sellers get the increase on their hourly pay when they go
+          LIVE that day. The sales bonus stays the same.
+        </p>
+      )}
       {holidays.length === 0 && !form && (
         <p className="mt-1 text-sm text-neutral-500">
           No holidays in these dates.
@@ -182,7 +196,7 @@ export function HolidaysCard({
               </span>
               <span className="text-neutral-600">
                 {holidaySummary(
-                  Number(h.paid_hours),
+                  liveSellers ? 0 : Number(h.paid_hours),
                   Number(h.premium_percent),
                 )}
               </span>
@@ -212,7 +226,13 @@ export function HolidaysCard({
                     className="text-red-600 underline"
                     disabled={busy}
                     onClick={() => {
-                      if (window.confirm('Remove this holiday and its pay?')) {
+                      if (
+                        window.confirm(
+                          liveSellers
+                            ? 'Remove this holiday and its pay, for staff too?'
+                            : 'Remove this holiday and its pay?',
+                        )
+                      ) {
                         void run(() => deleteDayMark({ data: { id: h.id } }))
                       }
                     }}
@@ -279,7 +299,7 @@ export function HolidaysCard({
               />
             </label>
             <label className={labelClassName}>
-              Paid hours if not working
+              Paid hours if not working{liveSellers && ' (staff only)'}
               <input
                 type="number"
                 min={0}
@@ -309,10 +329,9 @@ export function HolidaysCard({
             hrs = <strong>{formatCentsAsPHP(ifWorking)}</strong>
           </p>
           <p className="mt-1 text-xs text-neutral-500">
-            Applies to all active hourly staff ticked under Who gets holiday
-            pay. Someone who works gets whichever is higher, not both. Monthly
-            staff already have the day in their salary, so they only get the
-            increase.
+            {liveSellers
+              ? 'The example is for hourly staff. LIVE sellers aren’t paid for a day off.'
+              : 'Applies to all active hourly staff ticked under Who gets holiday pay. Someone who works gets whichever is higher, not both. Monthly staff already have the day in their salary, so they only get the increase.'}
           </p>
           <div className="mt-3 flex gap-2">
             <button
@@ -339,8 +358,10 @@ export function HolidaysCard({
             Who gets holiday pay
           </p>
           <p className="text-xs text-neutral-500">
-            Untick someone to give them normal pay only, on every holiday.
-            Finalized payrolls don’t change.
+            Untick someone to give them normal pay only, on every holiday.{' '}
+            {liveSellers
+              ? 'Sessions already paid don’t change.'
+              : 'Finalized payrolls don’t change.'}
           </p>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
             {activeStaff.map((e) => (
@@ -355,11 +376,7 @@ export function HolidaysCard({
                   disabled={busy}
                   onChange={(ev) => {
                     const holidayPay = ev.target.checked
-                    void run(() =>
-                      setHolidayPay({
-                        data: { employeeId: e.id, holidayPay },
-                      }),
-                    )
+                    void run(() => onHolidayPay(e.id, holidayPay))
                   }}
                 />
                 {e.full_name}

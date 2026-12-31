@@ -8,8 +8,10 @@ import { sumPay } from '#/lib/live-pay/compute'
 import {
   FLAG_TEXT,
   formatHours,
+  holidayText,
   lateText,
   liveTimeText,
+  salesFinalText,
 } from '#/lib/live-pay/format'
 import { monthRange, monthWeeks, shiftMonth } from '#/lib/payroll/calendar'
 import { WEEKDAYS, formatManilaDate, formatMonth } from '#/lib/payroll/format'
@@ -107,6 +109,14 @@ function LivePayCalendarPage() {
         <p className="text-neutral-600">
           Real sales {formatCentsAsPHP(s.realCents)}
         </p>
+        {salesFinalText(s, today) && (
+          <p className="text-neutral-500">{salesFinalText(s, today)}</p>
+        )}
+        {s.holiday && (
+          <p className="font-medium text-blue-700">
+            {holidayText(s)}: +{shortPay(s.holidayCents)}
+          </p>
+        )}
         {lateText(s) && (
           <p className="font-medium text-red-600">{lateText(s)}</p>
         )}

@@ -1,4 +1,9 @@
-import { formatManilaTime, formatMinutes } from '#/lib/payroll/format'
+import { manilaDate } from '#/lib/payroll/compute'
+import {
+  formatManilaDate,
+  formatManilaTime,
+  formatMinutes,
+} from '#/lib/payroll/format'
 import { lateDeductionMinutes } from './compute'
 import type { LiveSlot, SlotFlag } from './compute'
 
@@ -28,6 +33,20 @@ export function lateText(
   const late = `${formatMinutes(slot.lateMinutes)} late`
   // Edited hours replace the rule, so nothing was deducted by it.
   return slot.hoursEdited ? late : `${late}, −${formatMinutes(deducted)} pay`
+}
+
+/** "Rizal Day +100%", or null on a normal day. */
+export function holidayText(slot: Pick<LiveSlot, 'holiday'>): string | null {
+  return slot.holiday && `${slot.holiday.name} +${slot.holiday.premiumPercent}%`
+}
+
+/** When real sales stop changing, or null once they have. */
+export function salesFinalText(
+  slot: Pick<LiveSlot, 'salesFinalAt'>,
+  today: string,
+): string | null {
+  const date = manilaDate(slot.salesFinalAt)
+  return date < today ? null : `Final after ${formatManilaDate(date)}`
 }
 
 /** 3.75 → "3h 45m". */

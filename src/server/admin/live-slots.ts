@@ -5,7 +5,7 @@ import {
   applyPaid,
   buildSlots,
 } from '#/lib/live-pay/compute'
-import type { LiveSlot } from '#/lib/live-pay/compute'
+import type { LiveHoliday, LiveSlot } from '#/lib/live-pay/compute'
 import { liveOrderSales } from '#/lib/analytics/tiktok-live-sales'
 import { addDays } from '#/lib/payroll/compute'
 import type { getSupabaseAdminClient } from '#/lib/supabase/admin'
@@ -18,6 +18,8 @@ export interface LiveSeller {
   id: string
   name: string
   isActive: boolean
+  /** False = normal pay on holidays. */
+  holidayPay: boolean
 }
 
 export interface LiveSlots {
@@ -29,13 +31,35 @@ export interface LiveSlots {
 export async function loadLiveSellers(admin: Admin): Promise<LiveSeller[]> {
   const { data, error } = await admin
     .from('live_sellers')
-    .select('id, full_name, is_active')
+    .select('id, full_name, is_active, holiday_pay')
     .order('full_name')
   if (error) throw error
   return data.map((s) => ({
     id: s.id,
     name: s.full_name,
     isActive: s.is_active,
+    holidayPay: s.holiday_pay,
+  }))
+}
+
+/** The staff payroll's holidays, for everyone (not one person's day off). */
+async function loadHolidays(
+  admin: Admin,
+  from: string,
+  to: string,
+): Promise<LiveHoliday[]> {
+  const { data, error } = await admin
+    .from('attendance_day_marks')
+    .select('mark_date, note, premium_percent')
+    .eq('kind', 'holiday')
+    .is('employee_id', null)
+    .gte('mark_date', from)
+    .lte('mark_date', to)
+  if (error) throw error
+  return data.map((h) => ({
+    date: h.mark_date,
+    name: h.note ?? 'Holiday',
+    premiumPercent: Number(h.premium_percent),
   }))
 }
 
@@ -52,7 +76,7 @@ export async function loadLiveSlots(
   const { start, end } = storeRangeToUtcBounds(from, addDays(to, 1))
   const ordersEnd = new Date(Date.parse(end) + 86_400_000).toISOString()
 
-  const [lives, totals, sessionSellers, changes, paid, sellers] =
+  const [lives, totals, sessionSellers, changes, paid, sellers, holidays] =
     await Promise.all([
       fetchAllRows((offset) =>
         admin
@@ -99,6 +123,7 @@ export async function loadLiveSlots(
           .range(offset, offset + 999),
       ),
       loadLiveSellers(admin),
+      loadHolidays(admin, from, to),
     ])
   if (sessionSellers.error) throw sessionSellers.error
 
@@ -123,6 +148,10 @@ export async function loadLiveSlots(
       sellerId: c.seller_id,
       hours: c.hours === null ? null : Number(c.hours),
     })),
+    {
+      holidays,
+      excludedSellerIds: sellers.filter((s) => !s.holidayPay).map((s) => s.id),
+    },
   ).filter((s) => s.date >= from && s.date <= to)
 
   const paidSlots = paid.map((p) => p.slot)

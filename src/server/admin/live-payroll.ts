@@ -16,6 +16,7 @@ import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { logStaffActivity } from './activity-log'
 import { loadLiveSlots } from './live-slots'
 import type { LiveSlots } from './live-slots'
+import type { Database } from '#/types/database.types'
 import { requireLivePayrollViewer, requirePayrollOwner } from './payroll-access'
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -31,6 +32,10 @@ export interface LivePayrollData extends LiveSlots {
   period: { start: string; end: string }
   today: string
   canEdit: boolean
+  /** Shared with the staff payroll. Locked once that payroll is finalized. */
+  holidays: (Database['public']['Tables']['attendance_day_marks']['Row'] & {
+    locked: boolean
+  })[]
   /** Who usually does each session, as of the end of this cutoff. */
   usualSellers: { session: LiveSessionId; sellerId: string | null }[]
 }
@@ -41,14 +46,31 @@ export const getLivePayroll = createServerFn({ method: 'GET' })
     const staff = await requireLivePayrollViewer()
     const admin = getSupabaseAdminClient()
     const period = periodForDate(data.date ?? today())
-    const [slots, { data: rows, error }] = await Promise.all([
-      loadLiveSlots(admin, period.start, period.end),
-      admin
-        .from('live_session_sellers')
-        .select('session, effective_from, seller_id')
-        .lte('effective_from', period.end),
-    ])
+    const [slots, { data: rows, error }, holidays, finalized] =
+      await Promise.all([
+        loadLiveSlots(admin, period.start, period.end),
+        admin
+          .from('live_session_sellers')
+          .select('session, effective_from, seller_id')
+          .lte('effective_from', period.end),
+        admin
+          .from('attendance_day_marks')
+          .select('*')
+          .eq('kind', 'holiday')
+          .is('employee_id', null)
+          .gte('mark_date', period.start)
+          .lte('mark_date', period.end)
+          .order('mark_date'),
+        admin
+          .from('payroll_periods')
+          .select('start_date, end_date')
+          .neq('status', 'draft')
+          .lte('start_date', period.end)
+          .gte('end_date', period.start),
+      ])
     if (error) throw error
+    if (holidays.error) throw holidays.error
+    if (finalized.error) throw finalized.error
     const sessionSellers = rows.map((r) => ({
       session: r.session,
       effectiveFrom: r.effective_from,
@@ -59,6 +81,12 @@ export const getLivePayroll = createServerFn({ method: 'GET' })
       period,
       today: today(),
       canEdit: staff.can_manage_payroll,
+      holidays: holidays.data.map((h) => ({
+        ...h,
+        locked: finalized.data.some(
+          (p) => h.mark_date >= p.start_date && h.mark_date <= p.end_date,
+        ),
+      })),
       usualSellers: LIVE_SESSION_IDS.map((session) => ({
         session,
         sellerId: usualSeller(sessionSellers, session, period.end),
@@ -117,6 +145,27 @@ export const saveLiveSeller = createServerFn({ method: 'POST' })
       'live_seller',
       saved.id,
       row,
+    )
+  })
+
+/** Whether a seller gets the holiday increase. Paid sessions don't change. */
+export const setLiveSellerHolidayPay = createServerFn({ method: 'POST' })
+  .validator(z.object({ id: z.string().uuid(), holidayPay: z.boolean() }))
+  .handler(async ({ data }) => {
+    const staff = await requirePayrollOwner()
+    const { error } = await getSupabaseAdminClient()
+      .from('live_sellers')
+      .update({ holiday_pay: data.holidayPay })
+      .eq('id', data.id)
+      .select('id')
+      .single()
+    if (error) throw error
+    await logStaffActivity(
+      staff,
+      'live_seller.holiday_pay_set',
+      'live_seller',
+      data.id,
+      { holiday_pay: data.holidayPay },
     )
   })
 

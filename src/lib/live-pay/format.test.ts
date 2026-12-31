@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { lateText, liveTimeText } from './format'
+import { holidayText, lateText, liveTimeText, salesFinalText } from './format'
 
 it('says when the LIVE really ran and for how long', () => {
   const startedAt = '2026-12-16T19:08:39+08:00'
@@ -21,4 +21,17 @@ it('only calls out lateness that costs pay', () => {
   expect(late(11)).toBe('11m late, −1h pay')
   expect(late(99)).toBe('1h 39m late, −2h pay')
   expect(late(99, true)).toBe('1h 39m late')
+})
+
+it('says when real sales are final, until they are', () => {
+  const slot = { salesFinalAt: '2026-12-13T14:00:00+08:00' }
+  expect(salesFinalText(slot, '2026-12-13')).toMatch(/^Final after .*13/)
+  expect(salesFinalText(slot, '2026-12-14')).toBeNull()
+})
+
+it('names the holiday and its increase', () => {
+  expect(holidayText({ holiday: null })).toBeNull()
+  expect(
+    holidayText({ holiday: { name: 'Rizal Day', premiumPercent: 100 } }),
+  ).toBe('Rizal Day +100%')
 })

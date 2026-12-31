@@ -1294,6 +1294,7 @@ export interface Database {
             id: string
             full_name: string
             is_active: boolean
+            holiday_pay: boolean
             created_at: string
           }
           Insert: Partial<

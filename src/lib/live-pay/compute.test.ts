@@ -146,3 +146,37 @@ it('paid slots never change or move to another seller', () => {
     { sellerId: 'cosmo', payCents: 150_000 },
   ])
 })
+
+it('a holiday raises hourly pay but not the bonus', () => {
+  const l = [live('10T10:00', '10T14:00', 20_000)]
+  const holidays = [
+    { date: '2026-12-10', name: 'Rizal Day', premiumPercent: 100 },
+  ]
+  const pay = (excludedSellerIds: string[]) =>
+    buildSlots(l, cosmo, [], { holidays, excludedSellerIds })[0]
+  expect(pay([])).toMatchObject({
+    holiday: { name: 'Rizal Day', premiumPercent: 100 },
+    hourlyCents: 70_000,
+    holidayCents: 70_000,
+    bonusCents: 30_000,
+    payCents: 170_000,
+  })
+  expect(pay(['cosmo'])).toMatchObject({ holiday: null, payCents: 100_000 })
+})
+
+it('a session past midnight goes by the day it started', () => {
+  const rules = (date: string) => ({
+    holidays: [{ date, name: 'Holiday', premiumPercent: 30 }],
+    excludedSellerIds: [],
+  })
+  const l = [live('24T22:00', '25T02:00')]
+  expect(buildSlots(l, [], [], rules('2026-12-24'))[0].payCents).toBe(91_000)
+  expect(buildSlots(l, [], [], rules('2026-12-25'))[0].payCents).toBe(70_000)
+})
+
+it('real sales are final 3 days after the last LIVE ended', () => {
+  expect(
+    slot([live('10T10:00', '10T11:00'), live('10T11:05', '10T14:00')])
+      .salesFinalAt,
+  ).toBe('2026-12-13T06:00:00.000Z')
+})
