@@ -269,16 +269,17 @@ function TikTokLivePage() {
           label="Real LIVE sales"
           value={formatCentsAsPHP(totals.realCents)}
           tone="text-emerald-600"
-          note={`${totals.orders - totals.cancelledOrders} orders bought in a LIVE and not cancelled within 3 days.`}
+          note="TikTok LIVE sales minus cancelled orders."
         />
       </div>
 
       <div className="mt-3 space-y-1 text-xs text-neutral-500">
         {totals.untracedCents > 0 && (
           <p>
-            Not in real sales: {formatCentsAsPHP(totals.untracedCents)} that
-            TikTok credits to these LIVEs, but no order is marked as bought in
-            one. We can't tell how much of it was cancelled.
+            Real sales include {formatCentsAsPHP(totals.untracedCents)} that
+            TikTok credits to these LIVEs without marking the orders, so
+            cancelled orders in it can't be deducted. They aren't in Orders kept
+            either.
           </p>
         )}
         {totals.untraceableLives > 0 && (

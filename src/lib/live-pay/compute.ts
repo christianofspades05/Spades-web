@@ -12,6 +12,7 @@
  *   full pay.
  * - Real sales of ₱30k earn ₱300, and ₱40k earn ₱500 more (₱800 in all).
  *   Sessions before HIGHER_BONUS_SINCE needed ₱20k and ₱30k.
+ *   Real sales are TikTok's own figure for the LIVE less cancelled orders.
  *   Only orders cancelled within SALES_FINAL_DAYS of the LIVE are left out;
  *   failed deliveries and returns don't lower them.
  * - LIVE sellers have their own holidays (live_holidays), apart from the staff

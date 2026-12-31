@@ -120,7 +120,7 @@ export const getTikTokLives = createServerFn({ method: 'GET' })
         startedAt: r.started_at,
         endedAt: r.ended_at,
         tiktokCents: r.gmv_cents,
-        sales: liveOrderSales(r.started_at, totals.get(r.live_id)),
+        sales: liveOrderSales(r.started_at, r.gmv_cents, totals.get(r.live_id)),
         viewers: r.viewers,
         avgViewSeconds: r.avg_view_seconds,
         comments: r.comments,

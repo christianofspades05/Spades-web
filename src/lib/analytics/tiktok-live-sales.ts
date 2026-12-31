@@ -18,8 +18,11 @@ export interface LiveSales {
   /** Orders bought in the LIVE and cancelled within 3 days after it. Failed
    *  deliveries aren't counted. */
   cancelledCents: number
-  /** Orders bought in the LIVE, less cancelledCents. Final after 3 days. */
+  /** TikTok's figure less cancelledCents: the owner's rule. */
   realCents: number
+  /** Orders marked as bought in the LIVE, before cancellations. TikTok's
+   *  figure is usually higher: it also credits orders it doesn't mark. */
+  markedCents: number
   orders: number
   cancelledOrders: number
 }
@@ -27,6 +30,7 @@ export interface LiveSales {
 /** null when the LIVE is too old for its orders to be traced. */
 export function liveOrderSales(
   startedAt: string,
+  tiktokCents: number,
   totals: LiveOrderTotals | undefined,
 ): Omit<LiveSales, 'tiktokCents'> | null {
   if (Date.parse(startedAt) < TRACED_SINCE_MS) return null
@@ -38,15 +42,17 @@ export function liveOrderSales(
   }
   return {
     cancelledCents: t.cancelled_cents,
-    realCents: t.sales_cents - t.cancelled_cents,
+    // A LIVE that just ended can have orders TikTok hasn't added up yet.
+    realCents: Math.max(tiktokCents - t.cancelled_cents, 0),
+    markedCents: t.sales_cents,
     orders: t.orders,
     cancelledOrders: t.cancelled_orders,
   }
 }
 
 export interface LiveSalesSummary extends LiveSales {
-  /** Part of TikTok's figure with no LIVE id on the order, so it can't be
-   *  checked for cancellations. Only counts LIVEs that can be traced. */
+  /** Part of realCents with no LIVE id on the order, so it can't be checked
+   *  for cancellations. */
   untracedCents: number
   /** LIVEs with sales that are too old to trace. */
   untraceableLives: number
@@ -62,6 +68,7 @@ export function summarizeLiveSales(
     tiktokCents: 0,
     cancelledCents: 0,
     realCents: 0,
+    markedCents: 0,
     orders: 0,
     cancelledOrders: 0,
     untracedCents: 0,
@@ -75,12 +82,10 @@ export function summarizeLiveSales(
     }
     sum.cancelledCents += sales.cancelledCents
     sum.realCents += sales.realCents
+    sum.markedCents += sales.markedCents
     sum.orders += sales.orders
     sum.cancelledOrders += sales.cancelledOrders
-    sum.untracedCents += Math.max(
-      tiktokCents - sales.realCents - sales.cancelledCents,
-      0,
-    )
+    sum.untracedCents += Math.max(tiktokCents - sales.markedCents, 0)
   }
   return sum
 }

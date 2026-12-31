@@ -89,7 +89,7 @@ export async function loadLiveSlots(
       fetchAllRows((offset) =>
         admin
           .from('tiktok_lives')
-          .select('live_id, started_at, ended_at')
+          .select('live_id, started_at, ended_at, gmv_cents')
           .eq('username', OWN_TIKTOK_ACCOUNT)
           .gte('started_at', start)
           .lte('started_at', end)
@@ -147,8 +147,8 @@ export async function loadLiveSlots(
       startedAt: l.started_at,
       endedAt: l.ended_at,
       realCents:
-        liveOrderSales(l.started_at, totalsById.get(l.live_id))?.realCents ??
-        null,
+        liveOrderSales(l.started_at, l.gmv_cents, totalsById.get(l.live_id))
+          ?.realCents ?? null,
     })),
     usualSellers,
     changes.map((c) => ({
