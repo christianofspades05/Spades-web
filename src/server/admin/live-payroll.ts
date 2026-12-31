@@ -16,7 +16,6 @@ import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { logStaffActivity } from './activity-log'
 import { loadLiveSlots } from './live-slots'
 import type { LiveSlots } from './live-slots'
-import type { Database } from '#/types/database.types'
 import { requireLivePayrollViewer, requirePayrollOwner } from './payroll-access'
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -32,10 +31,6 @@ export interface LivePayrollData extends LiveSlots {
   period: { start: string; end: string }
   today: string
   canEdit: boolean
-  /** Shared with the staff payroll. Locked once that payroll is finalized. */
-  holidays: (Database['public']['Tables']['attendance_day_marks']['Row'] & {
-    locked: boolean
-  })[]
   /** Who usually does each session, as of the end of this cutoff. */
   usualSellers: { session: LiveSessionId; sellerId: string | null }[]
 }
@@ -46,31 +41,14 @@ export const getLivePayroll = createServerFn({ method: 'GET' })
     const staff = await requireLivePayrollViewer()
     const admin = getSupabaseAdminClient()
     const period = periodForDate(data.date ?? today())
-    const [slots, { data: rows, error }, holidays, finalized] =
-      await Promise.all([
-        loadLiveSlots(admin, period.start, period.end),
-        admin
-          .from('live_session_sellers')
-          .select('session, effective_from, seller_id')
-          .lte('effective_from', period.end),
-        admin
-          .from('attendance_day_marks')
-          .select('*')
-          .eq('kind', 'holiday')
-          .is('employee_id', null)
-          .gte('mark_date', period.start)
-          .lte('mark_date', period.end)
-          .order('mark_date'),
-        admin
-          .from('payroll_periods')
-          .select('start_date, end_date')
-          .neq('status', 'draft')
-          .lte('start_date', period.end)
-          .gte('end_date', period.start),
-      ])
+    const [slots, { data: rows, error }] = await Promise.all([
+      loadLiveSlots(admin, period.start, period.end),
+      admin
+        .from('live_session_sellers')
+        .select('session, effective_from, seller_id')
+        .lte('effective_from', period.end),
+    ])
     if (error) throw error
-    if (holidays.error) throw holidays.error
-    if (finalized.error) throw finalized.error
     const sessionSellers = rows.map((r) => ({
       session: r.session,
       effectiveFrom: r.effective_from,
@@ -81,12 +59,6 @@ export const getLivePayroll = createServerFn({ method: 'GET' })
       period,
       today: today(),
       canEdit: staff.can_manage_payroll,
-      holidays: holidays.data.map((h) => ({
-        ...h,
-        locked: finalized.data.some(
-          (p) => h.mark_date >= p.start_date && h.mark_date <= p.end_date,
-        ),
-      })),
       usualSellers: LIVE_SESSION_IDS.map((session) => ({
         session,
         sellerId: usualSeller(sessionSellers, session, period.end),
@@ -166,6 +138,77 @@ export const setLiveSellerHolidayPay = createServerFn({ method: 'POST' })
       'live_seller',
       data.id,
       { holiday_pay: data.holidayPay },
+    )
+  })
+
+/** Adds or changes a LIVE seller holiday. The staff payroll keeps its own list,
+ *  and sessions already paid don't change. */
+export const saveLiveHoliday = createServerFn({ method: 'POST' })
+  .validator(
+    z.object({
+      id: z.string().uuid().optional(),
+      date: dateKey,
+      name: z.string().trim().max(200),
+      paidIfOff: z.boolean(),
+      premiumPercent: z.number().min(0).max(500),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const staff = await requirePayrollOwner()
+    const admin = getSupabaseAdminClient()
+    const row = {
+      holiday_date: data.date,
+      name: data.name || 'Holiday',
+      paid_if_off: data.paidIfOff,
+      premium_percent: data.premiumPercent,
+    }
+    let before = null
+    if (data.id) {
+      const current = await admin
+        .from('live_holidays')
+        .select('*')
+        .eq('id', data.id)
+        .single()
+      if (current.error) throw current.error
+      before = current.data
+    }
+    const { data: saved, error } = await (
+      data.id
+        ? admin.from('live_holidays').update(row).eq('id', data.id)
+        : admin.from('live_holidays').insert(row)
+    )
+      .select('id')
+      .single()
+    if (error?.code === '23505') {
+      throw new Error('That day is already a holiday')
+    }
+    if (error) throw error
+    await logStaffActivity(
+      staff,
+      data.id ? 'live_holiday.updated' : 'live_holiday.added',
+      'live_holiday',
+      saved.id,
+      { ...row, before },
+    )
+  })
+
+export const deleteLiveHoliday = createServerFn({ method: 'POST' })
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    const staff = await requirePayrollOwner()
+    const { data: before, error } = await getSupabaseAdminClient()
+      .from('live_holidays')
+      .delete()
+      .eq('id', data.id)
+      .select('*')
+      .single()
+    if (error) throw error
+    await logStaffActivity(
+      staff,
+      'live_holiday.removed',
+      'live_holiday',
+      data.id,
+      { before },
     )
   })
 

@@ -41,6 +41,15 @@ interface FormState {
   premium: string
 }
 
+interface HolidayValues {
+  id?: string
+  employeeId: string | null
+  markDate: string
+  note: string | null
+  paidHours: number
+  premiumPercent: number
+}
+
 /** Starting points only — both numbers stay editable. */
 const PRESETS = [
   { label: 'Regular holiday', paidHours: '8', premium: '100' },
@@ -75,6 +84,8 @@ export function HolidaysCard({
   to,
   canAdd = true,
   liveSellers = false,
+  onSave = (values) => saveDayMark({ data: { ...values, kind: 'holiday' } }),
+  onRemove = (id) => deleteDayMark({ data: { id } }),
   onHolidayPay = (employeeId, holidayPay) =>
     setHolidayPay({ data: { employeeId, holidayPay } }),
 }: {
@@ -88,9 +99,11 @@ export function HolidaysCard({
   from: string
   to: string
   canAdd?: boolean
-  /** On the LIVE seller payroll: the same holidays, with LIVE seller pay. The
-   *  staff's day-off hours are left out so nobody changes them by mistake. */
+  /** On the LIVE seller payroll, which has its own holidays: a day off is
+   *  either paid (any paid_hours above 0) or not. */
   liveSellers?: boolean
+  onSave?: (values: HolidayValues) => Promise<unknown>
+  onRemove?: (id: string) => Promise<unknown>
   onHolidayPay?: (id: string, holidayPay: boolean) => Promise<unknown>
 }) {
   const router = useRouter()
@@ -127,16 +140,13 @@ export function HolidaysCard({
 
   async function save(f: FormState) {
     const ok = await run(() =>
-      saveDayMark({
-        data: {
-          id: f.id,
-          employeeId: f.employeeId,
-          markDate: f.date,
-          kind: 'holiday',
-          note: f.name.trim() || null,
-          paidHours: Number(f.paidHours) || 0,
-          premiumPercent: Number(f.premium) || 0,
-        },
+      onSave({
+        id: f.id,
+        employeeId: f.employeeId,
+        markDate: f.date,
+        note: f.name.trim() || null,
+        paidHours: Number(f.paidHours) || 0,
+        premiumPercent: Number(f.premium) || 0,
       }),
     )
     if (!ok) return
@@ -187,9 +197,10 @@ export function HolidaysCard({
 
       {liveSellers && (
         <p className="mt-1 text-sm text-neutral-500">
-          Same holidays as staff payroll, so a change here also changes staff
-          pay. LIVE sellers get the increase on their hourly pay when they go
-          LIVE. The sales bonus stays the same.
+          Only for LIVE sellers. Staff holidays are in Fulfillment Payroll, and
+          a change in one doesn't change the other. LIVE sellers get the
+          increase on their hourly pay when they go LIVE. The sales bonus stays
+          the same.
         </p>
       )}
       {holidays.length === 0 && !form && (
@@ -241,14 +252,8 @@ export function HolidaysCard({
                     className="text-red-600 underline"
                     disabled={busy}
                     onClick={() => {
-                      if (
-                        window.confirm(
-                          liveSellers
-                            ? 'Remove this holiday and its pay, for staff too?'
-                            : 'Remove this holiday and its pay?',
-                        )
-                      ) {
-                        void run(() => deleteDayMark({ data: { id: h.id } }))
+                      if (window.confirm('Remove this holiday and its pay?')) {
+                        void run(() => onRemove(h.id))
                       }
                     }}
                   >
@@ -340,6 +345,19 @@ export function HolidaysCard({
               />
             </label>
           </div>
+          {liveSellers && (
+            <label className="mt-3 flex items-center gap-2 text-sm text-neutral-800">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={paidHours > 0}
+                onChange={(e) =>
+                  set({ paidHours: e.target.checked ? '8' : '0' })
+                }
+              />
+              Pay {formatCentsAsPHP(DAY_OFF_HOLIDAY_CENTS)} even with no LIVE
+            </label>
+          )}
           <p className="mt-3 text-sm text-neutral-700">
             {liveSellers ? (
               <>
@@ -365,7 +383,7 @@ export function HolidaysCard({
           </p>
           <p className="mt-1 text-xs text-neutral-500">
             {liveSellers
-              ? 'A regular holiday pays usual sellers ₱700 even with no LIVE. Someone who goes LIVE gets whichever is higher, not both. To change staff day-off hours, use the staff payroll.'
+              ? 'The ₱700 is for usual sellers ticked under Who gets holiday pay. Someone who goes LIVE gets whichever is higher, not both.'
               : 'Applies to all active hourly staff ticked under Who gets holiday pay. Someone who works gets whichever is higher, not both. Monthly staff already have the day in their salary, so they only get the increase.'}
           </p>
           <div className="mt-3 flex gap-2">

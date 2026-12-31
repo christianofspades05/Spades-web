@@ -783,14 +783,14 @@ export function AdminNav({
         <Link
           to="/admin/attendance"
           onClick={onNavigate}
-          title={collapsed ? 'Attendance & Payroll' : undefined}
+          title={collapsed ? 'Fulfillment Payroll' : undefined}
           className={navLinkClassName(
             pathname.startsWith('/admin/attendance'),
             collapsed,
           )}
         >
           <Clock size={17} strokeWidth={2} className="shrink-0" />
-          {!collapsed && 'Attendance & Payroll'}
+          {!collapsed && 'Fulfillment Payroll'}
         </Link>
 
         <Link

@@ -23,11 +23,15 @@ export interface LiveSeller {
   holidayPay: boolean
 }
 
+export interface SavedLiveHoliday extends LiveHoliday {
+  id: string
+}
+
 export interface LiveSlots {
   /** Sessions of our own account dated within the range, oldest first. */
   slots: (LiveSlot & { paid: boolean })[]
   /** Every holiday in the range, also on days with no LIVE. */
-  publicHolidays: LiveHoliday[]
+  publicHolidays: SavedLiveHoliday[]
   sellers: LiveSeller[]
 }
 
@@ -45,25 +49,25 @@ export async function loadLiveSellers(admin: Admin): Promise<LiveSeller[]> {
   }))
 }
 
-/** The staff payroll's holidays, for everyone (not one person's day off). */
+/** The LIVE sellers' own holidays; the staff payroll has a separate list. */
 async function loadHolidays(
   admin: Admin,
   from: string,
   to: string,
-): Promise<LiveHoliday[]> {
+): Promise<SavedLiveHoliday[]> {
   const { data, error } = await admin
-    .from('attendance_day_marks')
-    .select('mark_date, note, paid_hours, premium_percent')
-    .eq('kind', 'holiday')
-    .is('employee_id', null)
-    .gte('mark_date', from)
-    .lte('mark_date', to)
+    .from('live_holidays')
+    .select('id, holiday_date, name, paid_if_off, premium_percent')
+    .gte('holiday_date', from)
+    .lte('holiday_date', to)
+    .order('holiday_date')
   if (error) throw error
   return data.map((h) => ({
-    date: h.mark_date,
-    name: h.note ?? 'Holiday',
+    id: h.id,
+    date: h.holiday_date,
+    name: h.name,
     premiumPercent: Number(h.premium_percent),
-    paidIfOff: Number(h.paid_hours) > 0,
+    paidIfOff: h.paid_if_off,
   }))
 }
 

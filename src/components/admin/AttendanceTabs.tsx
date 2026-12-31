@@ -5,7 +5,7 @@ import { PageHeader } from './PageHeader'
 
 type TabKey = 'mine' | 'team' | 'calendar' | 'payroll' | 'staff'
 
-/** Tabs for Attendance & Payroll. Team, Calendar, Payroll and Pay Rates are
+/** Tabs for Fulfillment Payroll. Team, Calendar, Payroll and Pay Rates are
  *  owner-only (staff_users.can_manage_payroll), so for everyone else there
  *  are no tabs at all.
  *
@@ -112,7 +112,7 @@ export function OwnerOnlyError({ error }: { error: unknown }) {
   const msg = getErrorMessage(error)
   return (
     <div className="w-full px-4 py-6 sm:px-8 sm:py-10">
-      <PageHeader title="Attendance & Payroll" />
+      <PageHeader title="Fulfillment Payroll" />
       <p className="mt-2 text-sm text-neutral-600">
         {msg.includes('owner') ? 'Only the owner can view this page.' : msg}
       </p>

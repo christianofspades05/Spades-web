@@ -1305,6 +1305,24 @@ export interface Database {
           Update: Partial<Database['public']['Tables']['live_sellers']['Row']>
           Relationships: []
         }
+        live_holidays: {
+          Row: {
+            id: string
+            holiday_date: string
+            name: string
+            paid_if_off: boolean
+            premium_percent: number
+            created_at: string
+          }
+          Insert: Partial<
+            Database['public']['Tables']['live_holidays']['Row']
+          > & {
+            holiday_date: string
+            name: string
+          }
+          Update: Partial<Database['public']['Tables']['live_holidays']['Row']>
+          Relationships: []
+        }
         live_session_sellers: {
           Row: {
             session: string

@@ -7,6 +7,8 @@ import {
   getLivePayroll,
   markLiveSellerPaid,
   saveLiveSeller,
+  deleteLiveHoliday,
+  saveLiveHoliday,
   setLiveSellerHolidayPay,
   setLiveSessionSeller,
   setLiveSlotHours,
@@ -66,8 +68,15 @@ type Slot = LivePayrollData['slots'][number]
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
 function LivePayrollPage() {
-  const { slots, sellers, period, today, usualSellers, canEdit, holidays } =
-    Route.useLoaderData()
+  const {
+    slots,
+    sellers,
+    period,
+    today,
+    usualSellers,
+    canEdit,
+    publicHolidays,
+  } = Route.useLoaderData()
   const navigate = Route.useNavigate()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -159,7 +168,15 @@ function LivePayrollPage() {
             <HolidaysCard
               key={period.start}
               liveSellers
-              holidays={holidays}
+              holidays={publicHolidays.map((h) => ({
+                id: h.id,
+                employee_id: null,
+                mark_date: h.date,
+                note: h.name,
+                paid_hours: h.paidIfOff ? 8 : 0,
+                premium_percent: h.premiumPercent,
+                locked: false,
+              }))}
               employees={sellers.map((s) => ({
                 id: s.id,
                 full_name: s.name,
@@ -168,6 +185,18 @@ function LivePayrollPage() {
               }))}
               from={period.start}
               to={period.end}
+              onSave={(h) =>
+                saveLiveHoliday({
+                  data: {
+                    id: h.id,
+                    date: h.markDate,
+                    name: h.note ?? '',
+                    paidIfOff: h.paidHours > 0,
+                    premiumPercent: h.premiumPercent,
+                  },
+                })
+              }
+              onRemove={(id) => deleteLiveHoliday({ data: { id } })}
               onHolidayPay={(id, holidayPay) =>
                 setLiveSellerHolidayPay({ data: { id, holidayPay } })
               }

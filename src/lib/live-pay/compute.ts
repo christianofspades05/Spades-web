@@ -14,9 +14,10 @@
  *   Sessions before HIGHER_BONUS_SINCE needed ₱20k and ₱30k.
  *   Only orders cancelled within SALES_FINAL_DAYS of the LIVE are left out;
  *   failed deliveries and returns don't lower them.
- * - Holidays are the staff payroll's. A holiday raises the hourly pay by its
- *   percentage, not the sales bonus. On holidays that also pay staff for a
- *   day off, a usual seller earns at least DAY_OFF_HOLIDAY_CENTS that day.
+ * - LIVE sellers have their own holidays (live_holidays), apart from the staff
+ *   payroll's. A holiday raises the hourly pay by its percentage, not the
+ *   sales bonus. On holidays marked as paid when off, a usual seller earns at
+ *   least DAY_OFF_HOLIDAY_CENTS that day.
  * - A LIVE that fits no session is paid for its length, to the nearest half
  *   hour, and staff choose who did it.
  */

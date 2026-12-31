@@ -124,7 +124,7 @@ function PayCalendarPage() {
         Pay calendar
       </h1>
       <div className="hidden md:block">
-        <PageHeader title="Attendance & Payroll" />
+        <PageHeader title="Fulfillment Payroll" />
       </div>
       <AttendanceTabs active="calendar" isOwner />
 

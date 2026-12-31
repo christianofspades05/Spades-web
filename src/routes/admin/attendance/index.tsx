@@ -149,7 +149,7 @@ function MyTimePage() {
       )}
       <div className="hidden md:block">
         <PageHeader
-          title="Attendance & Payroll"
+          title="Fulfillment Payroll"
           subtitle={`This pay period: ${formatPeriod(data.period.start, data.period.end)}`}
         />
       </div>

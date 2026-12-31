@@ -1,5 +1,5 @@
 /**
- * Pure pay math for Staff Attendance & Payroll. No I/O — the server
+ * Pure pay math for Fulfillment Payroll. No I/O — the server
  * function (src/server/admin/payroll.ts) loads rows and hands them here, so
  * the same inputs always give the same payroll (re-running Compute is
  * idempotent) and every rule is unit-tested (compute.test.ts).

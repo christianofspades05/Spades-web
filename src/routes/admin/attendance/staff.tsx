@@ -62,7 +62,7 @@ function PayRatesPage() {
       </div>
       <div className="hidden md:block">
         <PageHeader
-          title="Attendance & Payroll"
+          title="Fulfillment Payroll"
           action={
             !adding && (
               <button
