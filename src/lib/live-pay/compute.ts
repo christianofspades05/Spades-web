@@ -14,7 +14,8 @@
  *   Only orders cancelled within SALES_FINAL_DAYS of the LIVE are left out;
  *   failed deliveries and returns don't lower them.
  * - Holidays are the staff payroll's. A holiday raises the hourly pay by its
- *   percentage, not the sales bonus, and only for sessions done that day.
+ *   percentage, not the sales bonus. On holidays that also pay staff for a
+ *   day off, a usual seller earns at least DAY_OFF_HOLIDAY_CENTS that day.
  * - A LIVE that fits no session is paid for its length, to the nearest half
  *   hour, and staff choose who did it.
  */
@@ -28,6 +29,8 @@ import type { LiveSessionId } from '#/lib/analytics/live-sessions'
 /** Only our own account's LIVEs are paid; affiliates' LIVEs are listed too. */
 export const OWN_TIKTOK_ACCOUNT = 'spades_officialbrand'
 export const HOURLY_RATE_CENTS = 17_500
+/** One 4-hour session: what a regular holiday pays without going LIVE. */
+export const DAY_OFF_HOLIDAY_CENTS = 4 * HOURLY_RATE_CENTS
 export const LATE_GRACE_MINUTES = 10
 export const SHORT_LATE_DEDUCTED_SINCE = '2026-12-16'
 export const HIGHER_BONUS_SINCE = '2026-12-16'
@@ -77,6 +80,8 @@ export interface LiveHoliday {
   name: string
   /** 30 = +30% hourly pay. */
   premiumPercent: number
+  /** Regular holidays pay a day off too; special ones don't. */
+  paidIfOff: boolean
 }
 
 export interface HolidayRules {
@@ -88,10 +93,12 @@ export interface HolidayRules {
 export type SlotFlag = 'short' | 'ended_early' | 'no_sales_data'
 
 export interface LiveSlot {
-  /** `2026-12-29:morning`, or `2026-12-29:custom-<live id>`. */
+  /** `2026-12-29:morning`, `2026-12-29:custom-<live id>`, or
+   *  `2026-12-30:holiday-<seller id>`. */
   key: string
   date: string
-  session: LiveSessionId | 'custom'
+  /** 'holiday' is a day off that is paid, with no LIVE. */
+  session: LiveSessionId | 'custom' | 'holiday'
   label: string
   liveIds: string[]
   startedAt: string
@@ -287,6 +294,69 @@ export function applyPaid(slots: LiveSlot[], paid: LiveSlot[]): LiveSlot[] {
     ...slots.map((s) => paidByKey.get(s.key) ?? s),
     ...paid.filter((s) => !keys.has(s.key)),
   ].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+}
+
+/**
+ * Pays each usual seller at least DAY_OFF_HOLIDAY_CENTS on a regular holiday,
+ * like the staff payroll: whichever is higher, that or what their LIVEs
+ * earned before the bonus. Only for days before `today`, since TikTok's data
+ * runs up to yesterday.
+ */
+export function addDayOffHolidays(
+  slots: LiveSlot[],
+  sessionSellers: SessionSeller[],
+  eligibleSellerIds: string[],
+  holidays: LiveHoliday[],
+  today: string,
+): LiveSlot[] {
+  const lives = slots.filter((s) => s.session !== 'holiday')
+  const keys = new Set(slots.map((s) => s.key))
+  const added: LiveSlot[] = []
+  for (const holiday of holidays) {
+    if (!holiday.paidIfOff || holiday.date >= today) continue
+    const usual = LIVE_SESSIONS.map((s) =>
+      usualSeller(sessionSellers, s.id, holiday.date),
+    )
+    for (const sellerId of eligibleSellerIds) {
+      const key = `${holiday.date}:holiday-${sellerId}`
+      if (!usual.includes(sellerId) || keys.has(key)) continue
+      const earned = sumPay(
+        lives.filter((s) => s.date === holiday.date && s.sellerId === sellerId),
+      )
+      const holidayCents =
+        DAY_OFF_HOLIDAY_CENTS - earned.hourlyCents - earned.holidayCents
+      if (holidayCents <= 0) continue
+      const startedAt = `${holiday.date}T00:00:00+08:00`
+      added.push({
+        key,
+        date: holiday.date,
+        session: 'holiday',
+        label: 'Holiday pay',
+        liveIds: [],
+        startedAt,
+        endedAt: startedAt,
+        lateMinutes: 0,
+        usualSellerId: sellerId,
+        sellerId,
+        hours: 0,
+        hoursEdited: false,
+        realCents: 0,
+        salesFinalAt: startedAt,
+        hourlyCents: 0,
+        holiday: {
+          name: holiday.name,
+          premiumPercent: holiday.premiumPercent,
+        },
+        holidayCents,
+        bonusCents: 0,
+        payCents: holidayCents,
+        flags: [],
+      })
+    }
+  }
+  return [...slots, ...added].sort(
+    (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt),
+  )
 }
 
 export function sumPay(slots: LiveSlot[]) {

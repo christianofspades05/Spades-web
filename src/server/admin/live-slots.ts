@@ -2,12 +2,13 @@
  *  tiktok-lives.ts and live-payroll.ts; callers check access. */
 import {
   OWN_TIKTOK_ACCOUNT,
+  addDayOffHolidays,
   applyPaid,
   buildSlots,
 } from '#/lib/live-pay/compute'
 import type { LiveHoliday, LiveSlot } from '#/lib/live-pay/compute'
 import { liveOrderSales } from '#/lib/analytics/tiktok-live-sales'
-import { addDays } from '#/lib/payroll/compute'
+import { addDays, manilaDate } from '#/lib/payroll/compute'
 import type { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { storeRangeToUtcBounds } from '#/lib/utils/date-range'
 import { fetchAllRows } from '#/lib/utils/paginate'
@@ -52,7 +53,7 @@ async function loadHolidays(
 ): Promise<LiveHoliday[]> {
   const { data, error } = await admin
     .from('attendance_day_marks')
-    .select('mark_date, note, premium_percent')
+    .select('mark_date, note, paid_hours, premium_percent')
     .eq('kind', 'holiday')
     .is('employee_id', null)
     .gte('mark_date', from)
@@ -62,6 +63,7 @@ async function loadHolidays(
     date: h.mark_date,
     name: h.note ?? 'Holiday',
     premiumPercent: Number(h.premium_percent),
+    paidIfOff: Number(h.paid_hours) > 0,
   }))
 }
 
@@ -130,6 +132,11 @@ export async function loadLiveSlots(
   if (sessionSellers.error) throw sessionSellers.error
 
   const totalsById = new Map(totals.map((t) => [t.live_id, t]))
+  const usualSellers = sessionSellers.data.map((s) => ({
+    session: s.session,
+    effectiveFrom: s.effective_from,
+    sellerId: s.seller_id,
+  }))
   const slots = buildSlots(
     lives.map((l) => ({
       id: l.live_id,
@@ -139,11 +146,7 @@ export async function loadLiveSlots(
         liveOrderSales(l.started_at, totalsById.get(l.live_id))?.realCents ??
         null,
     })),
-    sessionSellers.data.map((s) => ({
-      session: s.session,
-      effectiveFrom: s.effective_from,
-      sellerId: s.seller_id,
-    })),
+    usualSellers,
     changes.map((c) => ({
       slotKey: c.slot_key,
       sellerSet: c.seller_set,
@@ -161,7 +164,13 @@ export async function loadLiveSlots(
   return {
     sellers,
     publicHolidays: holidays,
-    slots: applyPaid(slots, paidSlots).map((s) => ({
+    slots: addDayOffHolidays(
+      applyPaid(slots, paidSlots),
+      usualSellers,
+      sellers.filter((s) => s.isActive && s.holidayPay).map((s) => s.id),
+      holidays,
+      manilaDate(new Date().toISOString()),
+    ).map((s) => ({
       ...s,
       paid: paidKeys.has(s.key),
     })),

@@ -30,8 +30,9 @@ it('says when real sales are final, until they are', () => {
 })
 
 it('names the holiday and its increase', () => {
-  expect(holidayText({ holiday: null })).toBeNull()
-  expect(
-    holidayText({ holiday: { name: 'Rizal Day', premiumPercent: 100 } }),
-  ).toBe('Rizal Day +100%')
+  const holiday = { name: 'Rizal Day', premiumPercent: 100 }
+  expect(holidayText({ session: 'early', holiday: null })).toBeNull()
+  expect(holidayText({ session: 'early', holiday })).toBe('Rizal Day +100%')
+  // The increase doesn't apply to a day off.
+  expect(holidayText({ session: 'holiday', holiday })).toBe('Rizal Day')
 })

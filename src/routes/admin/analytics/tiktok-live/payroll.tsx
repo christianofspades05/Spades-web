@@ -193,6 +193,7 @@ function LivePayrollPage() {
 
       {paySheets.map(({ seller, slots: own }) => {
         const sum = sumPay(own)
+        const sessions = own.filter((s) => s.session !== 'holiday').length
         const due = own.filter((s) => !s.paid)
         const dueCents = sumPay(due).payCents
         const notFinal = due.filter((s) => salesFinalText(s, today)).length
@@ -201,7 +202,7 @@ function LivePayrollPage() {
           <Section
             key={seller.id}
             title={`${seller.name} · ${formatCentsAsPHP(sum.payCents)}`}
-            note={`${own.length} ${own.length === 1 ? 'session' : 'sessions'} · ${formatHours(sum.hours)} ${formatCentsAsPHP(sum.hourlyCents)}${sum.holidayCents > 0 ? ` · holiday ${formatCentsAsPHP(sum.holidayCents)}` : ''} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
+            note={`${sessions} ${sessions === 1 ? 'session' : 'sessions'} · ${formatHours(sum.hours)} ${formatCentsAsPHP(sum.hourlyCents)}${sum.holidayCents > 0 ? ` · holiday ${formatCentsAsPHP(sum.holidayCents)}` : ''} · bonus ${formatCentsAsPHP(sum.bonusCents)}`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 {canEdit && due.length < own.length && (
@@ -513,7 +514,9 @@ function SlotTable({
                   <span className="block text-xs text-neutral-500">
                     {[
                       slot.session === 'custom' && 'Custom hours',
-                      `LIVE ${liveTimeText(slot)}`,
+                      slot.session === 'holiday'
+                        ? 'Regular holiday, at least ₱700 for the day'
+                        : `LIVE ${liveTimeText(slot)}`,
                       slot.liveIds.length > 1 &&
                         `${slot.liveIds.length} LIVEs joined`,
                     ]
@@ -536,11 +539,15 @@ function SlotTable({
                     slotKey={slot.key}
                     sellerId={slot.sellerId}
                     sellers={sellers}
-                    disabled={slot.paid || !canEdit}
+                    disabled={
+                      slot.paid || !canEdit || slot.session === 'holiday'
+                    }
                   />
                 </td>
                 <td className={right}>
-                  {canEdit && !slot.paid ? (
+                  {slot.session === 'holiday' ? (
+                    '—'
+                  ) : canEdit && !slot.paid ? (
                     <HoursCell key={slot.hours} slot={slot} run={run} />
                   ) : (
                     formatHours(slot.hours)

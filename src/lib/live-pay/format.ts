@@ -36,7 +36,10 @@ export function lateText(
 }
 
 /** "Rizal Day +100%", or null on a normal day. */
-export function holidayText(slot: Pick<LiveSlot, 'holiday'>): string | null {
+export function holidayText(
+  slot: Pick<LiveSlot, 'holiday' | 'session'>,
+): string | null {
+  if (slot.session === 'holiday') return slot.holiday?.name ?? null
   return slot.holiday && `${slot.holiday.name} +${slot.holiday.premiumPercent}%`
 }
 

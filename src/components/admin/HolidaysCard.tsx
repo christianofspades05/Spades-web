@@ -8,6 +8,10 @@ import {
 import { getErrorMessage } from '#/lib/utils/errors'
 import { formatCentsAsPHP } from '#/lib/utils/money'
 import { formatManilaDate } from '#/lib/payroll/format'
+import {
+  DAY_OFF_HOLIDAY_CENTS,
+  HOURLY_RATE_CENTS,
+} from '#/lib/live-pay/compute'
 import { hourlyHolidayExtra } from '#/lib/payroll/compute'
 import { Badge } from './Badge'
 import { Card } from './Card'
@@ -46,9 +50,19 @@ const PRESETS = [
 const EXAMPLE_RATE_CENTS = 100_00
 const EXAMPLE_HOURS = 8
 
-function holidaySummary(paidHours: number, premium: number): string {
+function holidaySummary(
+  paidHours: number,
+  premium: number,
+  liveSellers: boolean,
+): string {
   const parts = []
-  if (paidHours > 0) parts.push(`Paid ${paidHours} hrs if off`)
+  if (paidHours > 0) {
+    parts.push(
+      liveSellers
+        ? `${formatCentsAsPHP(DAY_OFF_HOLIDAY_CENTS)} if no LIVE`
+        : `Paid ${paidHours} hrs if off`,
+    )
+  }
   if (premium > 0) parts.push(`+${premium}% if working`)
   return parts.length > 0 ? parts.join(' · ') : 'No extra pay'
 }
@@ -74,8 +88,8 @@ export function HolidaysCard({
   from: string
   to: string
   canAdd?: boolean
-  /** On the LIVE seller payroll: the same holidays, but sellers only get the
-   *  increase, never pay for a day off. */
+  /** On the LIVE seller payroll: the same holidays, with LIVE seller pay. The
+   *  staff's day-off hours are left out so nobody changes them by mistake. */
   liveSellers?: boolean
   onHolidayPay?: (id: string, holidayPay: boolean) => Promise<unknown>
 }) {
@@ -175,7 +189,7 @@ export function HolidaysCard({
         <p className="mt-1 text-sm text-neutral-500">
           Same holidays as staff payroll, so a change here also changes staff
           pay. LIVE sellers get the increase on their hourly pay when they go
-          LIVE that day. The sales bonus stays the same.
+          LIVE. The sales bonus stays the same.
         </p>
       )}
       {holidays.length === 0 && !form && (
@@ -196,8 +210,9 @@ export function HolidaysCard({
               </span>
               <span className="text-neutral-600">
                 {holidaySummary(
-                  liveSellers ? 0 : Number(h.paid_hours),
+                  Number(h.paid_hours),
                   Number(h.premium_percent),
+                  liveSellers,
                 )}
               </span>
               {h.locked ? (
@@ -298,18 +313,20 @@ export function HolidaysCard({
                 onChange={(e) => set({ name: e.target.value })}
               />
             </label>
-            <label className={labelClassName}>
-              Paid hours if not working{liveSellers && ' (staff only)'}
-              <input
-                type="number"
-                min={0}
-                max={24}
-                step="0.5"
-                className={inputClassName}
-                value={form.paidHours}
-                onChange={(e) => set({ paidHours: e.target.value })}
-              />
-            </label>
+            {!liveSellers && (
+              <label className={labelClassName}>
+                Paid hours if not working
+                <input
+                  type="number"
+                  min={0}
+                  max={24}
+                  step="0.5"
+                  className={inputClassName}
+                  value={form.paidHours}
+                  onChange={(e) => set({ paidHours: e.target.value })}
+                />
+              </label>
+            )}
             <label className={labelClassName}>
               Increase if working (%)
               <input
@@ -324,13 +341,31 @@ export function HolidaysCard({
             </label>
           </div>
           <p className="mt-3 text-sm text-neutral-700">
-            Example at ₱100/hr: day off ={' '}
-            <strong>{formatCentsAsPHP(ifOff)}</strong>, working {EXAMPLE_HOURS}{' '}
-            hrs = <strong>{formatCentsAsPHP(ifWorking)}</strong>
+            {liveSellers ? (
+              <>
+                No LIVE that day ={' '}
+                <strong>
+                  {formatCentsAsPHP(paidHours > 0 ? DAY_OFF_HOLIDAY_CENTS : 0)}
+                </strong>
+                , 4-hour LIVE ={' '}
+                <strong>
+                  {formatCentsAsPHP(
+                    4 * HOURLY_RATE_CENTS * (1 + premium / 100),
+                  )}
+                </strong>
+              </>
+            ) : (
+              <>
+                Example at ₱100/hr: day off ={' '}
+                <strong>{formatCentsAsPHP(ifOff)}</strong>, working{' '}
+                {EXAMPLE_HOURS} hrs ={' '}
+                <strong>{formatCentsAsPHP(ifWorking)}</strong>
+              </>
+            )}
           </p>
           <p className="mt-1 text-xs text-neutral-500">
             {liveSellers
-              ? 'The example is for hourly staff. LIVE sellers aren’t paid for a day off.'
+              ? 'A regular holiday pays usual sellers ₱700 even with no LIVE. Someone who goes LIVE gets whichever is higher, not both. To change staff day-off hours, use the staff payroll.'
               : 'Applies to all active hourly staff ticked under Who gets holiday pay. Someone who works gets whichever is higher, not both. Monthly staff already have the day in their salary, so they only get the increase.'}
           </p>
           <div className="mt-3 flex gap-2">

@@ -114,14 +114,18 @@ function LivePayCalendarPage() {
           {s.sellerId ? nameOf.get(s.sellerId) : 'No seller'}
         </p>
         <p className="text-neutral-600">{s.label}</p>
-        <p className="text-neutral-600">LIVE {liveTimeText(s)}</p>
-        <p className="text-neutral-600">
-          Real sales {formatCentsAsPHP(s.realCents)}
-        </p>
+        {s.session !== 'holiday' && (
+          <>
+            <p className="text-neutral-600">LIVE {liveTimeText(s)}</p>
+            <p className="text-neutral-600">
+              Real sales {formatCentsAsPHP(s.realCents)}
+            </p>
+          </>
+        )}
         {salesFinalText(s, today) && (
           <p className="text-neutral-500">{salesFinalText(s, today)}</p>
         )}
-        {s.holiday && (
+        {s.holiday && s.session !== 'holiday' && (
           <p className="font-medium text-blue-700">
             {holidayText(s)}: +{shortPay(s.holidayCents)}
           </p>
@@ -135,7 +139,8 @@ function LivePayCalendarPage() {
           </p>
         ))}
         <p className="font-medium">
-          {formatHours(s.hours)} · {shortPay(s.payCents)}
+          {s.session !== 'holiday' && `${formatHours(s.hours)} · `}
+          {shortPay(s.payCents)}
           {s.bonusCents > 0 && ` (${shortPay(s.bonusCents)} bonus)`}
         </p>
       </div>
@@ -323,7 +328,8 @@ function LivePayCalendarPage() {
 
       <p className="mt-3 text-xs text-neutral-500">
         Green is paid. Yellow still needs a seller and isn&apos;t in the totals.
-        Blue days are holidays; only sessions done that day get the increase.
+        Blue days are holidays. Regular holidays pay ₱700 even with no LIVE, and
+        LIVEs that day get the increase.
       </p>
     </div>
   )

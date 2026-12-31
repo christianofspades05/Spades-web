@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  addDayOffHolidays,
   applyPaid,
   buildSlots,
   lateDeductionMinutes,
@@ -163,7 +164,12 @@ it('paid slots never change or move to another seller', () => {
 it('a holiday raises hourly pay but not the bonus', () => {
   const l = [live('10T10:00', '10T14:00', 20_000)]
   const holidays = [
-    { date: '2026-12-10', name: 'Rizal Day', premiumPercent: 100 },
+    {
+      date: '2026-12-10',
+      name: 'Rizal Day',
+      premiumPercent: 100,
+      paidIfOff: true,
+    },
   ]
   const pay = (excludedSellerIds: string[]) =>
     buildSlots(l, cosmo, [], { holidays, excludedSellerIds })[0]
@@ -179,7 +185,7 @@ it('a holiday raises hourly pay but not the bonus', () => {
 
 it('a session past midnight goes by the day it started', () => {
   const rules = (date: string) => ({
-    holidays: [{ date, name: 'Holiday', premiumPercent: 30 }],
+    holidays: [{ date, name: 'Holiday', premiumPercent: 30, paidIfOff: false }],
     excludedSellerIds: [],
   })
   const l = [live('24T22:00', '25T02:00')]
@@ -192,4 +198,53 @@ it('real sales are final 3 days after the last LIVE ended', () => {
     slot([live('10T10:00', '10T11:00'), live('10T11:05', '10T14:00')])
       .salesFinalAt,
   ).toBe('2026-12-13T06:00:00.000Z')
+})
+
+it('pays 700 for a regular holiday with no LIVE, or the higher of the two', () => {
+  const rizal = {
+    date: '2026-12-30',
+    name: 'Rizal Day',
+    premiumPercent: 100,
+    paidIfOff: true,
+  }
+  const usual = ['cosmo', 'la', 'sabian'].map((sellerId, i) => ({
+    session: ['early', 'evening', 'afternoon'][i],
+    effectiveFrom: '2026-12-16',
+    sellerId,
+  }))
+  const pay = (lives: PayLive[], h = rizal, today = '2026-12-31') =>
+    addDayOffHolidays(
+      buildSlots(lives, usual, [], { holidays: [h], excludedSellerIds: [] }),
+      usual,
+      // Sabian is unticked; ana has no usual session.
+      ['cosmo', 'la', 'ana'],
+      [h],
+      today,
+    ).map((s) => [s.session, s.sellerId, s.payCents])
+
+  expect(pay([live('30T05:00', '30T09:00')])).toEqual([
+    ['holiday', 'la', 70_000],
+    ['early', 'cosmo', 140_000],
+  ])
+  // 3 h late leaves 1 paid hour, doubled to 350, so 350 more.
+  expect(pay([live('30T07:11', '30T09:00')])).toEqual([
+    ['holiday', 'cosmo', 35_000],
+    ['holiday', 'la', 70_000],
+    ['early', 'cosmo', 35_000],
+  ])
+  expect(pay([], { ...rizal, paidIfOff: false })).toEqual([])
+  // Today's LIVEs aren't in yet.
+  expect(pay([], rizal, '2026-12-30')).toEqual([])
+  expect(pay([], { ...rizal, date: '2026-12-10' })).toEqual([])
+})
+
+it('a paid day off is not added twice', () => {
+  const h = [
+    { date: '2026-12-10', name: 'H', premiumPercent: 100, paidIfOff: true },
+  ]
+  const once = addDayOffHolidays([], cosmo, ['cosmo'], h, '2026-12-31')
+  expect(once).toHaveLength(1)
+  expect(addDayOffHolidays(once, cosmo, ['cosmo'], h, '2026-12-31')).toEqual(
+    once,
+  )
 })
