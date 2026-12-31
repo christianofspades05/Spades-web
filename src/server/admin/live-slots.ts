@@ -25,6 +25,8 @@ export interface LiveSeller {
 export interface LiveSlots {
   /** Sessions of our own account dated within the range, oldest first. */
   slots: (LiveSlot & { paid: boolean })[]
+  /** Every holiday in the range, also on days with no LIVE. */
+  publicHolidays: LiveHoliday[]
   sellers: LiveSeller[]
 }
 
@@ -158,6 +160,7 @@ export async function loadLiveSlots(
   const paidKeys = new Set(paidSlots.map((s) => s.key))
   return {
     sellers,
+    publicHolidays: holidays,
     slots: applyPaid(slots, paidSlots).map((s) => ({
       ...s,
       paid: paidKeys.has(s.key),

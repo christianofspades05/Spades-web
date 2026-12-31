@@ -45,7 +45,13 @@ type Slot = LivePayCalendar['slots'][number]
 const shortPay = (cents: number) => formatCentsAsPHP(cents).replace(/\.00$/, '')
 
 function LivePayCalendarPage() {
-  const { slots: allSlots, sellers, month, today } = Route.useLoaderData()
+  const {
+    slots: allSlots,
+    sellers,
+    publicHolidays,
+    month,
+    today,
+  } = Route.useLoaderData()
   const search = Route.useSearch()
   const { seller } = search
   const navigate = Route.useNavigate()
@@ -54,6 +60,9 @@ function LivePayCalendarPage() {
   const nameOf = new Map(sellers.map((s) => [s.id, s.name]))
   const slots = allSlots.filter((s) =>
     seller ? s.sellerId === seller : s.payCents > 0,
+  )
+  const holidays = new Map(
+    publicHolidays.map((h) => [h.date, `${h.name} +${h.premiumPercent}%`]),
   )
   const byDate = new Map<string, Slot[]>()
   for (const s of slots) byDate.set(s.date, [...(byDate.get(s.date) ?? []), s])
@@ -243,6 +252,7 @@ function LivePayCalendarPage() {
               if (!date)
                 return <div key={j} className={`${edge} bg-neutral-50`} />
               const day = byDate.get(date) ?? []
+              const holiday = holidays.get(date)
               const number = (
                 <span
                   className={`inline-flex size-6 items-center justify-center rounded-full text-xs font-medium ${
@@ -255,7 +265,10 @@ function LivePayCalendarPage() {
                 </span>
               )
               return (
-                <div key={date} className={`${edge} min-w-0`}>
+                <div
+                  key={date}
+                  className={`${edge} ${holiday ? 'bg-blue-50/60' : ''} min-w-0`}
+                >
                   {/* Phones: the day's pay; tap for who and when. */}
                   <button
                     type="button"
@@ -282,6 +295,7 @@ function LivePayCalendarPage() {
                   </button>
                   <div className="hidden min-h-28 space-y-1 p-1.5 text-xs md:block">
                     {number}
+                    {holiday && <p className="text-blue-700">{holiday}</p>}
                     {details(day)}
                   </div>
                 </div>
@@ -296,6 +310,9 @@ function LivePayCalendarPage() {
           <p className="font-semibold text-neutral-900">
             {formatManilaDate(selected)}
           </p>
+          {holidays.has(selected) && (
+            <p className="text-blue-700">{holidays.get(selected)}</p>
+          )}
           {byDate.has(selected) ? (
             details(byDate.get(selected)!)
           ) : (
@@ -306,6 +323,7 @@ function LivePayCalendarPage() {
 
       <p className="mt-3 text-xs text-neutral-500">
         Green is paid. Yellow still needs a seller and isn&apos;t in the totals.
+        Blue days are holidays; only sessions done that day get the increase.
       </p>
     </div>
   )
