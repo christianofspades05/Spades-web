@@ -91,13 +91,13 @@ const openChat: Record<
     const buyerId = await findBuyerUserId(connection, externalOrderId)
     return {
       sendText: (text) =>
-        sendChatMessage(connection, buyerId, {
+        sendChatMessage(connection, buyerId, externalOrderId, {
           message_type: 'text',
           content: { text },
         }),
       sendImage: () => {
         if (!imageUrl) throw new Error('No photo to send.')
-        return sendChatMessage(connection, buyerId, {
+        return sendChatMessage(connection, buyerId, externalOrderId, {
           message_type: 'image',
           content: { image_url: imageUrl },
         })

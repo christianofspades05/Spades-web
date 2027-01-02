@@ -173,7 +173,7 @@ describe('Shopee', () => {
   })
   const types = () =>
     shopee.sendChatMessage.mock.calls.map(
-      (c) => (c[2] as { message_type: string }).message_type,
+      (c) => (c[3] as { message_type: string }).message_type,
     )
 
   it('has its own switch: TikTok being live sends nothing on Shopee', async () => {
@@ -192,6 +192,10 @@ describe('Shopee', () => {
     expect((await send()).status).toBe('sent')
     expect((await send()).status).toBe('already_sent')
     expect(types()).toEqual(['text', 'image'])
+    expect(shopee.sendChatMessage.mock.calls.map((c) => c[2])).toEqual([
+      '58',
+      '58',
+    ])
     expect(chat.sendBuyerMessage).not.toHaveBeenCalled()
   })
 

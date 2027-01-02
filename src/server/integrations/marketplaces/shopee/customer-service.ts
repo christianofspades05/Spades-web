@@ -6,7 +6,8 @@
  *
  * Checked live on 2027-01-02: this app may use sellerchat, upload_image takes
  * the file as `file` and returns `url`, and get_order_detail returns
- * buyer_user_id when asked. send_message's body follows Shopee's docs.
+ * buyer_user_id when asked. send_message refuses the first message to a buyer
+ * (`first_chat_without_order_info`) unless source_content names their order.
  */
 import { callShopeeApi, callShopeeApiMultipart } from './client'
 import type { MarketplaceConnection } from '#/types/entities'
@@ -66,6 +67,7 @@ export async function uploadChatImage(
 export async function sendChatMessage(
   connection: MarketplaceConnection,
   buyerUserId: number,
+  orderSn: string,
   message:
     | { message_type: 'text'; content: { text: string } }
     | { message_type: 'image'; content: { image_url: string } },
@@ -74,7 +76,11 @@ export async function sendChatMessage(
     method: 'POST',
     path: '/api/v2/sellerchat/send_message',
     ...auth(connection),
-    body: { to_id: buyerUserId, ...message },
+    body: {
+      to_id: buyerUserId,
+      ...message,
+      source_content: { order_sn: orderSn },
+    },
   })
   return String(message_id)
 }
