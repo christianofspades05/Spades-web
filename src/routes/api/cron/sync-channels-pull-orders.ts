@@ -116,7 +116,23 @@ export const Route = createFileRoute('/api/cron/sync-channels-pull-orders')({
           ),
         )
 
-        return Response.json({ since: since.toISOString(), results, inventory })
+        // Warns the owner about packing photos, videos and emails that didn't
+        // reach customers. Here because this is the one frequent trigger.
+        const { checkDeliveryProblems } =
+          await import('#/server/orders/delivery-problems')
+        const deliveries = await checkDeliveryProblems().catch(
+          (err: unknown) => {
+            console.error('[delivery-problems] failed', err)
+            return { error: err instanceof Error ? err.message : String(err) }
+          },
+        )
+
+        return Response.json({
+          since: since.toISOString(),
+          results,
+          inventory,
+          deliveries,
+        })
       },
     },
   },

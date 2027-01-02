@@ -1258,6 +1258,36 @@ export interface Database {
           ]
         }
         /** Packing photo sent to a TikTok buyer, one row per order (0163). */
+        delivery_problems: {
+          Row: {
+            key: string
+            order_id: string | null
+            kind: string
+            message: string
+            first_seen_at: string
+            notified_at: string | null
+            resolved_at: string | null
+          }
+          Insert: Partial<
+            Database['public']['Tables']['delivery_problems']['Row']
+          > & {
+            key: string
+            kind: string
+            message: string
+          }
+          Update: Partial<
+            Database['public']['Tables']['delivery_problems']['Row']
+          >
+          Relationships: [
+            {
+              foreignKeyName: 'delivery_problems_order_id_fkey'
+              columns: ['order_id']
+              isOneToOne: false
+              referencedRelation: 'orders'
+              referencedColumns: ['id']
+            },
+          ]
+        }
         packing_photo_messages: {
           Row: {
             id: string

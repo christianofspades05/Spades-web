@@ -9,6 +9,8 @@
  * ever ends up merely *imported* into a client bundle by accident, even
  * without sendEmail ever being called.
  */
+import { recordEmailFailure } from './record-failure'
+
 const RESEND_API_BASE = 'https://api.resend.com'
 
 function requireEnv(name: string): string {
@@ -110,10 +112,18 @@ export async function sendEmail(
       ...(input.replyTo ? { reply_to: input.replyTo } : {}),
       ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     }),
+  }).catch(async (err: unknown) => {
+    await recordEmailFailure(input.to, input.subject, 'Resend unreachable')
+    throw err
   })
 
   if (!res.ok) {
     const body = await res.text()
+    await recordEmailFailure(
+      input.to,
+      input.subject,
+      `Resend error ${res.status}`,
+    )
     throw new Error(`Resend send failed (${res.status}): ${body}`)
   }
 
