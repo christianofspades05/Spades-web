@@ -1,14 +1,21 @@
 /**
- * Sends a TikTok Shop buyer the photo of their packed order, once per order.
- * Called by /api/shipmate/packing-photo.
+ * Sends a TikTok Shop or Shopee buyer the photo of their packed order, in the
+ * marketplace's own chat, once per order. Called by
+ * /api/shipmate/packing-photo.
  *
- * TIKTOK_PACKING_PHOTO_MODE:
+ * TIKTOK_PACKING_PHOTO_MODE / SHOPEE_PACKING_PHOTO_MODE:
  *   off (default) — nothing is ever sent
  *   test          — only when staff press Send on that order in Shipmate
  *   live          — also automatically when an order finishes packing
  */
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { getErrorMessage } from '#/lib/utils/errors'
+import type { MarketplaceConnection, OrderSource } from '#/types/entities'
+import {
+  findBuyerUserId,
+  sendChatMessage,
+  uploadChatImage,
+} from './shopee/customer-service'
 import { ensureFreshConnection } from './sync-engine'
 import {
   openBuyerConversation,
@@ -27,13 +34,89 @@ export type PackingPhotoResult =
   | { status: 'held'; reason: string }
   | { status: 'failed'; reason: string }
 
+export type ChatMarketplace = 'tiktok_shop' | 'shopee'
+
+const LABELS: Record<ChatMarketplace, string> = {
+  tiktok_shop: 'TikTok',
+  shopee: 'Shopee',
+}
+
+export function isChatMarketplace(
+  source: OrderSource,
+): source is ChatMarketplace {
+  return source === 'tiktok_shop' || source === 'shopee'
+}
+
+/** One marketplace's chat. Each send returns the message id. */
+interface BuyerChat {
+  sendText: (text: string) => Promise<string>
+  sendImage: () => Promise<string>
+}
+
+/** Uploads the photo (unless it was already sent) and finds the buyer, all
+ *  before anything is sent: a bad photo must never leave the buyer with a
+ *  "here's a photo" message and no photo. */
+const openChat: Record<
+  ChatMarketplace,
+  (
+    connection: MarketplaceConnection,
+    externalOrderId: string,
+    photo: { data: Buffer; contentType: string } | null,
+  ) => Promise<BuyerChat>
+> = {
+  tiktok_shop: async (connection, externalOrderId, photo) => {
+    const image =
+      photo &&
+      (await uploadBuyerImage(connection, photo.data, photo.contentType))
+    const chatId = await openBuyerConversation(connection, externalOrderId)
+    return {
+      sendText: (text) =>
+        sendBuyerMessage(connection, chatId, {
+          type: 'TEXT',
+          content: { content: text },
+        }),
+      sendImage: () => {
+        if (!image) throw new Error('No photo to send.')
+        return sendBuyerMessage(connection, chatId, {
+          type: 'IMAGE',
+          content: image,
+        })
+      },
+    }
+  },
+  shopee: async (connection, externalOrderId, photo) => {
+    const imageUrl =
+      photo &&
+      (await uploadChatImage(connection, photo.data, photo.contentType))
+    const buyerId = await findBuyerUserId(connection, externalOrderId)
+    return {
+      sendText: (text) =>
+        sendChatMessage(connection, buyerId, {
+          message_type: 'text',
+          content: { text },
+        }),
+      sendImage: () => {
+        if (!imageUrl) throw new Error('No photo to send.')
+        return sendChatMessage(connection, buyerId, {
+          message_type: 'image',
+          content: { image_url: imageUrl },
+        })
+      },
+    }
+  },
+}
+
 /** A 'sending' row older than this was cut off mid-send and may be retried. */
 const STALE_SENDING_MS = 2 * 60 * 1000
 
 const UNSENDABLE_STATUSES = new Set(['cancelled', 'refunded', 'failed'])
 
-export function packingPhotoMode(): PackingPhotoMode {
-  const raw = (process.env.TIKTOK_PACKING_PHOTO_MODE ?? '').trim().toLowerCase()
+export function packingPhotoMode(source: ChatMarketplace): PackingPhotoMode {
+  const value =
+    source === 'shopee'
+      ? process.env.SHOPEE_PACKING_PHOTO_MODE
+      : process.env.TIKTOK_PACKING_PHOTO_MODE
+  const raw = (value ?? '').trim().toLowerCase()
   return raw === 'test' || raw === 'live' ? raw : 'off'
 }
 
@@ -91,17 +174,6 @@ export async function sendPackingPhoto(input: {
   /** Staff pressed Send for this order (the only way to send in test mode). */
   manual: boolean
 }): Promise<PackingPhotoResult> {
-  const mode = packingPhotoMode()
-  if (mode === 'off') {
-    return { status: 'held', reason: 'TikTok packing photos are turned off.' }
-  }
-  if (mode === 'test' && !input.manual) {
-    return {
-      status: 'held',
-      reason: 'Test mode: press Send to message this buyer.',
-    }
-  }
-
   const admin = getSupabaseAdminClient()
   const { data: order, error: orderError } = await admin
     .from('orders')
@@ -110,8 +182,20 @@ export async function sendPackingPhoto(input: {
     .maybeSingle()
   if (orderError) throw orderError
   if (!order) return { status: 'held', reason: 'Order not found.' }
-  if (order.source !== 'tiktok_shop' || !order.external_order_id) {
-    return { status: 'held', reason: 'Not a TikTok Shop order.' }
+  if (!isChatMarketplace(order.source) || !order.external_order_id) {
+    return { status: 'held', reason: 'Not a TikTok Shop or Shopee order.' }
+  }
+  const marketplace = order.source
+  const label = LABELS[marketplace]
+  const mode = packingPhotoMode(marketplace)
+  if (mode === 'off') {
+    return { status: 'held', reason: `${label} packing photos are turned off.` }
+  }
+  if (mode === 'test' && !input.manual) {
+    return {
+      status: 'held',
+      reason: 'Test mode: press Send to message this buyer.',
+    }
   }
   if (UNSENDABLE_STATUSES.has(order.status)) {
     return { status: 'held', reason: `This order is ${order.status}.` }
@@ -139,42 +223,32 @@ export async function sendPackingPhoto(input: {
     const { data: connection, error: connectionError } = await admin
       .from('marketplace_connections')
       .select('*')
-      .eq('marketplace', 'tiktok_shop')
+      .eq('marketplace', marketplace)
       .eq('status', 'active')
       .maybeSingle()
     if (connectionError) throw connectionError
-    if (!connection) throw new Error('TikTok Shop is not connected.')
+    if (!connection) throw new Error(`${label} is not connected.`)
     const fresh = await ensureFreshConnection(connection)
 
-    // Upload before sending anything, so a bad photo never leaves the buyer
-    // with a "here's a photo" message and no photo.
-    const image = claim.image_message_id
-      ? null
-      : await uploadBuyerImage(fresh, input.photo, input.contentType)
-    const conversationId = await openBuyerConversation(
+    const chat = await openChat[marketplace](
       fresh,
       order.external_order_id,
+      claim.image_message_id
+        ? null
+        : { data: input.photo, contentType: input.contentType },
     )
     if (!claim.text_message_id) {
-      const id = await sendBuyerMessage(fresh, conversationId, {
-        type: 'TEXT',
-        content: { content: PACKING_PHOTO_TEXT },
-      })
-      await save({ text_message_id: id })
+      await save({ text_message_id: await chat.sendText(PACKING_PHOTO_TEXT) })
     }
-    if (image) {
-      const id = await sendBuyerMessage(fresh, conversationId, {
-        type: 'IMAGE',
-        content: image,
-      })
-      await save({ image_message_id: id })
+    if (!claim.image_message_id) {
+      await save({ image_message_id: await chat.sendImage() })
     }
     await save({ status: 'sent', sent_at: new Date().toISOString() })
   } catch (err) {
     const reason = getErrorMessage(err).slice(0, 500)
     await save({ status: 'failed', error: reason })
     await admin.from('sync_logs').insert({
-      marketplace: 'tiktok_shop',
+      marketplace,
       operation: 'send_packing_photo',
       status: 'failed',
       detail: { orderId: order.id },
@@ -184,7 +258,7 @@ export async function sendPackingPhoto(input: {
   }
 
   await admin.from('sync_logs').insert({
-    marketplace: 'tiktok_shop',
+    marketplace,
     operation: 'send_packing_photo',
     status: 'success',
     detail: { orderId: order.id, manual: input.manual },

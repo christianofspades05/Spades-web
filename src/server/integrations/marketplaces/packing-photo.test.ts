@@ -76,6 +76,12 @@ const chat = vi.hoisted(() => ({
   sendBuyerMessage: vi.fn(),
 }))
 vi.mock('./tiktok-shop/customer-service', () => chat)
+const shopee = vi.hoisted(() => ({
+  findBuyerUserId: vi.fn(),
+  uploadChatImage: vi.fn(),
+  sendChatMessage: vi.fn(),
+}))
+vi.mock('./shopee/customer-service', () => shopee)
 
 const { sendPackingPhoto } = await import('./packing-photo')
 
@@ -102,6 +108,10 @@ beforeEach(() => {
   chat.uploadBuyerImage.mockResolvedValue({ url: 'u', width: 1, height: 1 })
   chat.sendBuyerMessage.mockResolvedValue('m1')
   vi.stubEnv('TIKTOK_PACKING_PHOTO_MODE', 'live')
+  vi.stubEnv('SHOPEE_PACKING_PHOTO_MODE', '')
+  shopee.findBuyerUserId.mockResolvedValue(7)
+  shopee.uploadChatImage.mockResolvedValue('https://img.test/1')
+  shopee.sendChatMessage.mockResolvedValue('s1')
 })
 
 describe('sendPackingPhoto', () => {
@@ -133,7 +143,7 @@ describe('sendPackingPhoto', () => {
   })
 
   it('never messages buyers of other channels or cancelled orders', async () => {
-    state.order = { ...state.order, source: 'shopee' }
+    state.order = { ...state.order, source: 'storefront' }
     expect((await send()).status).toBe('held')
     state.order = { ...state.order, source: 'tiktok_shop', status: 'cancelled' }
     expect((await send()).status).toBe('held')
@@ -154,5 +164,41 @@ describe('sendPackingPhoto', () => {
     expect((await send()).status).toBe('failed')
     expect((await send(true)).status).toBe('sent')
     expect(sentTypes()).toEqual(['TEXT', 'IMAGE', 'IMAGE'])
+  })
+})
+
+describe('Shopee', () => {
+  beforeEach(() => {
+    state.order = { ...state.order, source: 'shopee' }
+  })
+  const types = () =>
+    shopee.sendChatMessage.mock.calls.map(
+      (c) => (c[2] as { message_type: string }).message_type,
+    )
+
+  it('has its own switch: TikTok being live sends nothing on Shopee', async () => {
+    expect((await send(true)).status).toBe('held')
+    expect(shopee.sendChatMessage).not.toHaveBeenCalled()
+  })
+
+  it('in test mode sends only when staff press Send', async () => {
+    vi.stubEnv('SHOPEE_PACKING_PHOTO_MODE', 'test')
+    expect((await send()).status).toBe('held')
+    expect((await send(true)).status).toBe('sent')
+  })
+
+  it('sends the message then the photo, once, in Shopee chat only', async () => {
+    vi.stubEnv('SHOPEE_PACKING_PHOTO_MODE', 'live')
+    expect((await send()).status).toBe('sent')
+    expect((await send()).status).toBe('already_sent')
+    expect(types()).toEqual(['text', 'image'])
+    expect(chat.sendBuyerMessage).not.toHaveBeenCalled()
+  })
+
+  it('sends no message when the photo upload fails', async () => {
+    vi.stubEnv('SHOPEE_PACKING_PHOTO_MODE', 'live')
+    shopee.uploadChatImage.mockRejectedValueOnce(new Error('too big'))
+    expect((await send()).status).toBe('failed')
+    expect(shopee.sendChatMessage).not.toHaveBeenCalled()
   })
 })

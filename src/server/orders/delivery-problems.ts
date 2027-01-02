@@ -4,17 +4,19 @@
  *
  * Run every few minutes by /api/cron/sync-channels-pull-orders:
  *  - asks Shipmate which orders were packed (GET /api/pack-status);
- *  - resends TikTok packing photos that didn't go out (sendPackingPhoto
+ *  - resends TikTok and Shopee packing photos that didn't go out (sendPackingPhoto
  *    messages a buyer at most once, so retrying is safe);
  *  - keeps `delivery_problems` in step, and emails STORE_OWNER_EMAIL.
  *
- * Shopee and Lazada buyers get no photo or video yet, so they're not checked.
+ * Lazada buyers get no photo or video, so they're not checked.
  */
 import { getSupabaseAdminClient } from '#/lib/supabase/admin'
 import { getErrorMessage } from '#/lib/utils/errors'
 import { chunkArray } from '#/lib/utils/paginate'
+import type { ChatMarketplace } from '#/server/integrations/marketplaces/packing-photo'
 import type { OrderSource } from '#/types/entities'
 import {
+  isChatMarketplace,
   packingPhotoMode,
   sendPackingPhoto,
 } from '#/server/integrations/marketplaces/packing-photo'
@@ -68,8 +70,15 @@ export interface Problem {
   message: string
 }
 
-export function needsPhotoRetry(o: PackedOrder, now: number): boolean {
-  if (o.source !== 'tiktok_shop' || o.photoSent || !o.photo?.url) return false
+type IsLive = (source: ChatMarketplace) => boolean
+
+export function needsPhotoRetry(
+  o: PackedOrder,
+  now: number,
+  isLive: IsLive,
+): boolean {
+  if (!isChatMarketplace(o.source) || !isLive(o.source)) return false
+  if (o.photoSent || !o.photo?.url) return false
   if (SKIPPED_STATUSES.has(o.status)) return false
   const age = now - Date.parse(o.photo.at)
   return age >= SETTLE_MS && age <= RETRY_UNTIL_MS
@@ -78,7 +87,7 @@ export function needsPhotoRetry(o: PackedOrder, now: number): boolean {
 export function findPackingProblems(
   orders: PackedOrder[],
   now: number,
-  tiktokLive: boolean,
+  isLive: IsLive,
 ): Problem[] {
   return orders.flatMap((o) => {
     const problem = (kind: string, message: string): Problem[] => [
@@ -87,20 +96,21 @@ export function findPackingProblems(
     const age = (at: string) => now - Date.parse(at)
     if (SKIPPED_STATUSES.has(o.status)) return []
 
-    if (o.source === 'tiktok_shop') {
-      if (!tiktokLive || o.photoSent) return []
+    if (isChatMarketplace(o.source)) {
+      if (!isLive(o.source) || o.photoSent) return []
+      const channel = o.source === 'shopee' ? 'Shopee' : 'TikTok'
       if (!o.photo) {
         return age(o.packedAt) > SETTLE_MS
           ? problem(
               'no_photo',
-              `${o.orderNumber} (TikTok) was packed with no photo. Check the packing camera.`,
+              `${o.orderNumber} (${channel}) was packed with no photo. Check the packing camera.`,
             )
           : []
       }
       return age(o.photo.at) > PHOTO_WARN_MS
         ? problem(
             'photo_not_sent',
-            `${o.orderNumber} (TikTok): the photo was saved but not sent. ${o.photoError ?? 'Open the order in Shipmate and press Send.'}`,
+            `${o.orderNumber} (${channel}): the photo was saved but not sent. ${o.photoError ?? 'Open the order in Shipmate and press Send.'}`,
           )
         : []
     }
@@ -310,15 +320,13 @@ export async function checkDeliveryProblems(): Promise<{
       const status = await fetchPackStatus()
       // With the packing camera switched off there is nothing to expect.
       packed = status.cameraOn ? await loadPackedOrders(status.orders) : []
-      const live = packingPhotoMode() === 'live'
-      if (live) {
-        const retries = packed
-          .filter((o) => needsPhotoRetry(o, Date.now()))
-          .slice(0, MAX_RETRIES_PER_RUN)
-        for (const order of retries) await retryPhoto(order)
-        retried = retries.length
-      }
-      problems = findPackingProblems(packed, Date.now(), live)
+      const isLive: IsLive = (source) => packingPhotoMode(source) === 'live'
+      const retries = packed
+        .filter((o) => needsPhotoRetry(o, Date.now(), isLive))
+        .slice(0, MAX_RETRIES_PER_RUN)
+      for (const order of retries) await retryPhoto(order)
+      retried = retries.length
+      problems = findPackingProblems(packed, Date.now(), isLive)
       await saveProblems(problems, true)
     } catch (err) {
       console.error('[delivery-problems] check failed', err)
